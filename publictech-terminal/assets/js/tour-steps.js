@@ -102,7 +102,7 @@
 
 	PAGE.ai = { title: 'AI search', steps: [
 		{ target: '#askInput', title: 'Ask the data', before: snapAi, text: '<p>Type a question or a few words. The two buttons search in two different ways, and both only read the data.</p>' },
-		{ target: '#askInput', title: 'Plain-English search', demo: { into: '#askInput', text: 'Unifor lobbying' },
+		{ target: '#askInput', title: 'Plain-English search', demo: { into: '#askInput', text: 'Unifor lobbying' }, video: { src: 'plain-english-search.webm', label: 'Watch: a plain-English search (13 s)', alt: 'Typing “Melanie Joly travel”, pressing Search (free), and results from several tables appearing: travel claims, statements in the House, votes and lobbying records.' },
 			text: '<p>Plain-English search finds names, bill numbers, postal codes and topics in every table. Watch the example being typed.</p>' },
 		{ target: '#askNlp', title: 'Search (free)', text: '<p>This search does not use AI. It is free and takes a second or two.</p><span class="pt-tour-do">Press <b>Search (free)</b>, or press Next and the tour will do it.</span>',
 			action: { event: 'click', wait: '#askOut h4, #askOut p', timeout: 12000, auto: function () { runNlp(($('#askInput') || {}).value || 'Unifor lobbying'); } } },
@@ -149,7 +149,7 @@
 
 	PAGE.country = { title: 'Country page', steps: [
 		{ target: '.hero', title: 'One country', text: '<p>Immigration, aid, laws and bills, and the parliamentarians born there, on one page.</p>',
-			video: { src: 'country-page.webm', label: 'Watch: a country page (20 s)', alt: 'Scrolling the Haiti page: the summary figures, the immigration chart, permits and refugee claims, Canadian aid by year, and the members of Parliament born in Haiti.' } },
+			video: { src: 'country-page.webm', label: 'Watch: a country page (18 s)', alt: 'Scrolling the Haiti page: the summary figures, permits and refugee claims by year, Canada’s aid to Haiti since 1960, Canadian spending there by department, and what changed after an MP born in Haiti took a seat.' } },
 		{ target: '.kpis', title: 'Key figures', text: '<p>Permanent residents over ten years, aid over ten years, parliamentarians born there, and the laws and bills that name the country.</p>' },
 		{ target: { panel: 'Immigrants to Canada' }, title: 'Immigrants, since 1964', text: '<p>Permanent residents from this country each year. Students, temporary workers and refugee claimants are counted separately, in the next panel.</p>' },
 		{ target: '#temporary', title: 'Permits and refugee claims', text: '<p>Study and work permits, and refugee claims with how many were accepted.</p>' },
@@ -217,14 +217,14 @@
 		{ target: '.pt-riding-spending', title: 'Federal funding in the riding', text: '<p>Grants and contributions to recipients in this riding, matched to it by postal code with Statistics Canada’s riding file.</p>' },
 		{ target: '#pt-parliament', timeout: 5000, title: 'Parliamentary activity', text: '<p>Terms in office, recorded votes, bills introduced, committees and election results.</p>' },
 		{ target: '#bills-record', title: 'Bills: votes and words', text: '<p>For each bill: how this member voted in recorded divisions, whether that was against most of their own caucus, and how often they spoke about it.</p>',
-			video: { src: 'mp-bills-lobbying.webm', label: 'Watch: bills and lobbying panels (20 s)', alt: 'On Mélanie Joly’s page: scrolling through the bills table (votes and statements on each bill), then the lobbying table (organisations, communications, and later mentions in the House).' } },
+			video: { src: 'mp-bills-lobbying.webm', label: 'Watch: the bills and lobbying panels (19 s)', alt: 'On Mélanie Joly’s page: the bills table (each bill, how she voted and when, and her statements on it), then the lobbying table (each organisation, the number and dates of communications, and her later statements that name it).' } },
 		{ target: '#lobbying', title: 'Lobbying, then the House', text: '<p>Organisations whose lobbyists reported communicating with this member (Registry of Lobbyists), and how many of the member’s later statements name each one. A later mention does not by itself show influence.</p>' }
 	] };
 
 	PAGE.hansard = { title: 'Hansard search', steps: [
 		{ target: '.pt-hs-free', title: 'Free, always', text: '<p>Hansard text is free for personal use: no account, no subscription and no page limit.</p>' },
 		{ target: '.pt-hansard .hero', title: 'What was said in the House', text: '<p>Every House of Commons debate since January 1994, and committee evidence since 2006, in English and French.</p>',
-			video: { src: 'hansard-search.webm', label: 'Watch: a Hansard search (15 s)', alt: 'Typing “carbon tax”, choosing the Conservative party, and the matching statements appearing with the words highlighted.' } },
+			video: { src: 'hansard-search.webm', label: 'Watch: a Hansard search (12 s)', alt: 'Typing “carbon tax”, choosing the Conservative party, and the matching statements appearing (more than 10,000), each with the speaker, date and topic, and the words highlighted.' } },
 		{ target: '#pt-hs-form .pt-hs-row', title: 'Search words', demo: { into: '#pt-hs-q', text: 'carbon tax' },
 			text: '<p>Type words, or an “exact phrase” in quotes.</p>' },
 		{ target: '#pt-hs-party', title: 'Narrow by party', text: '<p>The search runs as soon as you choose.</p><span class="pt-tour-do">Choose a party, or press Next and the tour will choose Conservative.</span>',
@@ -263,7 +263,7 @@
 		{ page: 'home', url: '/', target: '#pt-theme-btn', title: 'Light or dark', text: '<p>Switch themes. Your choice is remembered on this device.</p>' },
 
 		{ page: 'ai', url: '/ai/', pageName: 'AI search', target: '#askInput', before: snapAi, title: 'Ask the data', text: '<p>One box, two ways to search every table. Both only read the data.</p>' },
-		{ page: 'ai', url: '/ai/', target: '#askInput', demo: { into: '#askInput', text: 'Melanie Joly travel' }, title: 'Plain-English search',
+		{ page: 'ai', url: '/ai/', target: '#askInput', demo: { into: '#askInput', text: 'Melanie Joly travel' }, title: 'Plain-English search', video: { src: 'plain-english-search.webm', label: 'Watch: a plain-English search (13 s)', alt: 'Typing “Melanie Joly travel”, pressing Search (free), and results from several tables appearing: travel claims, statements in the House, votes and lobbying records.' },
 			text: '<p>Free and fast, with no AI: it finds names, bill numbers, postal codes and topics. Watch the example being typed.</p>' },
 		{ page: 'ai', url: '/ai/', target: '#askNlp', title: 'Search (free)', text: '<p>Runs the plain-English search.</p><span class="pt-tour-do">Press <b>Search (free)</b>, or press Next and the tour will do it.</span>',
 			action: { event: 'click', wait: '#askOut h4, #askOut p', timeout: 12000, auto: function () { runNlp(($('#askInput') || {}).value || 'Melanie Joly travel'); } } },
@@ -283,7 +283,7 @@
 				if (s) { s.value = 'Conservative'; if (s.value !== 'Conservative') s.value = ''; fire(s, 'change'); }
 			} } },
 		{ page: 'hansard', url: '/hansard/', target: '#pt-hs-results .pt-hs-r', timeout: 10000, title: 'Statements', text: '<p>Each result links to the full transcript on hansard.govdata.ca, a separate site where this tour does not run.</p>',
-			video: { src: 'hansard-search.webm', label: 'Watch: a Hansard search (15 s)', alt: 'Typing “carbon tax”, choosing the Conservative party, and the matching statements appearing with the words highlighted.' } },
+			video: { src: 'hansard-search.webm', label: 'Watch: a Hansard search (12 s)', alt: 'Typing “carbon tax”, choosing the Conservative party, and the matching statements appearing (more than 10,000), each with the speaker, date and topic, and the words highlighted.' } },
 
 		{ page: 'directory', url: '/directory/', pageName: 'MP Directory', target: '.search-bar', demo: { into: '#globalSearch', text: 'Joly' }, before: function () { resetField('#globalSearch'); },
 			title: 'Find any MP', text: '<p>Search by name, riding, party, postal code or committee, then filter by party, region or spending.</p>' },
@@ -294,11 +294,11 @@
 		{ page: 'mp', url: '/mp/melanie-joly/', target: '.prof-main .kpis', title: 'Office spending', text: '<p>From the House of Commons expenditure reports, with charts by year, compared with other members, and by vendor.</p>' },
 		{ page: 'mp', url: '/mp/melanie-joly/', target: '.pt-riding-spending', title: 'Funding in the riding', text: '<p>Federal grants and contributions to recipients in the riding, matched by postal code.</p>' },
 		{ page: 'mp', url: '/mp/melanie-joly/', target: '#bills-record', title: 'Bills: votes and words', text: '<p>How the member voted on each bill, whether against most of their own caucus, and how often they spoke about it.</p>',
-			video: { src: 'mp-bills-lobbying.webm', label: 'Watch: bills and lobbying panels (20 s)', alt: 'On Mélanie Joly’s page: scrolling through the bills table (votes and statements on each bill), then the lobbying table (organisations, communications, and later mentions in the House).' } },
+			video: { src: 'mp-bills-lobbying.webm', label: 'Watch: the bills and lobbying panels (19 s)', alt: 'On Mélanie Joly’s page: the bills table (each bill, how she voted and when, and her statements on it), then the lobbying table (each organisation, the number and dates of communications, and her later statements that name it).' } },
 		{ page: 'mp', url: '/mp/melanie-joly/', target: '#lobbying', title: 'Lobbying, then the House', text: '<p>Organisations whose lobbyists reported talking to the member, and how many of the member’s later statements name each one. A mention does not by itself show influence.</p>' },
 
 		{ page: 'country', url: '/country/haiti/', pageName: 'a country page', target: '.hero', title: 'Canada and the world', text: '<p>Each country has a page: immigrants to Canada since 1964, Canadian aid since 1960, laws and bills that name it, and parliamentarians born there. The World menu also has a global spending map and a foreign aid overview.</p>',
-			video: { src: 'country-page.webm', label: 'Watch: a country page (20 s)', alt: 'Scrolling the Haiti page: the summary figures, the immigration chart, permits and refugee claims, Canadian aid by year, and the members of Parliament born in Haiti.' } },
+			video: { src: 'country-page.webm', label: 'Watch: a country page (18 s)', alt: 'Scrolling the Haiti page: the summary figures, permits and refugee claims by year, Canada’s aid to Haiti since 1960, Canadian spending there by department, and what changed after an MP born in Haiti took a seat.' } },
 		{ page: 'country', url: '/country/haiti/', target: { panel: 'Immigrants to Canada' }, title: 'Immigration over time', text: '<p>Permanent residents each year. Students, workers and refugee claimants are counted separately below.</p>' },
 
 		{ page: 'explorer', url: '/data-explorer/', pageName: 'Data Explorer', target: '#de-mode-tabs', title: 'Data Explorer', text: '<p>Filter the grants and contributions table yourself: with the Filter Builder, or by describing what you want in words.</p>' },
