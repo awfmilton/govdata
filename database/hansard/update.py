@@ -256,6 +256,13 @@ def mp_links():
     run([sys.executable, '-u', os.path.join(HERE, 'mp_links.py'), '--index-dir', os.path.join(BUILD_DIR, 'index')])
 
 
+def ai_catalog():
+    """Refresh the schema catalog used by govdata.ca AI and plain-English search (database/ai/build_catalog.py)."""
+    path = '/opt/govdata-ai/build_catalog.py'
+    if os.path.exists(path):
+        run([sys.executable, '-u', path])
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('--force', action='store_true')
@@ -270,7 +277,8 @@ def main():
     else:
         got = download(state, a.force)
         if got is None:
-            log('openparliament dump not modified since', state.get('loaded_at'), '- nothing to do')
+            log('openparliament dump not modified since', state.get('loaded_at'), '- nothing new for Hansard')
+            ai_catalog()                                   # the schema catalog follows every table, not just Hansard
             state['checked_at'] = dt.datetime.now(dt.timezone.utc).isoformat(timespec='seconds')
             save_state(state)
             return 0
@@ -278,6 +286,7 @@ def main():
     counts = load(path, a.recent_days)
     build_and_push(not a.no_push)
     mp_links()
+    ai_catalog()
     now = dt.datetime.now(dt.timezone.utc).isoformat(timespec='seconds')
     state.update({'checked_at': now, 'loaded_at': now, 'rows': counts})
     if etag:

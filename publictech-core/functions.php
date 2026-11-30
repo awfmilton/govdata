@@ -31,6 +31,8 @@ require_once PUBLICTECH_CORE_DIR . 'inc/class-riding-cache-warmer.php';
 require_once PUBLICTECH_CORE_DIR . 'inc/class-riding-cache.php';
 require_once PUBLICTECH_CORE_DIR . 'inc/class-country-reports.php';
 require_once PUBLICTECH_CORE_DIR . 'inc/class-hansard.php';
+require_once PUBLICTECH_CORE_DIR . 'inc/class-ai-search.php';
+require_once PUBLICTECH_CORE_DIR . 'inc/class-nlp-search.php';
 require_once PUBLICTECH_CORE_DIR . 'inc/class-map-cache.php';
 require_once PUBLICTECH_CORE_DIR . 'inc/class-mp-finance-warmer.php';
 require_once PUBLICTECH_CORE_DIR . 'inc/class-entity-reports.php';
@@ -98,6 +100,7 @@ add_action( 'after_setup_theme', static function () {
 	\PublicTech\Core\Riding_Cache::instance();
 	\PublicTech\Core\Country_Reports::instance();
 	\PublicTech\Core\Hansard::instance();
+	\PublicTech\Core\AI_Search::instance();
 	\PublicTech\Core\Analytics::instance();
 	\PublicTech\Core\Captcha_Admin::instance();
 	\PublicTech\Core\External_Screenshots_Admin::instance();
