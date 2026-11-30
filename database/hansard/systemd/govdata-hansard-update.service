@@ -1,0 +1,15 @@
+[Unit]
+Description=govdata.ca Hansard: load new sittings, rebuild and upload hansard.govdata.ca (after the Saturday parl run)
+Documentation=file:///opt/govdata-hansard/update.py
+After=mysql.service network-online.target govdata-imm-parl.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/govdata-hansard
+ExecStart=/usr/bin/python3 -u /opt/govdata-hansard/update.py
+ExecStartPost=/usr/bin/touch /var/lib/govdata-hansard/update-last-ok
+Nice=10
+IOSchedulingClass=idle
+MemoryMax=1500M
+TimeoutStartSec=4h

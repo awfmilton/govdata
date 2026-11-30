@@ -209,7 +209,7 @@ final class Access_Gate {
 		echo '<p>' . esc_html( sprintf( $body, self::FREE_PAGES ) ) . '</p>';
 		echo '<p class="pt-gate-actions"><a class="btn btn-primary" href="' . esc_url( $register ) . '">' . esc_html__( 'Sign up free', 'publictech-core' ) . '</a> ';
 		echo '<a class="btn" href="' . esc_url( $login ) . '">' . esc_html__( 'Sign in', 'publictech-core' ) . '</a></p>';
-		echo '<p class="pt-gate-note">' . esc_html__( 'Free accounts have no page limit. Paid tiers add bulk data access and exports, and come with a free trial.', 'publictech-core' ) . '</p>';
+		echo '<p class="pt-gate-note">' . esc_html__( 'Free accounts have no page limit. Paid tiers add bulk data access and exports, and come with a free trial.', 'publictech-core' ) . ' ' . esc_html( Access_Tiers::hansard_note() ) . '</p>';
 		echo '</main>';
 		get_footer();
 	}

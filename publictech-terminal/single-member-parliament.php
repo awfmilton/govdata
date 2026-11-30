@@ -134,6 +134,21 @@ get_header(); ?>
 					</div>
 				</div>
 
+				<?php
+				// Hansard: this member's statements in the House and in committee (free, always; hansard.govdata.ca).
+				$pt_hs_url = class_exists( '\PublicTech\Core\Hansard' )
+					? \PublicTech\Core\Hansard::speaker_url( (int) get_post_meta( $mp_id, 'op_politician_id', true ) )
+					: '';
+				if ( $pt_hs_url ) : ?>
+				<div class="panel pt-mp-hansard">
+					<div class="hd"><h3>◇ <?php esc_html_e( 'Speeches in the House', 'publictech-terminal' ); ?></h3><span class="meta">HANSARD</span></div>
+					<div class="bd" style="font-size:13px;line-height:1.6">
+						<a href="<?php echo esc_url( $pt_hs_url ); ?>"><?php esc_html_e( 'Everything this member has said in the House and in committee →', 'publictech-terminal' ); ?></a>
+						<div class="dim" style="font-size:11px;margin-top:4px"><?php esc_html_e( 'Hansard text is free for personal use, always.', 'publictech-terminal' ); ?></div>
+					</div>
+				</div>
+				<?php endif; ?>
+
 				<div class="panel">
 					<div class="hd"><h3>◇ <?php esc_html_e( 'Audit Status', 'publictech-terminal' ); ?></h3><span class="meta">AUTO</span></div>
 					<div class="bd" style="display:flex;flex-direction:column;gap:8px">
@@ -407,6 +422,13 @@ document.addEventListener('DOMContentLoaded', function () {
 				if (billsBody) {
 					var bills = d.bills || [];
 					billsMeta && (billsMeta.textContent = 'OP · ' + bills.length + (bills.length === 50 ? '+' : '') + ' BILL' + (bills.length === 1 ? '' : 'S'));
+					/* Debate on this bill in Hansard (hansard.govdata.ca, via /hansard/?bill=<session>/<number>). */
+					var hansardBill = function (b) {
+						var num = String(b.number || '').toUpperCase();
+						if (!b.parliamentnum || !b.sessnum || !/^[CS]-\d{1,4}[A-Z]?$/.test(num)) return '';
+						var key = String(b.parliamentnum) + '-' + String(b.sessnum) + '/' + num;
+						return '<a href="<?php echo esc_js( home_url( '/hansard/' ) ); ?>?bill=' + encodeURIComponent(key) + '&amp;sort=oldest">Debate</a>';
+					};
 					var brows = bills.map(function (b) {
 						var title = b.short_title_en || b.name || b.number;
 						if (title && title.length > 70) title = title.substring(0, 70) + '…';
@@ -418,9 +440,10 @@ document.addEventListener('DOMContentLoaded', function () {
 							+ '<td style="padding:4px 8px 4px 0;border-bottom:1px solid var(--ink-3)">' + session + '</td>'
 							+ '<td style="padding:4px 8px 4px 0;border-bottom:1px solid var(--ink-3)">' + fmtDate(b.introduced) + '</td>'
 							+ '<td style="padding:4px 8px 4px 0;border-bottom:1px solid var(--ink-3);color:' + (b.law ? 'var(--pos)' : 'var(--ink-2)') + '">' + status + '</td>'
+							+ '<td style="padding:4px 0;border-bottom:1px solid var(--ink-3)">' + hansardBill(b) + '</td>'
 							+ '</tr>';
 					});
-					billsBody.innerHTML = tableWrap(['Number', 'Title', 'Session', 'Introduced', 'Status'], brows, 'No sponsored bills found in the OpenParliament dataset.');
+					billsBody.innerHTML = tableWrap(['Number', 'Title', 'Session', 'Introduced', 'Status', 'Hansard'], brows, 'No sponsored bills found in the OpenParliament dataset.');
 				}
 
 				/* ── 4. Committees ── */

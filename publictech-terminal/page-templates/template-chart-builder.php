@@ -32,6 +32,7 @@ get_header(); ?>
 				<div class="hd"><h3>◇ <?php esc_html_e( 'Chart Builder · Upgrade Required', 'publictech-terminal' ); ?></h3></div>
 				<div class="bd" style="padding:20px;line-height:1.6">
 					<?php esc_html_e( 'The chart builder is bundled with paid tiers. Upgrade to compose your own Billboard.js charts, save them privately, or publish them to the public gallery.', 'publictech-terminal' ); ?>
+					<br><?php echo esc_html( \PublicTech\Core\Access_Tiers::hansard_note() ); ?>
 					<div style="margin-top:14px">
 						<a class="cta" href="<?php echo esc_url( home_url( '/pricing' ) ); ?>"><?php esc_html_e( 'See plans →', 'publictech-terminal' ); ?></a>
 						<a class="cta ghost" href="<?php echo esc_url( home_url( '/charts' ) ); ?>"><?php esc_html_e( 'Browse the gallery →', 'publictech-terminal' ); ?></a>

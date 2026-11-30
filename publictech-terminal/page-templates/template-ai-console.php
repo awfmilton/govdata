@@ -76,6 +76,7 @@ get_header(); ?>
 						<div class="hd"><h3>◇ <?php esc_html_e( 'Upgrade Required', 'publictech-terminal' ); ?></h3></div>
 						<div class="bd pt-tier-locked">
 							<?php esc_html_e( 'The AI Console is included with paid tiers. Upgrade to query in natural language.', 'publictech-terminal' ); ?><br>
+							<?php echo esc_html( \PublicTech\Core\Access_Tiers::hansard_note() ); ?><br>
 							<a href="<?php echo esc_url( home_url( '/pricing' ) ); ?>"><?php esc_html_e( 'See plans →', 'publictech-terminal' ); ?></a>
 						</div>
 					</div>

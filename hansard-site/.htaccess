@@ -1,0 +1,33 @@
+# hansard.govdata.ca (DreamHost, user dh_zkgnrk). Docroot ~/hansard.govdata.ca holds this file, the PHP, and two
+# symlinks: en -> ../hansard-deploy/site/en, fr -> ../hansard-deploy/site/fr (uploaded by govdata-serving).
+# Transcript pages are stored pre-compressed (.html.gz) and served as gzip-encoded HTML.
+
+Options -Indexes +SymLinksIfOwnerMatch
+DirectoryIndex index.php
+
+RewriteEngine On
+
+# The library is not a page.
+RewriteRule ^lib\.php$ - [F,L]
+
+# / -> the search page in the visitor's language.
+RewriteCond %{HTTP:Accept-Language} ^fr [NC]
+RewriteRule ^$ /fr/ [R=302,L]
+RewriteRule ^$ /en/ [R=302,L]
+
+# /en/ and /fr/ are the search page.
+RewriteRule ^(en|fr)/?$ index.php?lang=$1 [QSA,L]
+
+# /en/house/2024-03-21 -> en/house/2024-03-21.html.gz
+RewriteCond %{DOCUMENT_ROOT}/$1.html.gz -f
+RewriteRule ^((?:en|fr)/.+?)/?$ $1.html.gz [L]
+
+<FilesMatch "\.html\.gz$">
+  ForceType "text/html; charset=utf-8"
+  Header set Content-Encoding gzip
+  Header set Cache-Control "public, max-age=86400"
+  Header append Vary Accept-Encoding
+  SetEnv no-gzip 1
+</FilesMatch>
+
+ErrorDocument 404 /404.html
