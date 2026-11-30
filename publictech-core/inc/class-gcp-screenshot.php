@@ -7,7 +7,7 @@
  * no GCP identity tokens or service accounts are required.
  *
  * wp-config.php constants (optional — can also be set via the admin UI):
- *   define( 'PUBLICTECH_GCP_SCREENSHOT_KEY', 'N7GMaojRTzWIueCl0yf56rnZdiP8SAFV' );
+ *   define( 'PUBLICTECH_GCP_SCREENSHOT_KEY', '<your key>' );   // never commit a real key
  *   define( 'PUBLICTECH_GCP_SCREENSHOT_URL', 'https://screenshot-api-531209098595.us-central1.run.app' );
  *
  * Example request:
