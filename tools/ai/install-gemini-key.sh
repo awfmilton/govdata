@@ -24,9 +24,21 @@ TOKEN_RC="${MCPM_HOOK_TOKEN_FILE:-$HOME/.config/mcp-manager/hook-notify.curlrc}"
 KEY=""
 read -rsp "Paste the Gemini API key and press Enter (it will not be shown): " KEY
 echo
-KEY="$(printf '%s' "$KEY" | tr -d '[:space:]')"
 trap 'unset KEY' EXIT
-[[ "$KEY" =~ ^[A-Za-z0-9_-]{30,80}$ ]] || { echo "That does not look like an API key; nothing was changed." >&2; exit 1; }
+# Clean what a paste can carry along: bracketed-paste markers (ESC[200~ ... ESC[201~), other control characters,
+# whitespace, surrounding quotes, and a NAME= prefix copied from a config file.
+KEY="${KEY//$'\e[200~'/}"
+KEY="${KEY//$'\e[201~'/}"
+KEY="$(printf '%s' "$KEY" | tr -d '[:cntrl:][:space:]')"
+KEY="${KEY#\"}"; KEY="${KEY%\"}"; KEY="${KEY#\'}"; KEY="${KEY%\'}"
+[[ "$KEY" =~ ^[A-Z_]+=(.+)$ ]] && KEY="${BASH_REMATCH[1]}"
+# Google AI Studio keys are letters, digits and - _ . (newer keys contain dots). Google's own check below is the
+# real test; this only catches an obviously wrong paste, and says why without showing the key.
+if [[ ! "$KEY" =~ ^[A-Za-z0-9._-]{20,200}$ ]]; then
+  bad="$(printf '%s' "$KEY" | tr -d 'A-Za-z0-9._-' | od -An -c | tr -s ' ' | head -c 80)"
+  echo "That does not look like an API key (length ${#KEY}; unexpected characters:${bad:- none}). Nothing was changed." >&2
+  exit 1
+fi
 
 code="$(printf 'header = "x-goog-api-key: %s"\n' "$KEY" | curl -sS -o /dev/null -w '%{http_code}' -K - \
   "https://generativelanguage.googleapis.com/v1beta/models/${MODEL}")"
