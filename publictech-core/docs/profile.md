@@ -47,4 +47,4 @@ Before a key can read any data, you or your program must accept the current term
 
 ## Upgrading
 
-There is no online checkout yet. To subscribe to a paid tier, contact [contact email].
+Choose a plan on the [Pricing](/pricing/) page. Checkout is hosted by Bolt and payments are made to tbay.tk LLC, in US dollars; your plan is applied to your account as soon as Bolt confirms the payment. You can cancel at any time from your Bolt account.
