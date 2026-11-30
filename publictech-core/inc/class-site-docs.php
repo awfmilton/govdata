@@ -49,7 +49,7 @@ final class Site_Docs {
 		'policies' => 'Policies',
 	];
 
-	private const REWRITE_VERSION = '1';
+	private const REWRITE_VERSION = '2';
 	private const CACHE_SECONDS   = 3600;
 
 	private static ?self $instance = null;
@@ -213,7 +213,7 @@ final class Site_Docs {
 		add_rewrite_rule( '^docs/?$', 'index.php?' . self::QV . '=index', 'top' );
 		add_rewrite_rule( '^docs/([a-z0-9\-]+)\.md$', 'index.php?' . self::QV . '=$matches[1]&' . self::QV_RAW . '=1', 'top' );
 		add_rewrite_rule( '^docs/([a-z0-9\-]+)/?$', 'index.php?' . self::QV . '=$matches[1]', 'top' );
-		add_rewrite_rule( '^(terms|acceptable-use|attribution)/?$', 'index.php?' . self::QV_ALIAS . '=$matches[1]', 'top' );
+		add_rewrite_rule( '^(terms|acceptable-use|attribution|privacy-policy)/?$', 'index.php?' . self::QV_ALIAS . '=$matches[1]', 'top' );
 		if ( get_option( 'pt_docs_rewrite_v' ) !== self::REWRITE_VERSION ) {
 			flush_rewrite_rules( false );
 			update_option( 'pt_docs_rewrite_v', self::REWRITE_VERSION, false );
