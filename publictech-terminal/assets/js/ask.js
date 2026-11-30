@@ -39,8 +39,12 @@
 	}
 
 	/* Trials: after every AI answer, a deliberately interrupting popup with the countdown and a prompt to pay. */
+	/* The product tour (tour.js) withholds every popup while it runs; the latest one is shown when the tour ends. */
+	var heldTrial = null;
+	document.addEventListener('pt:tour-end', function () { var t = heldTrial; heldTrial = null; if (t) trialPopup(t); });
 	function trialPopup(t) {
 		if (!t || !t.message) return;
+		if (window.PT_TOUR_ACTIVE) { heldTrial = t; return; }
 		var old = document.getElementById('askTrial');
 		if (old) old.remove();
 		var wrap = document.createElement('div');
@@ -113,6 +117,11 @@
 	function ask(mode, table) {
 		var q = input.value.trim();
 		if (!q || busy) return;
+		if (mode === 'ai' && window.PT_TOUR_ACTIVE) {
+			// The tour never spends anyone's AI question: it shows a recorded example answer instead.
+			out.innerHTML = '<p class="dim">AI search is paused during the tour, so your free question is not used. Exit the tour to ask the AI.</p>';
+			return;
+		}
 		busy = true;
 		out.innerHTML = '<div class="dim">' + (mode === 'ai' ? 'The AI is designing a query…' : 'Searching every table…') + '</div>';
 		fetch(cfg.rest + '/ask', {
@@ -121,7 +130,9 @@
 			body: JSON.stringify({ question: q, mode: mode, table: table || '' })
 		}).then(function (r) { return r.json().then(function (j) { return [r.status, j]; }); }).then(function (x) {
 			var code = x[0], d = x[1];
-			if (code === 402 || d.error === 'paywall') {
+			if ((code === 402 || d.error === 'paywall') && window.PT_TOUR_ACTIVE) {
+				out.innerHTML = '<p class="dim">AI search is paused during the tour.</p>';
+			} else if (code === 402 || d.error === 'paywall') {
 				out.innerHTML = '<p style="padding:10px 12px;border:1px solid var(--accent);line-height:1.6">' + esc(d.message) +
 					' <a href="' + esc(d.pricing || cfg.pricing || '/profile/') + '">See plans →</a></p><p class="dim">Plain-English search is free: try the Search button.</p>';
 				if (d.trial) trialPopup(d.trial);
@@ -135,6 +146,9 @@
 			out.innerHTML = '<p>Search is temporarily unavailable.</p>';
 		}).then(function () { busy = false; refreshStatus(); });
 	}
+
+	/* The tour renders its recorded example answers with the same renderer as real answers. */
+	window.PT_ASK_RENDER = { renderAi: renderAi, renderNlp: renderNlp, esc: esc };
 
 	bAi.addEventListener('click', function () { ask('ai'); });
 	bNlp.addEventListener('click', function () { ask('nlp'); });
