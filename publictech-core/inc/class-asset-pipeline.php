@@ -208,7 +208,7 @@ final class Asset_Pipeline {
 		wp_enqueue_script( 'publictech-charts' );
 		wp_enqueue_script( 'publictech-search' );
 		wp_enqueue_script( 'publictech-stream' );
-		wp_enqueue_script( 'publictech-mcp-console' );
+		// The old AI console script is no longer loaded: /ai/ uses AI search (publictech-terminal/assets/js/ask.js).
 
 		if ( $this->needs_billboard() ) {
 			$this->enqueue_billboard();

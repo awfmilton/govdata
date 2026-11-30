@@ -596,27 +596,31 @@ final class REST_API {
 		return $resp;
 	}
 
+	/**
+	 * Legacy endpoint of the old AI console (POST /ai/query {prompt}). It now hands the question to AI search
+	 * (AI_Search::ask, POST /ask), so old pages, bookmarks and external clients get real, read-only answers under the
+	 * same quotas, bulk-export rules and paywall. Response keeps the old shape: {sql, rows, schema, notice}.
+	 */
 	public function ai_query( \WP_REST_Request $req ): \WP_REST_Response|\WP_Error {
-		if ( ( $gate = Throttle::instance()->enforce_rest( $req ) ) instanceof \WP_Error ) {
-			return $gate;
+		$prompt = sanitize_textarea_field( (string) $req->get_param( 'prompt' ) );
+		$inner  = new \WP_REST_Request( 'POST', '/' . PUBLICTECH_CORE_REST_NS . '/ask' );
+		$inner->set_header( 'content-type', 'application/json' );
+		$inner->set_body( (string) wp_json_encode( [ 'question' => $prompt, 'mode' => 'ai' ] ) );
+		$res  = AI_Search::instance()->ask( $inner );
+		$d    = (array) $res->get_data();
+		$rows = (array) ( $d['rows'] ?? [] );
+		$note = isset( $d['error'] ) || ! empty( $d['withheld'] ) ? (string) ( $d['message'] ?? '' ) : '';
+		if ( '' === $note && ! $rows ) {
+			$note = (string) ( $d['explanation'] ?? __( 'No rows matched.', 'publictech-core' ) );
 		}
-		$quota = Access_Tiers::instance()->quota( get_current_user_id() ?: null );
-		if ( ! $quota['mcp'] ) {
-			return new \WP_Error( 'pt_tier_locked', 'AI Console requires a paid tier.', [ 'status' => 402 ] );
-		}
-		$prompt = sanitize_text_field( (string) $req->get_param( 'prompt' ) );
-		// Out-of-scope: the actual LLM call. We return a stub that the front-end can
-		// render so the UI loop is exercised end-to-end. Hook `publictech_text_to_sql`
-		// from a sibling plugin to wire your model of choice.
-		$payload = apply_filters( 'publictech_text_to_sql', null, $prompt );
-		if ( ! $payload ) {
-			$payload = [
-				'sql'    => "-- text-to-sql backend not configured\nSELECT 'configure publictech_text_to_sql' AS notice;",
-				'rows'   => [],
-				'schema' => 'pt-grants-02',
-			];
-		}
-		return rest_ensure_response( $payload );
+		return new \WP_REST_Response( [
+			'sql'         => (string) ( $d['query'] ?? '' ),
+			'rows'        => $rows,
+			'schema'      => 'grantconts',
+			'notice'      => $note,
+			'title'       => (string) ( $d['title'] ?? '' ),
+			'explanation' => (string) ( $d['explanation'] ?? '' ),
+		], 200 );
 	}
 
 	public function customizer_save( \WP_REST_Request $req ): \WP_REST_Response|\WP_Error {

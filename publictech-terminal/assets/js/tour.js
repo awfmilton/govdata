@@ -35,6 +35,8 @@
 
 	var W = window, D = document, HTML = D.documentElement;
 	var CFG = W.PT_TOUR || {};
+	var NAV_KEY = 'pt_tour_nav';   // the path the tour itself is navigating to (set by go(), read once by boot())
+	var typed = [];                // fields the demo typed into: [field, original value], restored when the tour ends
 	var STATE_KEY = 'pt_tour_state', SEEN_KEY = 'pt_tour_seen', SEEN_COOKIE = 'pt_tour_seen', PASS_COOKIE = 'pt_tour_pass';
 	var STATE_TTL = 30 * 60 * 1000;           // matches the 30-minute tour pass
 	var TOURS = {};
@@ -405,6 +407,7 @@
 		var d = step.demo, field = D.querySelector(d.into);
 		if (!field) return;
 		var text = String(d.text || ''), i = 0, timer = 0, my = token;
+		if (!typed.some(function (t) { return t[0] === field; })) typed.push([field, field.value]);
 		var finish = function () {
 			field.value = text; fire(field, 'input');
 			if (d.then && my === token) setTimeout(function () { if (my === token) safe(d.then); }, 250);
@@ -473,6 +476,7 @@
 	}
 	function go(path) {
 		var target = url(path);
+		try { ss(NAV_KEY, new URL(target, location.href).pathname); } catch (e) {}
 		var leave = function () { location.href = target; };
 		// Wait (briefly) for the tour pass so the next page is not counted toward the anonymous allowance.
 		if (passPromise) {
@@ -506,6 +510,8 @@
 		if (multi) endPass();
 		cur = null;
 		setActive(false, id);
+		// Give back the visitor's own search boxes: the demo's example text goes, what was there before returns.
+		typed.splice(0).forEach(function (t) { try { if (t[0].isConnected) { t[0].value = t[1]; fire(t[0], 'input'); } } catch (e) {} });
 		if (!quiet) {
 			var back2 = lastFocus && lastFocus !== D.body && visible(lastFocus) ? lastFocus : D.getElementById('pt-tour-btn');
 			if (back2 && back2.focus) { try { back2.focus({ preventScroll: true }); } catch (e) {} }
@@ -662,6 +668,21 @@
 			return;
 		}
 		var s = readState();
+		var expected = ss(NAV_KEY);
+		ss(NAV_KEY, null);
+		if (s) {
+			// Continue only when the tour itself brought the visitor here (its Next button), or on a reload of the
+			// page of the saved step. If the visitor went somewhere else on their own, the tour ends quietly: no
+			// overlay, no example typed into their search box, no "paused" box. The Tour button restarts it.
+			var norm = function (p) { return String(p || '').replace(/\/+$/, ''); };
+			var savedStep = TOURS[s.tour].steps[s.step];
+			if (norm(expected) !== norm(location.pathname) && !(savedStep && onPage(savedStep.page))) {
+				clearState();
+				if (TOURS[s.tour].multiPage) endPass();
+				s = null;
+				return;
+			}
+		}
 		if (s) {
 			lastFocus = null;
 			cur = { id: s.tour, tour: TOURS[s.tour], idx: s.step };
