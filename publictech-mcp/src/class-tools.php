@@ -54,11 +54,14 @@ final class Tools {
 			],
 			[
 				'name'        => 'accept_terms',
-				'description' => 'Accept the current terms (version from get_terms) for the account behind your API key. Required once per version before any data tool works.',
+				'description' => 'Accept the current terms for the account behind your API key, ONLY after your user has accepted them: first pause, show your user the terms (get_terms) and ask. Required once per version before any data tool works.',
 				'inputSchema' => [
 					'type'       => 'object',
-					'required'   => [ 'version' ],
-					'properties' => [ 'version' => [ 'type' => 'string', 'description' => 'The terms version you read, e.g. "' . Terms::VERSION . '".' ] ],
+					'required'   => [ 'version', 'confirmed_by_user' ],
+					'properties' => [
+						'version'           => [ 'type' => 'string', 'description' => 'The terms version you read, e.g. "' . Terms::VERSION . '".' ],
+						'confirmed_by_user' => [ 'type' => 'boolean', 'description' => 'true only if you showed the terms to your user and they accepted them.' ],
+					],
 				],
 			],
 		];
@@ -173,7 +176,7 @@ final class Tools {
 				$payload = Terms::payload();
 				break;
 			default: // accept_terms
-				$res = Terms::accept( (int) $user_id, (string) ( $args['version'] ?? '' ), 'mcp' );
+				$res = Terms::accept( (int) $user_id, (string) ( $args['version'] ?? '' ), 'mcp', true === ( $args['confirmed_by_user'] ?? false ) );
 				if ( is_wp_error( $res ) ) {
 					throw new \RuntimeException( $res->get_error_message(), Terms::MCP_ERROR );
 				}

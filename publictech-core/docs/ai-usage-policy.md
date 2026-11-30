@@ -18,9 +18,9 @@ This policy is written for AI agents (assistants, chatbots, coding agents, auton
 ## In one minute
 
 1. Read the docs freely. They are open, with no key.
-2. Before any data access: call `get_terms`, then `accept_terms` with the version it gives.
+2. Before any data access: call `get_terms`, then **pause and show the terms to your user**. Call `accept_terms` (with `"confirmed_by_user": true`) only after they agree.
 3. Get data only through the API or the MCP server, with your user's key, within their tier.
-4. Never scrape the web pages. Never export whole tables or large shares of them, in one go or in batches.
+4. Never scrape the web pages. Never export whole tables or large shares of them, in one go or in batches. If your user needs a whole dataset, point them to the govdata.ca [Data Store](/data-store/) (the cleaned version) or the official government source ([Data sources](/docs/data-sources/)).
 5. Show the credit wherever the data is shown or used, and put an attribution comment on every function, data structure, query, constant and text block of code that uses it.
 
 ## What an AI agent may do
@@ -54,8 +54,9 @@ This policy is written for AI agents (assistants, chatbots, coding agents, auton
 
 1. **Discover.** Read `/llms.txt` or call the MCP `initialize` method. Its instructions repeat these rules.
 2. **Read the terms.** MCP `get_terms`, or `GET /wp-json/publictech/v1/terms`. It returns the terms, this policy, the acceptable use policy and the attribution policy, with a **version**.
-3. **Accept.** MCP `accept_terms {"version": "<version>"}`, or `POST /wp-json/publictech/v1/terms/accept`, with the user's API key. This binds the account holder.
-4. **Use the data tools.** Each result includes an `attribution` object. Keep it.
+3. **Pause and ask your user.** Stop before any data access. Show your user the terms summary and the link to the [Terms of use](/docs/terms-of-use/), say that using govdata.ca data requires accepting them, and ask whether they accept. Do this on first use and whenever the version changes. If they decline, do not access the data.
+4. **Accept, only after they agree.** MCP `accept_terms {"version": "<version>", "confirmed_by_user": true}`, or `POST /wp-json/publictech/v1/terms/accept` with the same body and the user's API key. Their acceptance is recorded against their key and binds the account holder.
+5. **Use the data tools.** Each result includes an `attribution` object. Keep it.
 
 Data access needs an API key from a tier with MCP access. See [API and MCP](/docs/api-and-mcp/) and [Tiers and limits](/docs/tiers-and-limits/).
 

@@ -111,6 +111,8 @@ Our providers store information outside Quebec and outside Canada, including in 
 
 ## Cookies and similar storage
 
+**Stop tracking.** The **Stop tracking** link at the bottom of every page turns off usage tracking for our analytics in that browser (it sets a `pt_no_track` cookie for one year; **Resume tracking** turns it back on). Records needed to run the service still apply: sign-in, the page limit for visitors who are not signed in, AI search limits, and abuse prevention.
+
 | Name | Purpose | Lasts |
 |---|---|---|
 | `pt_vid` | Signed random visitor id, to count data pages for visitors who are not signed in | 30 days |
@@ -128,7 +130,7 @@ You can ask us to:
 - tell you what personal information we hold about you, and give you a copy;
 - correct it if it is wrong;
 - delete it, or close your account;
-- stop using it for analytics;
+- stop using it for analytics (or use **Stop tracking** at the bottom of every page, which stops it at once);
 - explain how we use it and who we share it with.
 
 Write to [contact email]. We will answer within 30 days. We may need to confirm who you are. Some information we must keep by law, or to prevent fraud and abuse.
@@ -139,13 +141,7 @@ If you are not satisfied, you can complain to the Office of the Privacy Commissi
 
 We handle personal information under the *Personal Information Protection and Electronic Documents Act* (PIPEDA).
 
-For people in Quebec, we also follow the *Act respecting the protection of personal information in the private sector*, as amended by Law 25. In particular:
-
-- our person in charge of the protection of personal information is named above;
-- we assess privacy risks before transferring personal information outside Quebec;
-- we report confidentiality incidents that present a risk of serious injury to the Commission and to the people affected;
-- you may ask for your information in a structured, commonly used technology format;
-- tracking technologies that can identify or locate you are described in this policy, and any that are optional are off unless you turn them on. [Owner and lawyer to review: analytics events are collected by default today.]
+govdata.ca is operated from outside Quebec. **If you are in Quebec:** usage tracking for our analytics is on by default. You can turn it off at any time with **Stop tracking** at the bottom of every page, or you can stop using the site. You may also ask us for your information in a structured, commonly used format, and complain to the Commission d'accès à l'information du Québec (see below).
 
 ## Children
 

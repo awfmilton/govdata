@@ -51,20 +51,21 @@ Search engines may index public pages as allowed by our `robots.txt`.
 
 Except as allowed in section 3, you must not use any robot, spider, scraper, crawler, browser automation, AI agent or other automated means to access, copy, collect, mine or monitor the service or its data. You must not get around any limit, gate, rate limit or technical measure, including by using several accounts, keys, IP addresses or devices.
 
-## 5. No bulk export
+## 5. No bulk export from the site
 
-You must not request, download, collect or reassemble a whole dataset or table, or a large share of one, whether in one query or in batches, by any tool or channel. This includes paging, walking through id or date ranges, splitting a large request into many small ones, and combining results from several accounts or tools. The rules the service applies to AI search (described in [AI search](/docs/ai-search/)) show what we mean by bulk export, and apply in spirit to every channel. A per-query row limit on your tier is not permission to copy a dataset.
+This is not a limit on how you use data in bulk; it is a limit on exporting it in bulk from govdata.ca. You must not request, download, collect or reassemble a whole dataset or table, or a large share of one, from the service, whether in one query or in batches, by any tool or channel. This includes paging, walking through id or date ranges, splitting a large request into many small ones, and combining results from several accounts or tools. The rules the service applies to AI search (described in [AI search](/docs/ai-search/)) show what we mean by bulk export, and apply in spirit to every channel. A per-query row limit on your tier is not permission to copy a dataset.
 
-If you need a full dataset, you may ask us for a separate written data licence, or obtain it from the original publisher.
+If you need a whole dataset, you have two options: buy the cleaned, ready-to-use version from govdata.ca in the [Data Store](/data-store/), or download the original for free from the official government source (each one is listed in [Data sources](/docs/data-sources/)).
 
 ## 6. AI agents and programs: read and accept these terms first
 
-Any program or AI agent that connects to the service by API or MCP must read these terms and accept them before any data access:
+Any program or AI agent that connects to the service by API or MCP must read these terms and have its user accept them before any data access:
 
-- MCP: call `get_terms`, then `accept_terms` with the current version.
-- REST: `GET /wp-json/publictech/v1/terms`, then `POST /wp-json/publictech/v1/terms/accept` with your API key and the current version.
+1. **Read.** MCP `get_terms`, or REST `GET /wp-json/publictech/v1/terms`.
+2. **Pause and ask the user.** On first use, and whenever the terms version changes, an AI agent must stop, present these terms to the person it is acting for (the summary from `get_terms` and a link to this page), and ask them to accept. It must not accept on its own.
+3. **Accept, only after the user agrees.** MCP `accept_terms` with the current version and `"confirmed_by_user": true`, or REST `POST /wp-json/publictech/v1/terms/accept` with your API key, the current version and `"confirmed_by_user": true`. Calls without the user's confirmation are refused.
 
-Accepting through your API key binds the account holder, as if they had accepted themselves. We record the version accepted and when. Data tools refuse requests until the current version is accepted. When we change these terms in a way that matters, the version changes and you must accept again.
+The user's acceptance, given through their agent and recorded against their API key, is the account holder's acceptance of these terms. We record the version accepted and when. Data tools refuse requests until the current version is accepted. When we change these terms in a way that matters, the version changes and you must accept again.
 
 Data access by API or MCP requires a tier that includes it (see [Tiers and limits](/docs/tiers-and-limits/)).
 
@@ -78,7 +79,7 @@ You must credit govdata.ca as set out in the [Attribution policy](/docs/attribut
 
 ## 8. Hansard
 
-Hansard text on govdata.ca is free for personal use, always, with no account needed. It is reproduced from the House of Commons of Canada (ourcommons.ca), via openparliament.ca, for non-commercial use with attribution. You may quote it for non-commercial purposes with attribution to the House of Commons. For any other use, you are responsible for getting permission from the House of Commons. Do not bulk-download Hansard text from the service; get it from its publishers.
+Viewing Hansard on govdata.ca is free, always: no account, no tier, no page limit. Hansard is reproduced from the House of Commons of Canada (ourcommons.ca), via openparliament.ca, and you may reuse it with attribution to the House of Commons, under the House of Commons' own reproduction terms. Do not export Hansard in bulk from the service; the full text is available from its publishers (ourcommons.ca, openparliament.ca).
 
 ## 9. Government and third-party data
 
