@@ -6,9 +6,9 @@
  * stored in the `pt_screenshot_provider_mode` option and controlled via the
  * External Screenshots admin page.
  *
- *   auto (default)   — ApiFlash first; falls back to GCP on quota exhaustion
+ *   auto (default)   — ApiFlash first; falls back to the self-hosted service on quota exhaustion
  *   apiflash_only    — ApiFlash only; errors if quota is exhausted
- *   gcp_only         — GCP Cloud Run only; skips ApiFlash entirely
+ *   gcp_only         — self-hosted only; skips ApiFlash entirely
  *
  * Callers pass params in ApiFlash format; the orchestrator maps them to GCP
  * format when routing to the GCP provider.
@@ -106,9 +106,9 @@ final class External_Screenshots {
 				if ( ! is_wp_error( $res ) && 402 !== (int) $res['code'] ) {
 					return array_merge( $res, [ 'provider' => 'apiflash' ] );
 				}
-				error_log( 'PublicTech: ApiFlash quota exhausted (HTTP 402); falling back to GCP Cloud Run.' );
+				error_log( 'PublicTech: ApiFlash quota exhausted (HTTP 402); falling back to the self-hosted service.' );
 			} else {
-				error_log( 'PublicTech: ApiFlash quota at 0; routing to GCP Cloud Run.' );
+				error_log( 'PublicTech: ApiFlash quota at 0; routing to the self-hosted service.' );
 			}
 		}
 

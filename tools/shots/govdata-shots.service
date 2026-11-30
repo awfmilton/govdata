@@ -1,0 +1,23 @@
+[Unit]
+Description=govdata.ca screenshot API (Puppeteer)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=shots
+Group=shots
+WorkingDirectory=/opt/govdata-shots
+EnvironmentFile=/etc/govdata-shots/env
+Environment=PUPPETEER_CACHE_DIR=/opt/govdata-shots/.cache/puppeteer
+ExecStart=/usr/bin/node /opt/govdata-shots/server.js
+Restart=always
+RestartSec=3
+MemoryMax=1200M
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/opt/govdata-shots/.cache
+
+[Install]
+WantedBy=multi-user.target

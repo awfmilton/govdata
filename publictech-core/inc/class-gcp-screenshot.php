@@ -1,14 +1,15 @@
 <?php
 /**
- * GCP Cloud Run screenshot provider.
+ * Self-hosted screenshot provider (class and option names kept from its Google Cloud Run days).
  *
- * Self-hosted Puppeteer screenshot API deployed to Google Cloud Run.
+ * Puppeteer screenshot API running on the govdata-serving droplet (DigitalOcean) behind Caddy at
+ * https://shots.govdata.ca; source and install files in tools/shots/.
  * Authentication is a static API key passed as the `api_key` query parameter;
  * no GCP identity tokens or service accounts are required.
  *
  * wp-config.php constants (optional — can also be set via the admin UI):
  *   define( 'PUBLICTECH_GCP_SCREENSHOT_KEY', '<your key>' );   // never commit a real key
- *   define( 'PUBLICTECH_GCP_SCREENSHOT_URL', 'https://screenshot-api-531209098595.us-central1.run.app' );
+ *   define( 'PUBLICTECH_GCP_SCREENSHOT_URL', 'https://shots.govdata.ca' );
  *
  * Example request:
  *   GET {base_url}/capture?url=https://example.com&api_key=KEY&width=1200&height=630&type=png
@@ -28,7 +29,7 @@ final class GCP_Screenshot {
 	/** WP option for the base URL when no constant is defined. */
 	public const OPT_URL = 'pt_gcp_screenshot_url';
 
-	private const DEFAULT_URL = 'https://screenshot-api-531209098595.us-central1.run.app';
+	private const DEFAULT_URL = 'https://shots.govdata.ca';
 
 	public static function access_key(): string {
 		if ( defined( 'PUBLICTECH_GCP_SCREENSHOT_KEY' ) && '' !== (string) PUBLICTECH_GCP_SCREENSHOT_KEY ) {
@@ -64,7 +65,7 @@ final class GCP_Screenshot {
 	}
 
 	/**
-	 * Capture a screenshot via the GCP Cloud Run API.
+	 * Capture a screenshot via the self-hosted API.
 	 *
 	 * GCP always returns raw binary image bytes (no hosted-URL JSON mode).
 	 *
@@ -82,7 +83,7 @@ final class GCP_Screenshot {
 	 */
 	public static function capture( string $url, array $params = [] ) {
 		if ( ! self::is_configured() ) {
-			return new \WP_Error( 'pt_gcp_unconfigured', __( 'No GCP screenshot API key is configured.', 'publictech-core' ) );
+			return new \WP_Error( 'pt_gcp_unconfigured', __( 'No self-hosted screenshot API key is configured.', 'publictech-core' ) );
 		}
 		if ( ! preg_match( '#^https?://#i', $url ) ) {
 			return new \WP_Error( 'pt_gcp_bad_url', __( 'Capture URL must be http(s).', 'publictech-core' ) );
