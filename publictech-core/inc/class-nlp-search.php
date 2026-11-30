@@ -118,6 +118,13 @@ final class NLP_Search {
 					'SELECT m.first_name, m.last_name, m.party, m.district_name, m.province, m.email FROM mps m WHERE m.district_name IN (SELECT DISTINCT p.riding_name_en FROM pcbfr p WHERE p.postal_code = ?)', [ $pc ] );
 				$question = str_replace( $pm[0], ' ', $question );
 			}
+			// Counting questions ("how many immigrants arrived last quarter", "refugee claims from Haiti in 2024"):
+			// answered in a sentence from the right series, with the recent periods beside it.
+			$count = $this->count_question( $question );
+			if ( $count ) {
+				$sections[] = $count;
+				$found[]    = $count['found'];
+			}
 			preg_match_all( '/\b(19[5-9]\d|20[0-4]\d)\b/', $question, $ym );
 			$years    = array_values( array_unique( $ym[1] ?? [] ) );
 			$question = preg_replace( '/\b(19[5-9]\d|20[0-4]\d)\b/', ' ', $question );
@@ -226,6 +233,227 @@ final class NLP_Search {
 				$found ? implode( ', ', $found ) : __( 'your words', 'publictech-core' ) ),
 			'sections' => $sections, 'hansard_url' => $hansard,
 		];
+	}
+
+	/* ---------- counting questions ---------- */
+
+	private const NATIONAL = 'province IS NULL AND cma IS NULL AND census_division IS NULL AND census_subdiv IS NULL AND cat_main IS NULL AND cat_group IS NULL AND cat_component IS NULL AND occupation IS NULL AND gender IS NULL AND age_group IS NULL';
+
+	/** Measures the counting questions understand: words -> how the series is stored (see database/ai catalog notes). */
+	private const MEASURES = [
+		'refugee'   => [ 're' => '/\b(refugee|asylum)\s+claim|\bclaims?\s+for\s+(refugee|asylum)|\brefugee\s+claimants?\b/i', 'label' => 'refugee claims', 'kind' => 'irb' ],
+		'study'     => [ 're' => '/\bstudy\s+permits?\b|\binternational\s+students?\b|\bforeign\s+students?\b/i', 'label' => 'study permits issued', 'kind' => 'monthly', 'sources' => [ 'ircc_tr_study_citz' ], 'pops' => [ 'study_permits' ], 'src' => 'IRCC' ],
+		'work'      => [ 're' => '/\bwork\s+permits?\b|\btemporary\s+(foreign\s+)?workers?\b|\bTFWP\b|\bIMP\b/i', 'label' => 'work permits issued (TFWP, IMP and H&C)', 'kind' => 'monthly', 'sources' => [ 'ircc_tr_tfwp_citz', 'ircc_tr_imp_citz', 'ircc_tr_hc_citz' ], 'pops' => [ 'work_permits_tfwp', 'work_permits_imp', 'work_permits_hc' ], 'src' => 'IRCC' ],
+		'pr'        => [ 're' => '/\bpermanent\s+residen(ts?|ce|cy)\b|\bPRs?\b|\blanded\s+immigrants?\b/i', 'label' => 'new permanent residents', 'kind' => 'monthly', 'sources' => [ 'ircc_pr_citz' ], 'pops' => [ 'permanent_residents' ], 'src' => 'IRCC' ],
+		'immigrants' => [ 're' => '/\bimmigrants?\b|\bimmigration\b|\bnewcomers?\b|\bnew\s+arrivals?\b/i', 'label' => 'immigrants', 'kind' => 'statcan' ],
+	];
+
+	/** "how many ..." / "number of ..." questions about immigration measures -> one answered section, or null. */
+	private function count_question( string $q ): ?array {
+		if ( ! preg_match( '/\b(how\s+many|number\s+of|total|count|how\s+much)\b/i', $q ) ) {
+			return null;
+		}
+		$key = '';
+		foreach ( self::MEASURES as $k => $m ) {
+			if ( preg_match( $m['re'], $q ) ) {
+				$key = $k;
+				break;
+			}
+		}
+		if ( '' === $key ) {
+			return null;
+		}
+		$m       = self::MEASURES[ $key ];
+		$country = $this->country_in( $q );
+		if ( 'immigrants' === $key && $country ) {
+			$key = 'pr';                                   // by country: IRCC permanent residents by citizenship
+			$m   = self::MEASURES['pr'];
+		}
+		$when = $this->period_asked( $q );
+		try {
+			if ( 'irb' === $m['kind'] ) {
+				return $this->count_irb( $country, $when );
+			}
+			$series = 'statcan' === $m['kind'] ? $this->series_statcan() : $this->series_monthly( $m, $country );
+		} catch ( \Throwable $e ) {
+			return null;
+		}
+		if ( ! $series ) {
+			return null;
+		}
+		return $this->answer_from_series( $series, $m, $country, $when, 'statcan' === $m['kind'] ? 'quarter' : 'month' );
+	}
+
+	/** A country named in the question (imm_country names, 1 to 4 words), as [id, name], or null. */
+	private function country_in( string $q ): ?array {
+		$words = preg_split( '/[^\p{L}\'’\-]+/u', $q, -1, PREG_SPLIT_NO_EMPTY );
+		for ( $n = 4; $n >= 1; $n-- ) {
+			for ( $i = 0; $i + $n <= count( $words ); $i++ ) {
+				$cand = implode( ' ', array_slice( $words, $i, $n ) );
+				if ( mb_strlen( $cand ) < 4 || preg_match( '/^(canada|from|last|this|year|quarter|month|many|refugee|claims?)$/i', $cand ) ) {
+					continue;
+				}
+				$this->queries++;
+				$st = $this->pdo->prepare( "SELECT c.country_id, c.name_en FROM imm_country c WHERE c.kind = 'country' AND (LOWER(c.name_en) = LOWER(?) OR c.country_id IN (SELECT a.country_id FROM imm_country_alias a WHERE a.alias_norm = LOWER(?))) LIMIT 1" );
+				try {
+					$st->execute( [ $cand, $cand ] );
+					$r = $st->fetch( \PDO::FETCH_NUM );
+				} catch ( \Throwable $e ) {
+					$r = false;
+				}
+				if ( $r ) {
+					return [ (int) $r[0], (string) $r[1] ];
+				}
+			}
+		}
+		return null;
+	}
+
+	/** The period asked for: [type, value]: last_quarter | last_month | last_year | this_year | year Y | quarter Y-Qn | default. */
+	private function period_asked( string $q ): array {
+		if ( preg_match( '/\bQ([1-4])\s*(?:of\s*)?(20\d\d|19\d\d)\b|\b(20\d\d|19\d\d)\s*-?\s*Q([1-4])\b/i', $q, $m ) ) {
+			return [ 'quarter', ( $m[2] ?: $m[3] ) . '-Q' . ( $m[1] ?: $m[4] ) ];
+		}
+		if ( preg_match( '/\b(last|previous|latest|most\s+recent)\s+quarter\b/i', $q ) ) {
+			return [ 'last_quarter', '' ];
+		}
+		if ( preg_match( '/\b(last|previous|latest|most\s+recent)\s+month\b/i', $q ) ) {
+			return [ 'last_month', '' ];
+		}
+		if ( preg_match( '/\b(this|current)\s+year\b|\bso\s+far\b|\byear\s+to\s+date\b/i', $q ) ) {
+			return [ 'this_year', '' ];
+		}
+		if ( preg_match( '/\bin\s+(19[6-9]\d|20[0-4]\d)\b|\b(19[6-9]\d|20[0-4]\d)\b/', $q, $m ) ) {
+			return [ 'year', $m[1] ?: $m[2] ];
+		}
+		return [ 'last_year', '' ];   // "last year", or no period: the latest complete year
+	}
+
+	/** Statistics Canada 17-10-0040 national quarterly immigrants: ['YYYY-MM' (quarter start) => value]. */
+	private function series_statcan(): array {
+		$this->queries++;
+		$st = $this->pdo->query( "SELECT DATE_FORMAT(ref_period, '%Y-%m'), value FROM imm_fact WHERE source_key = 'statcan_17100040' AND population = 'immigrants' AND country_id IS NULL AND " . self::NATIONAL . ' ORDER BY ref_period' );
+		$out = [];
+		foreach ( $st->fetchAll( \PDO::FETCH_NUM ) as [ $k, $v ] ) {
+			$out[ $k ] = (int) $v;
+		}
+		return $out;
+	}
+
+	/** IRCC monthly series (all countries, or one): ['YYYY-MM' => value]. */
+	private function series_monthly( array $m, ?array $country ): array {
+		$src  = implode( ',', array_fill( 0, count( $m['sources'] ), '?' ) );
+		$pops = implode( ',', array_fill( 0, count( $m['pops'] ), '?' ) );
+		$args = array_merge( $m['sources'], $m['pops'] );
+		$sql  = "SELECT DATE_FORMAT(ref_period, '%Y-%m'), SUM(value) FROM imm_fact WHERE source_key IN ($src) AND population IN ($pops) AND grain = 'month' AND " . self::NATIONAL;
+		if ( $country ) {
+			$sql   .= ' AND country_id = ?';
+			$args[] = $country[0];
+		}
+		$this->queries++;
+		$st = $this->pdo->prepare( $sql . ' GROUP BY 1 ORDER BY 1' );
+		$st->execute( $args );
+		$out = [];
+		foreach ( $st->fetchAll( \PDO::FETCH_NUM ) as [ $k, $v ] ) {
+			$out[ $k ] = (int) $v;
+		}
+		return $out;
+	}
+
+	private static function quarter_label( int $y, int $q ): string {
+		$months = [ 1 => 'January–March', 2 => 'April–June', 3 => 'July–September', 4 => 'October–December' ];
+		return sprintf( 'Q%d %d (%s %d)', $q, $y, $months[ $q ], $y );
+	}
+
+	/** Roll a monthly or quarterly series up to the period asked; build the sentence and the recent-periods table. */
+	private function answer_from_series( array $series, array $m, ?array $country, array $when, string $grain ): ?array {
+		// Quarters: [Y-Qn => [value, complete]]
+		$q = [];
+		$y = [];
+		foreach ( $series as $k => $v ) {
+			[ $yy, $mm ] = array_map( 'intval', explode( '-', $k ) );
+			$qq  = intdiv( $mm - 1, 3 ) + 1;
+			$qk  = $yy . '-Q' . $qq;
+			$q[ $qk ][0] = ( $q[ $qk ][0] ?? 0 ) + $v;
+			$q[ $qk ][1] = ( $q[ $qk ][1] ?? 0 ) + ( 'quarter' === $grain ? 3 : 1 );
+			$y[ $yy ][0] = ( $y[ $yy ][0] ?? 0 ) + $v;
+			$y[ $yy ][1] = ( $y[ $yy ][1] ?? 0 ) + ( 'quarter' === $grain ? 3 : 1 );
+		}
+		$complete_q = array_keys( array_filter( $q, static fn( $r ) => $r[1] >= 3 ) );
+		$complete_y = array_keys( array_filter( $y, static fn( $r ) => $r[1] >= 12 ) );
+		$where = $country ? ' from ' . $country[1] : ' to Canada';
+		$what  = 'immigrants' === $m['label'] ? 'immigrants arrived in Canada' : $m['label'] . ( 'refugee claims' === $m['label'] ? '' : '' );
+		$verb  = static function ( int $n, string $period ) use ( $m, $country, $what ) {
+			$num = number_format_i18n( $n );
+			if ( 'immigrants' === $m['label'] ) {
+				return sprintf( '%s immigrants arrived in Canada in %s.', $num, $period );
+			}
+			return sprintf( '%s %s%s in %s.', $num, $m['label'], $country ? ' (citizens of ' . $country[1] . ')' : ' in Canada', $period );
+		};
+		$type = $when[0];
+		$val  = null;
+		$sentence = '';
+		$rows = [];
+		if ( in_array( $type, [ 'last_quarter', 'quarter' ], true ) ) {
+			$key = 'quarter' === $type ? $when[1] : ( $complete_q ? end( $complete_q ) : '' );
+			if ( ! isset( $q[ $key ] ) ) {
+				return null;
+			}
+			[ $yy, $qq ] = array_map( 'intval', explode( '-Q', $key ) );
+			$sentence = $verb( $q[ $key ][0], self::quarter_label( $yy, $qq ) ) . ( $q[ $key ][1] < 3 ? ' (Partial quarter: not all months are published yet.)' : '' );
+			foreach ( array_slice( array_reverse( $q, true ), 0, 8, true ) as $k => $r ) {
+				$rows[] = [ 'quarter' => $k, 'value' => $r[0], 'complete' => $r[1] >= 3 ? 'yes' : 'partial' ];
+			}
+		} elseif ( 'last_month' === $type && 'month' === $grain ) {
+			$key = array_key_last( $series );
+			$sentence = $verb( $series[ $key ], gmdate( 'F Y', strtotime( $key . '-01' ) ) );
+			foreach ( array_slice( array_reverse( $series, true ), 0, 12, true ) as $k => $v ) {
+				$rows[] = [ 'month' => $k, 'value' => $v ];
+			}
+		} else {
+			$yr = 'year' === $type ? (int) $when[1] : ( 'this_year' === $type ? (int) array_key_last( $y ) : (int) ( $complete_y ? end( $complete_y ) : 0 ) );
+			if ( ! isset( $y[ $yr ] ) ) {
+				return null;
+			}
+			$partial  = $y[ $yr ][1] < 12;
+			$sentence = $verb( $y[ $yr ][0], (string) $yr ) . ( $partial ? ' (So far: the year is not complete in the published data.)' : '' );
+			foreach ( array_slice( array_reverse( $y, true ), 0, 10, true ) as $k => $r ) {
+				$rows[] = [ 'year' => $k, 'value' => $r[0], 'complete' => $r[1] >= 12 ? 'yes' : 'partial' ];
+			}
+		}
+		$source = 'immigrants' === $m['label'] ? 'Statistics Canada, table 17-10-0040 (quarterly)' : 'Immigration, Refugees and Citizenship Canada (IRCC) open data, monthly' . ( $country ? ', by country of citizenship' : '' );
+		return [ 'table' => 'imm_fact', 'title' => ucfirst( $m['label'] ) . ( $country ? ' — ' . $country[1] : '' ), 'answer' => $sentence,
+			'description' => 'Source: ' . $source . '. Figures as published; recent months can be revised.', 'found' => $m['label'],
+			'fields' => array_keys( $rows[0] ?? [ 'period' => '' ] ), 'rows' => $rows, 'more' => false ];
+	}
+
+	/** IRB refugee claims (yearly): national "Total" row or one country. */
+	private function count_irb( ?array $country, array $when ): ?array {
+		$sql = 'SELECT year, referred, accepted, rejected, abandoned, withdrawn_other, finalized, pending, period FROM irb_rpd_claims WHERE '
+			. ( $country ? 'country_id = ?' : "country_raw = 'Total'" ) . ' ORDER BY year DESC LIMIT 10';
+		$this->queries++;
+		$st = $this->pdo->prepare( $sql );
+		$st->execute( $country ? [ $country[0] ] : [] );
+		$rows = $st->fetchAll( \PDO::FETCH_ASSOC );
+		if ( ! $rows ) {
+			return null;
+		}
+		$pick = null;
+		$want = 'year' === $when[0] ? (int) $when[1] : null;
+		foreach ( $rows as $r ) {
+			$full = false !== stripos( (string) $r['period'], 'January to December' );
+			if ( $want ? (int) $r['year'] === $want : ( 'this_year' === $when[0] || $full ) ) {
+				$pick = $r;
+				break;
+			}
+		}
+		$pick = $pick ?? $rows[0];
+		$sentence = sprintf( '%s refugee claims were referred to the Immigration and Refugee Board%s in %s (%s); %s were accepted and %s rejected.',
+			number_format_i18n( (int) $pick['referred'] ), $country ? ' from claimants of ' . $country[1] : '', $pick['year'], $pick['period'],
+			number_format_i18n( (int) $pick['accepted'] ), number_format_i18n( (int) $pick['rejected'] ) );
+		return [ 'table' => 'irb_rpd_claims', 'title' => 'Refugee claims' . ( $country ? ' — ' . $country[1] : '' ), 'answer' => $sentence,
+			'description' => 'Source: Immigration and Refugee Board of Canada, Refugee Protection Division statistics (2013 onward).', 'found' => 'refugee claims',
+			'fields' => array_keys( $rows[0] ), 'rows' => $rows, 'more' => false ];
 	}
 
 	/** Words to plain ASCII lower case, as the dictionary stores them. */
