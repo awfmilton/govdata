@@ -65,7 +65,7 @@
 		f.svg.selectAll('.domain').attr('stroke', t.line);
 	}
 
-	/** series: [{name, color, values: [[x, y], ...]}]; opts: {yfmt, markers: [x], legend} */
+	/** series: [{name, color, values: [[x, y], ...]}]; opts: {yfmt, tipfmt, xfmt (axis), xtip (tooltip x), markers: [x], gap} */
 	function lineChart(host, series, opts) {
 		opts = opts || {};
 		var t = theme(), f = frame(host, { t: 12, r: 14, b: 26, l: 54 });
@@ -75,7 +75,7 @@
 		var x = d3.scaleLinear().domain(d3.extent(pts, function (p) { return p[0]; })).range([f.m.l, f.W - f.m.r]);
 		var lo = Math.min(0, d3.min(pts, function (p) { return p[1]; }));
 		var y = d3.scaleLinear().domain([lo, d3.max(pts, function (p) { return p[1]; }) * 1.08 || 1]).nice().range([f.H - f.m.b, f.m.t]);
-		axes(f, x, y, t, null, opts.yfmt);
+		axes(f, x, y, t, opts.xfmt || null, opts.yfmt);
 		(opts.hlines || []).forEach(function (h) {
 			if (h.y < y.domain()[0] || h.y > y.domain()[1]) { return; }
 			f.svg.append('line').attr('x1', f.m.l).attr('x2', f.W - f.m.r).attr('y1', y(h.y)).attr('y2', y(h.y))
@@ -108,7 +108,7 @@
 			f.svg.append('g').selectAll('circle').data(vals).enter().append('circle')
 				.attr('cx', function (p) { return x(p[0]); }).attr('cy', function (p) { return y(p[1]); })
 				.attr('r', 6).attr('fill', 'transparent')
-				.append('title').text(function (p) { return s.name + ' ' + p[0] + ': ' + (opts.tipfmt || fmtInt)(p[1]); });
+				.append('title').text(function (p) { return s.name + ' ' + (opts.xtip ? opts.xtip(p[0]) : p[0]) + ': ' + (opts.tipfmt || fmtInt)(p[1]); });
 		});
 		if (series.length > 1) {
 			var lg = f.svg.append('g').attr('transform', 'translate(' + (f.m.l + 6) + ',' + (f.m.t + 4) + ')');
@@ -350,6 +350,10 @@
 				{ yfmt: function (d) { return moneyM(d, 'C$'); } });
 		});
 	}
+
+	/* Shared with the Immigration pages (immigration.js): the same charts, scales and table sorting. */
+	window.PT_CTY = { theme: theme, frame: frame, axes: axes, mount: mount, lineChart: lineChart, barChart: barChart,
+		sortable: sortable, fmtInt: fmtInt, fmtShort: fmtShort };
 
 	function boot() { countryPage(); indexPage(); aidPage(); }
 	if (document.readyState === 'complete') { boot(); } else { window.addEventListener('load', boot); }

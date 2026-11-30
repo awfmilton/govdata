@@ -1,0 +1,37 @@
+/* Immigration pages (page-templates/template-immigration*.php). Builds on country.css; theme colour variables only. */
+
+.pt-imm-asof { font-size: 10px; color: var(--ink-3); margin-top: 8px; letter-spacing: 0.06em; }
+.pt-imm-nav { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; font-size: 10px; }
+.pt-imm-nav a, .pt-imm-nav span { padding: 4px 9px; border: 1px solid var(--line-2); color: var(--ink-2); text-decoration: none; white-space: nowrap; }
+.pt-imm-nav a:hover { color: var(--ink-0); border-color: var(--accent); }
+.pt-imm-nav .on { color: var(--ink-0); background: var(--accent-soft); border-color: var(--accent); }
+
+.pt-imm-controls { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; margin-bottom: 8px; }
+.pt-imm-controls .pt-cty-filter, .pt-imm-controls .pt-cty-toggle { margin-bottom: 0; }
+.pt-imm-select { width: auto; max-width: 100%; min-width: 0; }
+.pt-imm-details { margin-top: 10px; }
+.pt-imm-details summary { cursor: pointer; font-size: 11px; color: var(--accent); margin-bottom: 6px; }
+
+.pt-imm-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; }
+.pt-imm-card a { color: var(--ink-0); text-decoration: none; }
+.pt-imm-card a:hover { color: var(--accent); }
+.pt-imm-grid4 { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px 18px; }
+
+.pt-imm-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 10px; color: var(--ink-2); margin-top: 6px; }
+.pt-imm-key i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; }
+
+.pt-imm-caucus { display: flex; flex-wrap: wrap; gap: 2px 12px; font-size: 10px; color: var(--ink-2); margin-top: 4px; padding-left: 12px; }
+.pt-imm-links { display: flex; flex-wrap: wrap; gap: 8px; }
+.pt-imm-links .pt-cty-tag { text-decoration: none; font-size: 11px; padding: 3px 8px; }
+.pt-imm-links .pt-cty-tag:hover { color: var(--accent); border-color: var(--accent); }
+.pt-imm-decades td { min-width: 120px; }
+.pt-imm-credit { border-top: 1px solid var(--line); padding-top: 8px; }
+
+/* Wide tables scroll inside their box; the page itself never scrolls sideways. */
+.pt-imm .pt-cty-scroll { max-width: 100%; }
+.pt-imm .pt-cty-two > *, .pt-imm .pt-imm-grid4 > *, .pt-imm-cards > * { min-width: 0; }
+.pt-imm .kpis { min-width: 0; }
+@media (max-width: 600px) {
+	.pt-imm .pt-cty-table td, .pt-imm .pt-cty-table th { padding: 5px 6px; }
+	.pt-imm-nav { gap: 4px; }
+}
