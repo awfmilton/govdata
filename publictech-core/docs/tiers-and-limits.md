@@ -1,0 +1,118 @@
+---
+title: Tiers and limits
+slug: tiers-and-limits
+summary: Every tier side by side, then one table per tier: price, rate limits, rows per query, AI questions, API and MCP access, charts. Trials, and why Hansard is always free.
+updated: 2026-11-30
+audience: everyone
+section: access
+order: 200
+---
+
+# Tiers and limits
+
+govdata.ca has five tiers. The first two are free. Hansard text is free on every tier, always.
+
+## At a glance
+
+| | Not signed in | Free | Analyst | Newsroom | Institutional |
+|---|---|---|---|---|---|
+| Price per month | $0 | $0 | $19 | $79 | $499 |
+| Data pages a day | 5 | No limit | No limit | No limit | No limit |
+| Requests a minute | 10 | 20 | 120 | 600 | 3,000 |
+| Requests a day | 200 | 500 | 10,000 | 100,000 | 1,000,000 |
+| Rows per query (Data Explorer, API) | 100 | 500 | 5,000 | 50,000 | 250,000 |
+| AI questions | 1 free, ever | 1 free, ever | 10 a day | 50 a day | No daily limit |
+| Plain-English search | Yes | Yes | Yes | Yes | Yes |
+| API key and MCP data access | No | No | No | No | Yes |
+| Build and save charts | No | No | Yes | Yes | Yes |
+| Hansard | Free, always | Free, always | Free, always | Free, always | Free, always |
+
+Prices are [currency; taxes included or not, to be confirmed by the owner].
+
+API keys and MCP data access are for the Institutional tier only. The documentation is open to everyone, people and AI agents alike.
+
+## Rules that apply to every tier
+
+- **AI search** returns at most 100 rows per question, whatever your tier. Its no-bulk-export rules apply to everyone. See [AI search](/docs/ai-search/).
+- **No bulk export.** A large per-query row limit is for analysis, not for copying whole tables. See the [Acceptable use policy](/docs/acceptable-use/).
+- **Daily limits** reset at midnight UTC.
+- When you go over a limit, the site answers "rate limit exceeded" and says when to try again.
+
+## Not signed in
+
+| | |
+|---|---|
+| Price | Free |
+| Data pages | 5 a day, then a free sign-in prompt (Hansard pages, the home page and the docs never count) |
+| Requests | 10 a minute, 200 a day |
+| Rows per query | 100 |
+| AI questions | 1 free question per IP address, ever (50 free questions a day across the site) |
+| Data available | Grants and contributions, and MP finance tables |
+| API and MCP | No. The docs are open: see [API and MCP](/docs/api-and-mcp/) |
+| Charts | View only |
+
+## Free account
+
+| | |
+|---|---|
+| Price | Free |
+| Data pages | No limit |
+| Requests | 20 a minute, 500 a day |
+| Rows per query | 500 |
+| AI questions | 1 free question per account, ever (shared 50 a day across the site) |
+| Data available | As above, plus the grants database |
+| API and MCP | No |
+| Charts | View only |
+
+## Analyst
+
+| | |
+|---|---|
+| Price | $19 a month |
+| Requests | 120 a minute, 10,000 a day |
+| Rows per query | 5,000 |
+| AI questions | 10 a day |
+| Data available | All tables |
+| API and MCP | No. Institutional tier only; the docs are open: see [API and MCP](/docs/api-and-mcp/) |
+| Charts | Build, save, publish, fork |
+| Free trial | 14 days |
+
+## Newsroom
+
+| | |
+|---|---|
+| Price | $79 a month |
+| Requests | 600 a minute, 100,000 a day |
+| Rows per query | 50,000 |
+| AI questions | 50 a day |
+| Data available | All tables |
+| API and MCP | No. Institutional tier only; the docs are open: see [API and MCP](/docs/api-and-mcp/) |
+| Charts | Build, save, publish, fork |
+| Free trial | 14 days |
+
+## Institutional
+
+| | |
+|---|---|
+| Price | $499 a month |
+| Requests | 3,000 a minute, 1,000,000 a day |
+| Rows per query | 250,000 |
+| AI questions | No daily limit |
+| Data available | All tables |
+| API and MCP | Yes, with an API key and accepted terms |
+| Charts | Build, save, publish, fork |
+
+## Free trials
+
+- Analyst or Newsroom, 14 days, once per account (one trial in total, not one per tier).
+- No card or payment details. The account returns to Free when the trial ends.
+- During a trial you get the tier's limits, except AI search: **10 questions a day**, with a countdown after each answer.
+- Start a trial from your [profile](/docs/profile/).
+
+## Hansard is always free
+
+Hansard text is always free for personal use, on every tier, with no account needed. Hansard pages never count toward the daily page limit. See [Hansard](/docs/hansard/).
+
+## How to subscribe
+
+There is no online checkout yet. Contact [contact email].

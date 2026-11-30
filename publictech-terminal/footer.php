@@ -15,6 +15,22 @@ defined( 'ABSPATH' ) || exit;
 			<span><?php esc_html_e( 'PublicTech Terminal · v', 'publictech-terminal' ); echo esc_html( PUBLICTECH_TERMINAL_VERSION ); ?></span>
 		</div>
 	</div>
+	<?php
+	// Documentation and policies: always linked, whatever the utility menu holds.
+	$pt_legal = [
+		'/docs/'           => __( 'Docs', 'publictech-terminal' ),
+		'/terms/'          => __( 'Terms', 'publictech-terminal' ),
+		'/docs/privacy-policy/' => __( 'Privacy', 'publictech-terminal' ),
+		'/acceptable-use/' => __( 'Acceptable use', 'publictech-terminal' ),
+		'/attribution/'    => __( 'Attribution', 'publictech-terminal' ),
+	];
+	?>
+	<style>.pt-footer-legal{display:flex;flex-wrap:wrap;gap:6px 16px;padding:8px 18px;border-top:1px solid var(--line);background:var(--bg-1);font-family:"JetBrains Mono",monospace;font-size:11px}.pt-footer-legal a{color:var(--ink-2);text-decoration:none}.pt-footer-legal a:hover,.pt-footer-legal a:focus{color:var(--accent);text-decoration:underline}</style>
+	<nav class="pt-footer-legal" aria-label="<?php esc_attr_e( 'Documentation and policies', 'publictech-terminal' ); ?>">
+		<?php foreach ( $pt_legal as $pt_path => $pt_label ) : ?>
+			<a href="<?php echo esc_url( home_url( $pt_path ) ); ?>"><?php echo esc_html( $pt_label ); ?></a>
+		<?php endforeach; ?>
+	</nav>
 </footer>
 <?php wp_footer(); ?>
 </body>
