@@ -41,6 +41,10 @@ final class Analytics {
 	}
 
 	public function handle_event( \WP_REST_Request $req ): \WP_REST_Response {
+		// "Stop tracking" (footer link, privacy policy): this browser opted out of analytics; accept and discard.
+		if ( self::opted_out() ) {
+			return new \WP_REST_Response( [ 'ok' => true, 'tracking' => 'off' ] );
+		}
 		// Lightweight rate-limit: max 120 events/minute per IP (prevents log flooding).
 		$ip      = $this->client_ip();
 		$rl_key  = 'pt_anlytcs_' . md5( $ip );
@@ -81,6 +85,11 @@ final class Analytics {
 	}
 
 	// ── Storage ───────────────────────────────────────────────────────────────
+
+	/** True when this browser has turned analytics off (cookie pt_no_track=1, set by the footer link). */
+	public static function opted_out(): bool {
+		return isset( $_COOKIE['pt_no_track'] ) && '1' === $_COOKIE['pt_no_track']; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput
+	}
 
 	private function insert( array $row ): void {
 		global $wpdb;

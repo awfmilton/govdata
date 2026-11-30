@@ -30,7 +30,26 @@ defined( 'ABSPATH' ) || exit;
 		<?php foreach ( $pt_legal as $pt_path => $pt_label ) : ?>
 			<a href="<?php echo esc_url( home_url( $pt_path ) ); ?>"><?php echo esc_html( $pt_label ); ?></a>
 		<?php endforeach; ?>
+		<?php // Analytics opt-out (privacy policy): a cookie the analytics endpoint honours. ?>
+		<a href="#" id="pt-track-toggle" data-on="<?php esc_attr_e( 'Stop tracking', 'publictech-terminal' ); ?>" data-off="<?php esc_attr_e( 'Resume tracking', 'publictech-terminal' ); ?>"><?php echo \PublicTech\Core\Analytics::opted_out() ? esc_html__( 'Resume tracking', 'publictech-terminal' ) : esc_html__( 'Stop tracking', 'publictech-terminal' ); ?></a>
 	</nav>
+	<script>
+	(function () {
+		var a = document.getElementById('pt-track-toggle');
+		if (!a) return;
+		var off = function () { return /(?:^|;\s*)pt_no_track=1(?:;|$)/.test(document.cookie); };
+		var label = function () { a.textContent = off() ? a.getAttribute('data-off') : a.getAttribute('data-on'); };
+		label();
+		a.addEventListener('click', function (e) {
+			e.preventDefault();
+			var secure = location.protocol === 'https:' ? '; Secure' : '';
+			document.cookie = off() ? 'pt_no_track=; Max-Age=0; Path=/; SameSite=Lax' + secure
+				: 'pt_no_track=1; Max-Age=31536000; Path=/; SameSite=Lax' + secure;
+			label();
+			a.setAttribute('aria-live', 'polite');
+		});
+	})();
+	</script>
 </footer>
 <?php wp_footer(); ?>
 </body>

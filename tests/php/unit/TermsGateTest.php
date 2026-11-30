@@ -42,14 +42,14 @@ final class TermsGateTest extends TestCase {
 			$this->assertSame( 403, $r['data']['status'] );
 			$this->assertSame( Terms::VERSION, $r['data']['terms_version'] );
 			$this->assertStringContainsString( 'get_terms', $r['message'] );
-			$this->assertStringContainsString( 'accept_terms with version ' . Terms::VERSION, $r['message'] );
+			$this->assertStringContainsString( 'accept_terms {"version":"' . Terms::VERSION . '","confirmed_by_user":true}', $r['message'] );
 		}
 		$this->assertNull( Terms::refusal( Terms::VERSION ) );
 	}
 
 	public function test_accept_records_version_and_timestamp(): void {
 		$this->assertFalse( Terms::has_accepted( 7 ) );
-		$res = Terms::accept( 7, Terms::VERSION, 'mcp' );
+		$res = Terms::accept( 7, Terms::VERSION, 'mcp', true );
 		$this->assertIsArray( $res );
 		$this->assertTrue( $res['accepted'] );
 		$this->assertSame( Terms::VERSION, get_user_meta( 7, Terms::META_VERSION, true ) );
@@ -60,13 +60,23 @@ final class TermsGateTest extends TestCase {
 	}
 
 	public function test_accept_rejects_wrong_version_and_anonymous(): void {
-		$wrong = Terms::accept( 7, '1999-01-01' );
+		$wrong = Terms::accept( 7, '1999-01-01', 'rest', true );
 		$this->assertInstanceOf( \WP_Error::class, $wrong );
 		$this->assertSame( 409, $wrong->get_error_data()['status'] );
 		$this->assertFalse( Terms::has_accepted( 7 ) );
 		$anon = Terms::accept( 0, Terms::VERSION );
 		$this->assertInstanceOf( \WP_Error::class, $anon );
 		$this->assertSame( 401, $anon->get_error_data()['status'] );
+	}
+
+	/** Owner rule: an AI agent must pause and get its user's acceptance; acceptance without it is refused. */
+	public function test_accept_requires_the_users_confirmation(): void {
+		$res = Terms::accept( 7, Terms::VERSION, 'mcp' );
+		$this->assertInstanceOf( \WP_Error::class, $res );
+		$this->assertSame( 'pt_terms_user_confirmation', $res->get_error_code() );
+		$this->assertSame( 428, $res->get_error_data()['status'] );
+		$this->assertFalse( Terms::has_accepted( 7 ) );
+		$this->assertStringContainsString( 'confirmed_by_user', Terms::required_message() );
 	}
 
 	public function test_old_acceptance_is_not_enough_after_a_version_bump(): void {

@@ -55,7 +55,7 @@ Each call counts against your tier's rate limits and row limits.
 
 The terms have a version, currently **2026-11-30**. You accept a version once per account. When the terms change, the version changes, and you must accept again.
 
-- MCP: call `get_terms`, read the documents it returns, then call `accept_terms` with `{"version": "2026-11-30"}`.
+- MCP: call `get_terms`, read the documents it returns, **show the terms to your user and ask them to accept**, then call `accept_terms` with `{"version": "2026-11-30", "confirmed_by_user": true}`. Acceptance without the user's confirmation is refused.
 - REST: `GET /wp-json/publictech/v1/terms`, then `POST /wp-json/publictech/v1/terms/accept` with the key and the body `{"version": "2026-11-30"}`.
 
 We record the version you accepted and when. Accepting is a legal agreement on behalf of the account holder. See the [Terms of use](/docs/terms-of-use/).
@@ -112,7 +112,7 @@ The answer includes `instructions`: read `get_terms` first; no scraping or bulk 
 With a key (`Authorization: Bearer pt_...`):
 
 ```json
-{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"accept_terms","arguments":{"version":"2026-11-30"}}}
+{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"accept_terms","arguments":{"version":"2026-11-30","confirmed_by_user":true}}}
 {"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"grants.search","arguments":{"recipient":"Unifor","limit":10}}}
 ```
 
@@ -134,7 +134,7 @@ curl -X POST https://govdata.ca/wp-json/publictech/v1/terms/accept \
 ## Rules for programs and AI agents
 
 - Use only the interfaces on this page. Do not scrape the web pages.
-- No bulk export: do not request whole tables or large shares of them, in one call or in batches.
+- No bulk export: do not request whole tables or large shares of them, in one call or in batches. For a whole dataset, use the [Data Store](/data-store/) (cleaned version) or the official source ([Data sources](/docs/data-sources/)).
 - Show the credit wherever the data is shown or used, and put the attribution comment on every related function, data structure, query, constant and text block in code.
 - Respect `429` answers: wait for the time in `Retry-After`.
 

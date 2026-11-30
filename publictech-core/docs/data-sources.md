@@ -36,6 +36,24 @@ All the data on govdata.ca comes from public sources. We clean it, remove duplic
 
 Most government data is published under the [Open Government Licence – Canada](https://open.canada.ca/en/open-government-licence-canada). Hansard is reproduced for non-commercial use with attribution to the House of Commons.
 
+## Get the official data, free
+
+govdata.ca does not export whole datasets (see [Acceptable use](/docs/acceptable-use/)). If you need one, you have two options: buy the cleaned, ready-to-use version in the govdata.ca [Data Store](/data-store/), or download the original for free from the official source:
+
+| Dataset | Official source (free) |
+| --- | --- |
+| Federal grants and contributions | [Proactive Disclosure: Grants and Contributions (open.canada.ca)](https://open.canada.ca/data/en/dataset/432527ab-7aac-45b5-81d6-7597107a7013) |
+| MP office expenses | [Members' Expenditures Reports (ourcommons.ca)](https://www.ourcommons.ca/ProactiveDisclosure/en/members) |
+| Recorded votes | [House of Commons votes (ourcommons.ca)](https://www.ourcommons.ca/Members/en/votes/) |
+| Bills | [LEGISinfo (parl.ca)](https://www.parl.ca/legisinfo/) |
+| Hansard and committee evidence | [ourcommons.ca](https://www.ourcommons.ca), and the bulk download at [openparliament.ca](https://openparliament.ca/data-download/) |
+| Lobbying | [Registry of Lobbyists open data (lobbycanada.gc.ca)](https://lobbycanada.gc.ca/en/open-data/) |
+| Permanent residents, study and work permits | [IRCC open data (open.canada.ca)](https://open.canada.ca/data/en/dataset/f7e5498e-0ad8-4417-85c9-9b8aff9b9eda) |
+| Refugee claims | [Immigration and Refugee Board statistics](https://www.irb-cisr.gc.ca/en/statistics/protection/Pages/index.aspx) |
+| Official development assistance | [OECD Data Explorer](https://data-explorer.oecd.org/) |
+| Canadian aid in Canadian dollars | [Global Affairs Canada, international assistance data](https://international.canada.ca/en/global-affairs/corporate/reports/international-assistance-data) |
+| Federal laws | [Justice Laws Website](https://laws-lois.justice.gc.ca/) |
+
 ## Update schedule
 
 We check each source when its publisher usually releases new data, and download only what changed.

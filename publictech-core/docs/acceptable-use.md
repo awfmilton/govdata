@@ -34,15 +34,17 @@ govdata.ca is a public-interest service. This policy keeps it open, fast and aff
   - the open documentation endpoints listed above.
 - Search engines may index public pages as allowed by our `robots.txt`.
 - No getting around limits: do not use several accounts, IP addresses, keys or devices to get more than one person's allowance; do not share a key outside your organisation; do not hide or fake who you are.
-- Do not bulk-download Hansard text from hansard.govdata.ca. Get the full text from its publishers (ourcommons.ca, openparliament.ca).
+- Do not export Hansard in bulk from hansard.govdata.ca. Viewing it is free, always, and you may reuse it with attribution to the House of Commons; the full text is available from its publishers (ourcommons.ca, openparliament.ca).
 
-### No bulk export
+### No bulk export from the site
+
+Using data in bulk is fine; exporting it in bulk from govdata.ca is not.
 
 - Never request or reassemble a whole table, or a large share of one, **in one query or in batches**.
 - That includes paging through results, walking through id ranges or date ranges to collect everything, splitting one large request into many small ones, and combining results from several accounts or tools.
 - This applies to every tier, every tool (Data Explorer, AI search, plain-English search, API, MCP) and every user, human or AI. A large row limit on your tier is for analysis, not for copying datasets.
 - AI search enforces this in code (see [AI search](/docs/ai-search/)). Elsewhere, we monitor usage and act on patterns of bulk collection.
-- If you need a whole dataset, ask us about a data licence at [contact email], or get it from the original publisher.
+- If you need a whole dataset, you have two options: buy the cleaned, ready-to-use version from govdata.ca in the [Data Store](/data-store/), or download the original for free from the official government source (each one is listed in [Data sources](/docs/data-sources/)).
 
 ### Other things you may not do
 
