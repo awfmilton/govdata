@@ -73,6 +73,18 @@ final class TourPassTest extends TestCase {
 		$this->assertMatchesRegularExpression( '/^[a-f0-9]{16}$/', $this->iph() );
 	}
 
+	public function test_pass_only_covers_the_tours_own_pages(): void {
+		$route = Tour_Pass::ROUTE;
+		foreach ( [ '/mp/melanie-joly/', '/mp/melanie-joly', '/country/haiti/', '/data-explorer/?x=1', '/data-explorer/#bills' ] as $ok ) {
+			$this->assertTrue( Tour_Pass::covers( $ok, $route ), $ok );
+		}
+		foreach ( [ '/mp/pierre-poilievre/', '/country/ukraine/', '/stream/', '/', '/mp/', '/mp/melanie-joly/extra/', '/data-explorer-x/' ] as $no ) {
+			$this->assertFalse( Tour_Pass::covers( $no, $route ), $no );
+		}
+		$this->assertTrue( Tour_Pass::covers( '/', [ '/' ] ) );
+		$this->assertFalse( Tour_Pass::covers( '/anything/', [] ) );
+	}
+
 	public function test_daily_limit_is_two(): void {
 		$this->assertSame( 2, Tour_Pass::MAX_PER_DAY );
 	}

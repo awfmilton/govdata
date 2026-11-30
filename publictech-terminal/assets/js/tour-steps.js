@@ -251,6 +251,9 @@
 
 	/* ------------------------------------------------------- overview tour */
 
+	// The data pages on this route (MP, country, Data Explorer) must match Tour_Pass::ROUTE in
+	// publictech-core/inc/class-tour-pass.php: only those are exempt from the anonymous page allowance.
+
 	var overview = [
 		{ page: '*', id: 'welcome', title: 'Welcome to govdata.ca',
 			text: '<p>This tour shows what you can do here, one feature at a time. It takes about four minutes and visits a few pages.</p><p>Leave whenever you like with <b>Exit</b> or the <kbd>Esc</kbd> key. Use <kbd>←</kbd> <kbd>→</kbd> to move. Restart it later from the <b>Tour</b> button at the top.</p>',

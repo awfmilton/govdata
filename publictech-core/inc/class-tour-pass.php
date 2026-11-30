@@ -8,9 +8,11 @@
  *                                   IP hash); asking again while a valid pass is held does not count.
  *   POST /publictech/v1/tour/end    deletes the cookie (the tour's JS also deletes it on Exit / Finish).
  *
- * Access_Gate::is_exempt() runs the publictech_gate_exempt filter; a request carrying a valid pass is exempt, and
- * because Access_Gate::gate() returns before counting exempt requests, tour page views are not recorded toward the
- * anonymous allowance. Page widgets still need their page pass, which the page itself carries as usual.
+ * Access_Gate::is_exempt() runs the publictech_gate_exempt filter; a request for one of the overview tour's own
+ * data pages (ROUTE) carrying a valid pass is exempt, and because Access_Gate::gate() returns before counting exempt
+ * requests, tour page views are not recorded toward the anonymous allowance. Any other page opened during the tour
+ * counts as usual, so a pass cannot be used to read the site ungated. Page widgets still need their page pass, which
+ * the page itself carries as usual.
  *
  * Token: "<expiry>.<mac>", mac = first 32 hex of HMAC-SHA256("tour|<expiry>|<vid>|<ip hash>", wp_salt('auth')|pt-tour).
  *
@@ -26,6 +28,12 @@ final class Tour_Pass {
 	public const COOKIE      = 'pt_tour_pass';
 	public const TTL         = 30 * 60;          // seconds
 	public const MAX_PER_DAY = 2;
+
+	/**
+	 * The data pages the overview tour opens (tour-steps.js). A pass exempts only these paths, so it cannot be used
+	 * to read other data pages without counting. Filter: publictech_tour_pass_paths. Keep in step with tour-steps.js.
+	 */
+	public const ROUTE = [ '/mp/melanie-joly/', '/country/haiti/', '/data-explorer/' ];
 
 	private static ?self $instance = null;
 
@@ -65,6 +73,17 @@ final class Tour_Pass {
 		return hash_equals( self::mac( $exp, $vid, $ip_hash, $key ), $m[2] );
 	}
 
+	/** Is $path (a request path, query string allowed) one of the tour's pages? Trailing slash optional. */
+	public static function covers( string $path, array $route ): bool {
+		$path = '/' . trim( (string) strtok( $path, '?#' ), '/' ) . '/';
+		foreach ( $route as $r ) {
+			if ( '/' . trim( (string) $r, '/' ) . '/' === $path || ( '/' === $r && '/' === $path ) ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
 	/* ---------- WordPress wiring ---------- */
 
 	private static function key(): string {
@@ -85,9 +104,18 @@ final class Tour_Pass {
 		return self::verify( $token, $vid, $iph, time(), self::key() );
 	}
 
-	/** publictech_gate_exempt: requests made during the tour are neither gated nor counted. */
+	/** publictech_gate_exempt: the tour's own pages, opened during the tour, are neither gated nor counted. */
 	public function gate_exempt( $exempt ): bool {
-		return (bool) $exempt || $this->has_valid_pass();
+		if ( $exempt ) {
+			return true;
+		}
+		$path  = (string) wp_parse_url( (string) ( $_SERVER['REQUEST_URI'] ?? '/' ), PHP_URL_PATH );
+		$home  = (string) wp_parse_url( home_url( '/' ), PHP_URL_PATH );
+		if ( '' !== $home && '/' !== $home && 0 === strpos( $path, rtrim( $home, '/' ) ) ) {
+			$path = substr( $path, strlen( rtrim( $home, '/' ) ) );   // WordPress in a sub-directory
+		}
+		$route = (array) apply_filters( 'publictech_tour_pass_paths', self::ROUTE );
+		return self::covers( $path, $route ) && $this->has_valid_pass();
 	}
 
 	public function routes(): void {
