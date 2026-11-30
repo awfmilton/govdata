@@ -798,8 +798,13 @@
 @media(max-width:960px){
   .viz-row{grid-template-columns:1fr 1fr}
 }
+  .pt-rs-grid{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:14px;align-items:start}   /* riding spending: chart + top recipients */
 @media(max-width:720px){
+  .pt-rs-grid{grid-template-columns:minmax(0,1fr)}
   .viz-row{grid-template-columns:1fr}
+  .prof-grid{grid-template-columns:minmax(0,1fr)}   /* MP pages: one column on phones (was 300px + content) */
+  .prof-grid>*{min-width:0}
+  .kv{gap:12px}.kv .k{flex:0 1 auto;min-width:0}.kv .v{min-width:0;text-align:right;overflow-wrap:anywhere}   /* long values wrap instead of widening the page */
   .dash-kpis{grid-template-columns:1fr}
   .ticker-item .t-pipe~.t-prov{display:none}
 }
