@@ -16,6 +16,9 @@ if ( ! function_exists( 'get_option' ) ) {
 if ( ! function_exists( 'PublicTech\Core\get_option' ) ) {
 	eval( 'namespace PublicTech\Core; function get_option( $k, $d = false ) { return $GLOBALS["pt_test_options"][ $k ] ?? $d; }' ); // phpcs:ignore Squiz.PHP.Eval
 }
+if ( ! defined( 'DAY_IN_SECONDS' ) ) {
+	define( 'DAY_IN_SECONDS', 86400 );
+}
 if ( ! defined( 'HOUR_IN_SECONDS' ) ) {
 	define( 'HOUR_IN_SECONDS', 3600 );
 }
@@ -39,11 +42,29 @@ final class AiSearchTest extends TestCase {
 
 	public function test_accepts_reads_and_forces_limit(): void {
 		$this->assertStringEndsWith( 'LIMIT 100', $this->ok( 'SELECT owner_org_en, SUM(agreement_value) AS total FROM master_table GROUP BY owner_org_en ORDER BY total DESC' ) );
-		$this->assertStringEndsWith( 'LIMIT 100', $this->ok( 'SELECT * FROM mps LIMIT 5000' ) );
-		$this->assertMatchesRegularExpression( '/LIMIT 10$/i', $this->ok( 'select * from mps limit 10;' ) );
+		$this->assertStringEndsWith( 'LIMIT 100', $this->ok( "SELECT * FROM mps WHERE province = 'ON' LIMIT 5000" ) );
+		$this->assertMatchesRegularExpression( '/LIMIT 10$/i', $this->ok( "select * from mps where party = 'NDP' limit 10;" ) );
 		$this->ok( 'WITH v AS (SELECT person_id, COUNT(*) n FROM parl_division_votes GROUP BY person_id) SELECT * FROM v ORDER BY n DESC LIMIT 10' );
 		$this->ok( "SELECT d.subject FROM parl_divisions d JOIN parl_division_votes v ON v.division_no = d.division_no WHERE d.subject LIKE '%update the act%' LIMIT 5" );
-		$this->ok( 'SELECT * FROM grantconts.mps LIMIT 3' );
+		$this->ok( "SELECT * FROM grantconts.mps WHERE last_name = 'Joly' LIMIT 3" );
+		$this->ok( 'SELECT COUNT(*) AS n FROM master_table' );                          // size questions are fine
+		$this->ok( 'SELECT * FROM master_table WHERE id = 42' );                        // one record is a lookup, not a batch
+		$this->ok( "SELECT * FROM master_table WHERE id > 1000 AND recipient_province = 'NS' LIMIT 50" );
+	}
+
+	/** Owner rule: insights and their raw rows, never a whole table, pages of one, or id-range batches. */
+	public function test_rejects_bulk_export(): void {
+		foreach ( [
+			'SELECT * FROM mps', 'SELECT * FROM mps LIMIT 100', 'SELECT first_name, last_name FROM mps ORDER BY last_name',
+			'SELECT * FROM master_table LIMIT 100 OFFSET 100', 'SELECT * FROM master_table LIMIT 100, 100',
+			'SELECT * FROM master_table WHERE 1=1', 'SELECT * FROM master_table WHERE TRUE', 'SELECT * FROM mps WHERE party IS NOT NULL',
+			'SELECT * FROM master_table WHERE id > 5000', 'SELECT * FROM master_table WHERE id BETWEEN 1 AND 100',
+			'SELECT * FROM master_table WHERE id >= 100 AND id < 200', 'SELECT * FROM parl_division_votes WHERE person_id > 0',
+			'SELECT * FROM master_table WHERE id IN (1,2,3,4,5,6,7,8,9,10,11,12)',
+			'SELECT * FROM master_table m WHERE m.id > 100 OR 1=1',
+		] as $sql ) {
+			$this->no( $sql );
+		}
 	}
 
 	public function test_rejects_writes_and_tricks(): void {

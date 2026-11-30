@@ -2,14 +2,14 @@
 # Install the Gemini (Google AI Studio) API key for govdata.ca AI search, without the key ever appearing on screen,
 # in a command line, in the repository, or under the web root.
 #
-#   tools/ai/install-gemini-key.sh                 # asks for the key (typing is hidden)
-#   tools/ai/install-gemini-key.sh --from-file F   # reads it from a file instead (e.g. MCP Manager's aistudio.key)
+#   tools/ai/install-gemini-key.sh      # then paste the key and press Enter (nothing is shown while you paste)
 #
 # What it does:
-#   1. Reads the key (hidden prompt or file) into a shell variable only.
+#   1. Reads the pasted key into a shell variable only.
 #   2. Checks that Google accepts it for the model (default gemini-4-neon; override with PUBLICTECH_AI_MODEL).
 #      The key goes to curl on stdin (curl -K -), never as an argument, so it is not visible in the process list.
-#   3. Gets a short-lived SSH lease for "govdata.ca site" from the MCP Manager vault and writes
+#   3. Gets a short-lived SSH login for "govdata.ca site" from MCP Manager (for the connection only; the key is
+#      never read from or written to the vault) and writes
 #      ~/govdata-private/ai-secrets.php on DreamHost: outside the web root, mode 600, sent over ssh stdin.
 #      wp-config.php includes that file; the site sends the key only in a request header to Google.
 #
@@ -22,13 +22,9 @@ REPO="$(cd "$(dirname "$0")/../.." && pwd)"
 TOKEN_RC="${MCPM_HOOK_TOKEN_FILE:-$HOME/.config/mcp-manager/hook-notify.curlrc}"
 
 KEY=""
-if [[ "${1:-}" == "--from-file" ]]; then
-  [[ -r "${2:-}" ]] || { echo "Cannot read ${2:-<missing path>}." >&2; exit 1; }
-  KEY="$(tr -d '\r\n' < "$2" | sed -E 's/^[A-Z_]+=//')"
-else
-  read -rsp "Gemini API key (typing is hidden): " KEY
-  echo
-fi
+read -rsp "Paste the Gemini API key and press Enter (it will not be shown): " KEY
+echo
+KEY="$(printf '%s' "$KEY" | tr -d '[:space:]')"
 trap 'unset KEY' EXIT
 [[ "$KEY" =~ ^[A-Za-z0-9_-]{30,80}$ ]] || { echo "That does not look like an API key; nothing was changed." >&2; exit 1; }
 
@@ -37,11 +33,12 @@ code="$(printf 'header = "x-goog-api-key: %s"\n' "$KEY" | curl -sS -o /dev/null 
 [[ "$code" == "200" ]] || { echo "Google did not accept the key for ${MODEL} (HTTP ${code}); nothing was changed." >&2; exit 1; }
 echo "Google accepts the key for ${MODEL}."
 
+echo "Connecting to DreamHost (MCP Manager provides a short-lived SSH login; the key stays in this script)..."
 [[ -r "$TOKEN_RC" ]] || { echo "MCP Manager is not running here (no $TOKEN_RC)." >&2; exit 1; }
 CFG="$(curl -sS -K "$TOKEN_RC" -H 'Content-Type: application/json' -X POST http://127.0.0.1:7329/invoke \
   -d "{\"tool\":\"get_connection\",\"params\":{\"name\":\"govdata.ca site\",\"projectPath\":\"${REPO}\"}}" \
   | python3 -c 'import sys,json; r=json.load(sys.stdin); r=r.get("result",r); print(r.get("configPath") or ""); sys.exit(0 if r.get("configPath") else 1)')" \
-  || { echo "The vault did not give an SSH lease for 'govdata.ca site'." >&2; exit 1; }
+  || { echo "MCP Manager did not give an SSH login for 'govdata.ca site' (is it running and unlocked?)." >&2; exit 1; }
 HOST="$(awk '/^Host /{print $2; exit}' "$CFG")"
 
 FMT=$'<?php\n// Gemini API key for govdata.ca AI search. Written by tools/ai/install-gemini-key.sh.\n// Outside the web root, mode 600. Loaded by wp-config.php. Do not copy elsewhere.\ndefined( \'ABSPATH\' ) || exit;\ndefine( \'PUBLICTECH_GEMINI_API_KEY\', \'%s\' );\ndefine( \'PUBLICTECH_AI_MODEL\', \'%s\' );\n'

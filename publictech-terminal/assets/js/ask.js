@@ -57,7 +57,9 @@
 		}
 		if (d.caveats && d.caveats.length) h += '<p class="dim" style="font-size:11px;margin:0 0 8px">Limits: ' + d.caveats.map(esc).join(' · ') + '</p>';
 		if (d.error) h += '<p style="color:var(--warn)">' + esc(d.message) + '</p>';
-		if (d.rows) {
+		if (d.withheld) h += '<p style="padding:8px 10px;border:1px solid var(--warn);line-height:1.6">' + esc(d.message) +
+			' <span class="dim">(The query matched ' + esc(d.withheld_rows) + '+ rows.)</span></p>';
+		if (d.rows && !d.withheld) {
 			h += '<p class="dim mono" style="font-size:11px;margin:8px 0 4px">' + d.rows.length + ' row' + (d.rows.length === 1 ? '' : 's') +
 				(d.rows.length >= (d.row_limit || 100) ? ' (the limit; the query may have more)' : '') + ' · raw data, as returned by the database' +
 				(d.rows.length ? ' · ' + csvLink(d.fields, d.rows) : '') + '</p>' + table(d.fields, d.rows);

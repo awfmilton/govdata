@@ -57,6 +57,12 @@ re-downloads it (no ETag stored yet) and does a full upsert.
   12 s limit, 100 rows. Quotas: one free question per IP or free account, 50 free a day site-wide, trials count as
   free, Newsroom 50/day, Institutional unlimited, Analyst 10/day (**owner to confirm**). Usage log
   `wp_pt_ai_usage` (IP stored as an HMAC).
+- No bulk export (owner rule): AI search may describe tables (action `describe`, answered from the catalog) and
+  query anything, but never return a whole table, a large share, pages, or batches. Enforced in code, not only in the
+  prompt: `validate_sql()` rejects OFFSET/`LIMIT a,b`, unfiltered listings, and filters that only walk id ranges,
+  list 10+ ids or are always true; after running, a raw (non-aggregate) result is withheld when it is ≥25% of its
+  table (or ≥20 rows of a table up to 80 rows), or when the person (account or IP) has received 2,000 raw rows from
+  that table in 30 days (`RAW_*` constants). Summaries (COUNT/SUM/GROUP BY/DISTINCT) are not limited.
 - Key: `tools/ai/install-gemini-key.sh` (run by the owner) writes `~/govdata-private/ai-secrets.php` (mode 600,
   outside the web root) on DreamHost; `wp-config.php` includes it. **Open until the owner runs it.**
 - **Open:** there is no pricing or checkout page (`/pricing/`, `/data-store/`, `/upgrade/` are 404); the paywall

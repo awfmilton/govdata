@@ -36,6 +36,16 @@ final class AI_Search {
 	public const QUERY_TIMEOUT_MS = 12000;
 	public const DEFAULT_MODEL   = 'gemini-4-neon';
 
+	/*
+	 * No bulk export (owner rule, 2026-11-30): AI search is for insights and the related raw data, not downloads.
+	 * It may describe tables (size, structure) and query anything, but it never returns a whole table, a large share
+	 * of one, or batches that add up to one. Enforced here, not left to the model.
+	 */
+	public const RAW_SHARE_MAX    = 0.25;   // a raw (non-aggregate) result may hold at most this share of its table
+	public const RAW_SMALL_TABLE  = 20;     // ... and at most this many rows when the table is small
+	public const RAW_BUDGET_30D   = 2000;   // raw rows per person (account or IP) per table in 30 days
+	public const BULK_MESSAGE     = 'AI search is for insights and the raw data behind them, not for downloading tables. This query would return a large share of a table, so only its size is shown. Ask a narrower question, or ask for a summary (totals, counts, top 10).';
+
 	/** Questions a day per account; null = unlimited. Tiers not listed get the free allowance. */
 	public const AI_TIER_DAILY = [
 		'institutional' => null,
@@ -59,7 +69,7 @@ final class AI_Search {
 	/** Usage log; created on first use. */
 	public static function install(): void {
 		global $wpdb;
-		if ( get_option( 'pt_ai_usage_db' ) === '1' ) {
+		if ( get_option( 'pt_ai_usage_db' ) === '2' ) {
 			return;
 		}
 		require_once ABSPATH . 'wp-admin/includes/upgrade.php';
@@ -78,13 +88,16 @@ final class AI_Search {
 			query TEXT NULL,
 			status VARCHAR(32) NOT NULL,
 			rows_returned INT NOT NULL DEFAULT 0,
+			raw TINYINT(1) NOT NULL DEFAULT 0,
+			main_table VARCHAR(64) NOT NULL DEFAULT '',
 			ms INT NOT NULL DEFAULT 0,
 			PRIMARY KEY  (id),
 			KEY day_free (day, free),
 			KEY ip_hash (ip_hash),
-			KEY user_day (user_id, day)
+			KEY user_day (user_id, day),
+			KEY raw_table (main_table, raw, created)
 		) {$wpdb->get_charset_collate()};" );
-		update_option( 'pt_ai_usage_db', '1', false );
+		update_option( 'pt_ai_usage_db', '2', false );
 	}
 
 	public function routes(): void {
@@ -309,15 +322,29 @@ final class AI_Search {
 				return new \WP_REST_Response( $out, 422 );
 			}
 			$out['query'] = $sql;
+			$main         = self::main_table( $sql );
+			$raw          = ! self::is_aggregate( $sql );
+			if ( $raw && ! $this->raw_allowed( $main, count( $res['rows'] ), $catalog, $uid, $ip ) ) {
+				$out += [ 'withheld' => true, 'message' => __( self::BULK_MESSAGE, 'publictech-core' ), // phpcs:ignore WordPress.WP.I18n.NonSingularStringLiteralText
+					'withheld_rows' => count( $res['rows'] ), 'fields' => $res['fields'], 'rows' => [] ];
+				$this->log( $uid, $ip, $tier, $free, 'ai', $question, 'sql', $sql, 'withheld', 0, $t0, true, $main );
+				$out['ms'] = (int) round( ( microtime( true ) - $t0 ) * 1000 );
+				return new \WP_REST_Response( $out );
+			}
 			$out += $res;
+			$out['_raw_table'] = $raw ? $main : '';
 		} elseif ( 'hansard' === $plan['action'] ) {
 			$out += $this->run_hansard( (array) ( $plan['hansard'] ?? [] ) );
+		} elseif ( 'describe' === $plan['action'] ) {
+			$out += self::describe( (array) ( $plan['describe_tables'] ?? [] ), $catalog );
 		} else {
 			$out['message'] = (string) ( $plan['explanation'] ?? __( 'This question can’t be answered from govdata’s data.', 'publictech-core' ) );
 			$out['rows']    = [];
 			$out['fields']  = [];
 		}
-		$this->log( $uid, $ip, $tier, $free, 'ai', $question, $plan['action'], $out['query'] ?? null, 'ok', count( (array) ( $out['rows'] ?? [] ) ), $t0 );
+		$raw_table = (string) ( $out['_raw_table'] ?? '' );
+		unset( $out['_raw_table'] );
+		$this->log( $uid, $ip, $tier, $free, 'ai', $question, $plan['action'], $out['query'] ?? null, 'ok', count( (array) ( $out['rows'] ?? [] ) ), $t0, '' !== $raw_table, $raw_table );
 		$after = $this->allowance( $uid, $ip );
 		$out['remaining'] = $after[2];
 		$out['next']      = $after[0] ? '' : self::paywall_message( $after[1] );
@@ -325,7 +352,7 @@ final class AI_Search {
 		return new \WP_REST_Response( $out );
 	}
 
-	private function log( int $uid, string $ip, string $tier, bool $free, string $mode, string $q, string $action, ?string $query, string $status, int $rows, float $t0 ): void {
+	private function log( int $uid, string $ip, string $tier, bool $free, string $mode, string $q, string $action, ?string $query, string $status, int $rows, float $t0, bool $raw = false, string $main_table = '' ): void {
 		global $wpdb;
 		self::install();
 		$wpdb->insert( self::table(), [
@@ -333,6 +360,7 @@ final class AI_Search {
 			'user_id' => $uid, 'tier' => $tier, 'free' => $free ? 1 : 0, 'mode' => $mode,
 			'question' => mb_substr( $q, 0, 600 ), 'action' => $action, 'query' => $query ? mb_substr( $query, 0, 4000 ) : null,
 			'status' => $status, 'rows_returned' => $rows, 'ms' => (int) round( ( microtime( true ) - $t0 ) * 1000 ),
+			'raw' => $raw ? 1 : 0, 'main_table' => substr( $main_table, 0, 64 ),
 		] );
 	}
 
@@ -405,11 +433,19 @@ Explanation: 2 to 4 short plain sentences for a non-technical reader. In "column
 column saying what it means and its unit. In "caveats", real limits (coverage dates, matching rules, what a
 count includes). Title: under 70 characters, naming what the table shows.
 
+No bulk export: you may describe tables (what they hold, size, columns) and query anything, but never design a
+query that lists a whole table or most of it, pages through one (no OFFSET), or walks it in id ranges. A request
+to export, download, dump or list "all" rows of a table is answered with "describe" (what the table holds and how
+big it is) and an explanation that govdata's AI search is for insights, not bulk download. Prefer summaries
+(counts, totals, averages, top N) and, for raw rows, a specific filtered slice.
+- "describe": questions about the data itself (which tables exist, their size, their columns). Fill
+  describe_tables with the table names; the site answers from the catalog without running a query.
+
 Joins: compare key columns directly (never CAST or CONVERT a join key; if two text columns have different
 collations, add COLLATE utf8mb4_unicode_ci to one side). Keep queries simple enough to finish in a few seconds.
 
 Respond with ONE JSON object and nothing else:
-{"action": "sql" | "hansard" | "cannot_answer", "title": string, "sql": string,
+{"action": "sql" | "hansard" | "describe" | "cannot_answer", "title": string, "sql": string, "describe_tables": [string],
  "hansard": {"q": string, "speaker_name": string, "party": string, "from": string, "to": string, "kind": string, "lang": string},
  "explanation": string, "columns": [{"name": string, "meaning": string}], "caveats": [string]}
 TXT;
@@ -483,6 +519,19 @@ TXT;
 		if ( preg_match( '/\bcontent_(en|fr)\b\s*(NOT\s+)?(LIKE|RLIKE|REGEXP)\b|\bMATCH\s*\(/i', $bare ) ) {
 			return new \WP_Error( 'pt_sql', 'Hansard text search belongs to the Hansard action' );
 		}
+		if ( preg_match( '/\bOFFSET\b|\bLIMIT\s+\d+\s*,/i', $bare ) ) {
+			return new \WP_Error( 'pt_sql', 'paging (OFFSET) is not allowed: no bulk export' );
+		}
+		$is_agg = self::is_aggregate( $bare );
+		if ( ! $is_agg ) {
+			$where = self::outer_where( $bare );
+			if ( '' === $where ) {
+				return new \WP_Error( 'pt_sql', 'unfiltered listing of a table: no bulk export' );
+			}
+			if ( self::where_is_bulk( $where ) ) {
+				return new \WP_Error( 'pt_sql', 'a filter that only walks ids or is always true: no bulk export' );
+			}
+		}
 		$known = [];
 		foreach ( $catalog['tables'] as $t ) {
 			$known[ strtolower( $t['name'] ) ] = true;
@@ -500,16 +549,111 @@ TXT;
 			}
 		}
 		// Force a LIMIT of at most ROW_LIMIT on the outer query.
-		if ( preg_match( '/\bLIMIT\s+(\d+)(\s*,\s*(\d+))?\s*$/i', $sql, $lm ) ) {
-			$n   = isset( $lm[3] ) ? (int) $lm[3] : (int) $lm[1];
-			$off = isset( $lm[3] ) ? (int) $lm[1] : 0;
-			if ( $n > self::ROW_LIMIT || $off > 0 ) {
-				$sql = preg_replace( '/\bLIMIT\s+\d+(\s*,\s*\d+)?\s*$/i', 'LIMIT ' . min( $n, self::ROW_LIMIT ), $sql );
+		if ( preg_match( '/\bLIMIT\s+(\d+)\s*$/i', $sql, $lm ) ) {
+			if ( (int) $lm[1] > self::ROW_LIMIT ) {
+				$sql = preg_replace( '/\bLIMIT\s+\d+\s*$/i', 'LIMIT ' . self::ROW_LIMIT, $sql );
 			}
 		} else {
 			$sql .= ' LIMIT ' . self::ROW_LIMIT;
 		}
 		return $sql;
+	}
+
+	/** Summaries (aggregates, GROUP BY, DISTINCT) are insights, not raw rows. */
+	public static function is_aggregate( string $sql ): bool {
+		return (bool) preg_match( '/\b(COUNT|SUM|AVG|MIN|MAX|GROUP_CONCAT|STDDEV|STDDEV_POP|VARIANCE|VAR_POP|BIT_OR|JSON_ARRAYAGG)\s*\(|\bGROUP\s+BY\b|\bSELECT\s+DISTINCT\b/i', $sql );
+	}
+
+	/** The WHERE clause of the outermost query (text after the last top-level WHERE), or ''. */
+	public static function outer_where( string $sql ): string {
+		$depth = 0;
+		$pos   = -1;
+		$len   = strlen( $sql );
+		for ( $i = 0; $i < $len; $i++ ) {
+			$c = $sql[ $i ];
+			if ( '(' === $c ) {
+				$depth++;
+			} elseif ( ')' === $c ) {
+				$depth--;
+			} elseif ( 0 === $depth && preg_match( '/\GWHERE\b/Ai', $sql, $m, 0, $i ) && ( 0 === $i || ! ctype_alnum( $sql[ $i - 1 ] ) ) ) {
+				$pos = $i + 5;
+			}
+		}
+		if ( $pos < 0 ) {
+			return '';
+		}
+		$rest = substr( $sql, $pos );
+		return trim( (string) preg_replace( '/\b(GROUP\s+BY|ORDER\s+BY|HAVING|LIMIT|WINDOW)\b.*$/is', '', $rest ) );
+	}
+
+	/** True when every condition only ranges over an id-like column, lists many ids, or is always true. */
+	public static function where_is_bulk( string $where ): bool {
+		$where = trim( $where );
+		while ( preg_match( '/^\((.*)\)$/s', $where, $wm ) && substr_count( $wm[1], '(' ) === substr_count( $wm[1], ')' ) ) {
+			$where = trim( $wm[1] );               // drop one matching pair of outer parentheses
+		}
+		$parts = preg_split( '/\s+(?:AND|OR)\s+/i', $where );
+		$idcol = '(?:`?\w+`?\.)?`?(?:id|rid|src_row|row_?num|\w*_id|\w*_num|comlog_id|reg_id_enr)`?';
+		foreach ( (array) $parts as $p ) {
+			$whole = trim( $p );
+			$p     = trim( $p, " ()\t\n" );
+			if ( '' === $p ) {
+				continue;
+			}
+			$trivial = preg_match( '/^(1\s*=\s*1|TRUE|1|\'[^\']*\'\s*=\s*\'[^\']*\'|' . $idcol . '\s*>=?\s*0|.+\s+IS\s+NOT\s+NULL)$/i', $p );
+			$range   = preg_match( '/^' . $idcol . '\s*(>|>=|<|<=)\s*\d+$/i', $p ) || preg_match( '/^' . $idcol . '\s+(NOT\s+)?BETWEEN\s+\d+$/i', $p ) || preg_match( '/^\d+$/', $p );
+			$idlist  = preg_match( '/^\(*' . $idcol . '\s+IN\s*\(([\d\s,]+)\)\)*$/i', $whole, $m ) && substr_count( $m[1], ',' ) >= 9;
+			if ( ! $trivial && ! $range && ! $idlist ) {
+				return false;      // at least one real condition
+			}
+		}
+		return true;
+	}
+
+	/** The first table in FROM (the one a raw result mostly comes from). */
+	public static function main_table( string $sql ): string {
+		return preg_match( '/\bFROM\s+(?!\()`?(?:grantconts`?\.`?)?(\w+)`?/i', $sql, $m ) ? strtolower( $m[1] ) : '';
+	}
+
+	/**
+	 * After a raw query ran: may these rows be shown? False when they are a large share of their table, or when this
+	 * person has already received RAW_BUDGET_30D raw rows from that table in 30 days.
+	 */
+	private function raw_allowed( string $table, int $n, array $catalog, int $uid, string $ip ): bool {
+		global $wpdb;
+		if ( '' === $table || 0 === $n ) {
+			return true;
+		}
+		$rows = 0;
+		foreach ( $catalog['tables'] as $t ) {
+			if ( strtolower( $t['name'] ) === $table ) {
+				$rows = (int) $t['rows'];
+				break;
+			}
+		}
+		if ( $rows > 0 && $n >= max( self::RAW_SMALL_TABLE, (int) ceil( self::RAW_SHARE_MAX * $rows ) ) ) {
+			return false;
+		}
+		if ( $rows > 0 && $rows <= 4 * self::RAW_SMALL_TABLE && $n >= self::RAW_SMALL_TABLE ) {
+			return false;
+		}
+		$t    = self::table();
+		$used = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COALESCE(SUM(rows_returned), 0) FROM $t WHERE raw = 1 AND main_table = %s AND status = 'ok' AND created > %s AND ( ip_hash = %s OR ( %d > 0 AND user_id = %d ) )", $table, gmdate( 'Y-m-d H:i:s', time() - 30 * DAY_IN_SECONDS ), self::ip_hash( $ip ), $uid, $uid ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		return $used + $n <= self::RAW_BUDGET_30D;
+	}
+
+	/** "describe": answer from the catalog only (no query): what each named table holds and its size. */
+	private static function describe( array $names, array $catalog ): array {
+		$want = array_flip( array_map( 'strtolower', array_slice( array_map( 'strval', $names ), 0, 20 ) ) );
+		$rows = [];
+		foreach ( $catalog['tables'] as $t ) {
+			if ( $want && ! isset( $want[ strtolower( $t['name'] ) ] ) ) {
+				continue;
+			}
+			$rows[] = [ 'table' => $t['name'], 'holds' => $t['description'], 'approx_rows' => (int) $t['rows'],
+				'columns' => count( $t['columns'] ), 'column_names' => implode( ', ', array_slice( array_column( $t['columns'], 'name' ), 0, 40 ) ) ];
+		}
+		return [ 'fields' => [ 'table', 'holds', 'approx_rows', 'columns', 'column_names' ], 'rows' => array_slice( $rows, 0, self::ROW_LIMIT ), 'query' => 'catalog' ];
 	}
 
 	private static string $last_db_error = '';

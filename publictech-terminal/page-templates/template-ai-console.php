@@ -63,6 +63,7 @@ get_header(); ?>
 					<div class="bd" style="font-size:11px;color:var(--ink-1);line-height:1.6">
 						<p style="margin:0 0 8px"><?php esc_html_e( 'Ask AI: the AI reads a description of every table (names, columns, codes), designs one database query, and explains how to read it. It never sees the results: the rows come straight from the database to you, as they are.', 'publictech-terminal' ); ?></p>
 						<p style="margin:0 0 8px"><?php esc_html_e( 'Both searches are read-only: the database account can only read, every query is checked before it runs, and it runs in a read-only transaction with a time limit. Results are capped at 100 rows.', 'publictech-terminal' ); ?></p>
+						<p style="margin:0 0 8px"><?php esc_html_e( 'It is for insights and the raw data behind them, not for downloading tables: it can describe any table (what it holds, its size, its columns) and query anything, but it will not return a whole table, a large share of one, pages of one, or batches that add up to one.', 'publictech-terminal' ); ?></p>
 						<p style="margin:0"><?php esc_html_e( 'Questions about what was said in Parliament search the full Hansard, which is free for personal use, always.', 'publictech-terminal' ); ?></p>
 					</div>
 				</div>
