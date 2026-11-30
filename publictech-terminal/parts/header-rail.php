@@ -36,6 +36,7 @@ $pt_initial = $pt_user && $pt_user->ID ? strtoupper( substr( $pt_user->display_n
 		<div class="mark"><span></span></div>
 		<h1><?php bloginfo( 'name' ); ?>
 			<small><?php bloginfo( 'description' ); ?></small>
+			<small class="pt-maker"><?php echo esc_html( \PublicTech\Core\Company::byline() ); ?></small>
 		</h1>
 	</div>
 

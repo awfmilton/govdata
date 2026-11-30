@@ -31,6 +31,7 @@ require_once PUBLICTECH_CORE_DIR . 'inc/class-rest-api.php';
 require_once PUBLICTECH_CORE_DIR . 'inc/class-riding-cache-warmer.php';
 require_once PUBLICTECH_CORE_DIR . 'inc/class-riding-cache.php';
 require_once PUBLICTECH_CORE_DIR . 'inc/class-country-reports.php';
+require_once PUBLICTECH_CORE_DIR . 'inc/class-company.php';
 require_once PUBLICTECH_CORE_DIR . 'inc/class-hansard.php';
 require_once PUBLICTECH_CORE_DIR . 'inc/class-ai-search.php';
 require_once PUBLICTECH_CORE_DIR . 'inc/class-markdown.php';

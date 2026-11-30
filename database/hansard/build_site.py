@@ -83,6 +83,7 @@ T = {
         'source': 'Source: House of Commons of Canada (ourcommons.ca), via openparliament.ca. '
                   'Reproduced for non-commercial use with attribution.',
         'bill': 'Bill', 'speeches': 'speeches', 'back': 'govdata.ca',
+        'maker': 'govdata.ca is a product made by tbay.tk LLC, based in Helena, Montana.',
     },
     'fr': {
         'licence': 'Le texte du hansard sur govdata.ca est <strong>gratuit pour un usage personnel, '
@@ -92,6 +93,7 @@ T = {
         'source': 'Source : Chambre des communes du Canada (noscommunes.ca), par openparliament.ca. '
                   'Reproduit à des fins non commerciales, avec mention de la source.',
         'bill': 'Projet de loi', 'speeches': 'interventions', 'back': 'govdata.ca',
+        'maker': 'govdata.ca est un produit de tbay.tk LLC, établie à Helena, au Montana.',
     },
 }
 MONTHS_FR = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre',
@@ -266,7 +268,7 @@ def render(lang, d, kind, path, committee, meeting_no, rows, pols):
             w(f'<div><span class="who">{name}</span>{ctx} <a class="t" href="#s{r["id"]}">{tm or "#"}</a></div>')
         w(r['html'])
         w('</article>')
-    w(f'<footer>{t["source"]}</footer></div></body></html>')
+    w(f'<footer>{t["source"]}<br>{t["maker"]}</footer></div></body></html>')
     return title, out.getvalue()
 
 
