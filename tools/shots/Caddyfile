@@ -1,0 +1,8 @@
+# HTTPS front for govdata-shots. The hostname needs a DNS A record pointing at govdata-serving.
+shots.govdata.ca {
+	encode gzip
+	reverse_proxy 127.0.0.1:8090
+	log {
+		output discard
+	}
+}

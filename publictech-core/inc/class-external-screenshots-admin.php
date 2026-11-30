@@ -3,7 +3,7 @@
  * External Screenshots admin dashboard.
  *
  * Replaces the former ApiFlash-only admin page. Manages a two-provider
- * screenshot chain: ApiFlash (primary quota-limited SaaS) and GCP Cloud Run
+ * screenshot chain: ApiFlash (primary quota-limited SaaS) and the self-hosted service
  * (self-hosted fallback). Provider routing is controlled by the mode selector
  * at the top of the page.
  *
@@ -163,7 +163,7 @@ final class External_Screenshots_Admin {
 
 		if ( 'gcp' === $provider ) {
 			if ( ! GCP_Screenshot::is_configured() ) {
-				$this->store_test( [ 'ok' => false, 'message' => __( 'GCP key not configured.', 'publictech-core' ), 'provider' => 'gcp' ] );
+				$this->store_test( [ 'ok' => false, 'message' => __( 'Self-hosted key not configured.', 'publictech-core' ), 'provider' => 'gcp' ] );
 				return;
 			}
 			$res = GCP_Screenshot::capture( $url, array_merge( $base_params, [ 'type' => 'png' ] ) );
@@ -230,7 +230,7 @@ final class External_Screenshots_Admin {
 				<span class="dashicons dashicons-camera" style="font-size:28px;width:28px;height:28px;vertical-align:-4px"></span>
 				<?php esc_html_e( 'External Screenshots', 'publictech-core' ); ?>
 			</h1>
-			<p class="description"><?php esc_html_e( 'Manages screenshot capture for social card images. ApiFlash is the primary provider (monthly quota); GCP Cloud Run is the self-hosted fallback.', 'publictech-core' ); ?></p>
+			<p class="description"><?php esc_html_e( 'Manages screenshot capture for social card images. ApiFlash is the primary provider (monthly quota); the self-hosted service on DigitalOcean is the fallback.', 'publictech-core' ); ?></p>
 
 			<?php $this->render_notice( $status ); ?>
 
@@ -263,9 +263,9 @@ final class External_Screenshots_Admin {
 	private function render_mode_panel(): void {
 		$mode = External_Screenshots::provider_mode();
 		$modes = [
-			'auto'          => __( 'Auto — ApiFlash first, GCP Cloud Run fallback when quota is exhausted', 'publictech-core' ),
+			'auto'          => __( 'Auto — ApiFlash first, self-hosted fallback when quota is exhausted', 'publictech-core' ),
 			'apiflash_only' => __( 'ApiFlash only — errors if quota is exhausted', 'publictech-core' ),
-			'gcp_only'      => __( 'GCP Cloud Run only — skips ApiFlash entirely', 'publictech-core' ),
+			'gcp_only'      => __( 'Self-hosted only — skips ApiFlash entirely', 'publictech-core' ),
 		];
 		?>
 		<h2><?php esc_html_e( 'Provider Mode', 'publictech-core' ); ?></h2>
@@ -321,7 +321,7 @@ final class External_Screenshots_Admin {
 				</tr>
 				<tr>
 					<td>
-						<strong>GCP Cloud Run</strong>
+						<strong>Self-hosted (DigitalOcean)</strong>
 						<?php if ( 'gcp' === $active ) : ?>
 							<span class="dashicons dashicons-yes-alt" style="color:#00a32a;vertical-align:-3px" title="<?php esc_attr_e( 'Active provider', 'publictech-core' ); ?>"></span>
 						<?php endif; ?>
@@ -465,8 +465,8 @@ final class External_Screenshots_Admin {
 		$cur_url   = GCP_Screenshot::base_url();
 		?>
 		<hr style="margin:28px 0 20px" />
-		<h2><?php esc_html_e( 'GCP Cloud Run', 'publictech-core' ); ?></h2>
-		<p class="description"><?php esc_html_e( 'Self-hosted Puppeteer screenshot API. No quota limits — usage is bounded only by Cloud Run instance capacity (429 when queue is full).', 'publictech-core' ); ?></p>
+		<h2><?php esc_html_e( 'Self-hosted (DigitalOcean)', 'publictech-core' ); ?></h2>
+		<p class="description"><?php esc_html_e( 'Self-hosted Puppeteer screenshot API. Runs on the govdata-serving droplet at shots.govdata.ca, one capture at a time; captures govdata.ca pages only (429 when the queue is full).', 'publictech-core' ); ?></p>
 
 		<?php if ( $key_const ) : ?>
 			<p><?php esc_html_e( 'API key is pinned by PUBLICTECH_GCP_SCREENSHOT_KEY in wp-config.php.', 'publictech-core' ); ?>
@@ -553,7 +553,7 @@ final class External_Screenshots_Admin {
 						<select id="pt_test_provider" name="pt_test_provider">
 							<option value="auto"><?php esc_html_e( 'Auto (follow mode setting)', 'publictech-core' ); ?></option>
 							<option value="apiflash"><?php esc_html_e( 'ApiFlash', 'publictech-core' ); ?></option>
-							<option value="gcp"><?php esc_html_e( 'GCP Cloud Run', 'publictech-core' ); ?></option>
+							<option value="gcp"><?php esc_html_e( 'Self-hosted (DigitalOcean)', 'publictech-core' ); ?></option>
 						</select>
 					</td>
 				</tr>
@@ -617,7 +617,7 @@ final class External_Screenshots_Admin {
 			</tbody>
 		</table>
 
-		<h3 style="margin-top:16px"><?php esc_html_e( 'GCP Cloud Run', 'publictech-core' ); ?></h3>
+		<h3 style="margin-top:16px"><?php esc_html_e( 'Self-hosted (DigitalOcean)', 'publictech-core' ); ?></h3>
 		<table class="widefat striped" style="max-width:760px">
 			<thead><tr><th style="width:80px"><?php esc_html_e( 'Code', 'publictech-core' ); ?></th><th><?php esc_html_e( 'Meaning', 'publictech-core' ); ?></th></tr></thead>
 			<tbody>
