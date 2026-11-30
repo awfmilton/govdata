@@ -132,6 +132,7 @@
 			var code = x[0], d = x[1];
 			if ((code === 402 || d.error === 'paywall') && window.PT_TOUR_ACTIVE) {
 				out.innerHTML = '<p class="dim">AI search is paused during the tour.</p>';
+				if (d.trial) trialPopup(d.trial);   // held until the tour ends
 			} else if (code === 402 || d.error === 'paywall') {
 				out.innerHTML = '<p style="padding:10px 12px;border:1px solid var(--accent);line-height:1.6">' + esc(d.message) +
 					' <a href="' + esc(d.pricing || cfg.pricing || '/profile/') + '">See plans →</a></p><p class="dim">Plain-English search is free: try the Search button.</p>';
