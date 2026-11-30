@@ -54,12 +54,31 @@ DESCRIPTIONS = {
     'lob_dpoh_mp_match': 'Lobbying communications matched to MPs (mp_person_id joins mp_persons): confidence high or medium are reliable matches; none = not an MP.',
     'lob_communication_subjectmatters': 'Subject-matter codes of each lobbying communication (lob_codes_subjectmattertypes has the names).',
     'lob_communication_subjectmatterdetails': 'Free-text details of what each lobbying communication was about (often names a bill, e.g. "Bill C-39").',
+    'imm_fact': ('Immigration figures (IRCC, Statistics Canada): one row per value; population (permanent_residents, study_permits, '
+                 'work_permits_tfwp/imp/hc, *_holders_dec31, immigrants, emigrants...), grain (month, quarter, year), ref_period (first '
+                 'day of the period), country_basis, country_id (joins imm_country), value. NATIONAL TOTAL rows have province, cma, '
+                 'census_division, census_subdiv, cat_main, cat_group, cat_component, occupation, gender and age_group all NULL; '
+                 'rows with any of these set are BREAKDOWNS of those totals: never add breakdowns to totals. '
+                 'Permanent residents by country of citizenship, per calendar year: 1980-2014 from source_key '
+                 "'ircc_pr_citz_1980_2015' (grain year, YEAR(ref_period) < 2015); 2015 onward from source_key 'ircc_pr_citz' "
+                 '(grain month: SUM the 12 months of the year, and only for complete years, i.e. years with 12 distinct months); '
+                 "1964-1979 from source_key 'mp22_1966_1979' (grain year). There is no grain=year data for permanent residents after "
+                 '2015. Categories (cat_main: Economic, Sponsored Family, Resettled Refugee & Protected Person in Canada, All Other '
+                 'Immigration) are breakdown rows. Study and work permits: grain month from 2015 (sum months for a year); '
+                 'year-end holders (*_holders_dec31): grain year from 2000.'),
     'imm_country_iso': 'Countries: name, ISO codes, slug used by govdata country pages.',
+    'aid_sria': ('Global Affairs Canada Statistical Report on International Assistance: CAD by country (country_id) and fiscal '
+                 'year (fy_start), fiscal years 2000-2016 ONLY. For later years use cty_oda (USD) or aid_hpds (CAD).'),
     'irb_rpd_claims': 'Refugee protection claims at the Immigration and Refugee Board, by country of alleged persecution and year (2013 on): referred, accepted, rejected, abandoned, withdrawn, pending.',
-    'cty_oda': 'OECD DAC2a: official development assistance to each country by donor and year (USD millions).',
-    'cty_dac1': 'OECD DAC1: Canada total aid by year and type (CAD).',
+    'cty_oda': ("Canada's official development assistance to each recipient country (OECD DAC2a), 1960-2024, USD millions "
+                '(usd_millions). measure: 240 = gross ODA, 206 = net ODA disbursements, 201 = ODA grants, 216 = humanitarian aid, '
+                '106 = imputed multilateral ODA. price_base: V = current USD, Q = constant USD of base_year. For "aid to a country in '
+                'year Y" use measure 240 with price_base V. Join country_id to imm_country.'),
+    'cty_dac1': 'OECD DAC1: Canada total aid (all recipients together) by year and flow type; check unit (USD, XDC = CAD).',
     'cty_report': 'Precomputed JSON payloads behind the govdata country pages. Prefer the underlying tables.',
-    'aid_hpds': 'Global Affairs Canada historical project data: international aid projects, by country, sector and year, in CAD.',
+    'aid_hpds': ('Global Affairs Canada historical project data: aid disbursements by project, recipient country, sector, '
+                 'organisation and fiscal year (fy_start = first calendar year of the fiscal year), in CAD (amount_cad), fiscal years '
+                 '2005-06 to 2024-25. For aid by country in USD over a longer period use cty_oda.'),
     'mp_hansard_report': 'Precomputed JSON payloads behind the MP pages (votes beside statements, lobbying). Prefer the underlying tables.',
     'ai_schema_catalog': 'This catalog. Not data.',
 }
