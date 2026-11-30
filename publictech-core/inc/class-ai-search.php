@@ -503,7 +503,7 @@ TXT;
 				'thinkingConfig' => [ 'thinkingBudget' => 1024 ] ],
 		];
 		$res = wp_remote_post( 'https://generativelanguage.googleapis.com/v1beta/models/' . self::model() . ':generateContent', [
-			'timeout' => 90,
+			'timeout' => 120,
 			'headers' => [ 'Content-Type' => 'application/json', 'x-goog-api-key' => self::api_key() ],
 			'body'    => wp_json_encode( $body ),
 		] );
