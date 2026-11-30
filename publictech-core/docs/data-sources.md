@@ -73,9 +73,9 @@ We check each source when its publisher usually releases new data, and download 
 | IRCC immigration and StatCan series | Mondays, 14:30 | IRCC publishes monthly, Statistics Canada quarterly |
 | OECD aid, Global Affairs Canada, IRB, birthplaces, laws naming countries; country pages | 1st of each month, 07:30 | Monthly |
 | [Immigration pages](/docs/immigration/) | After the Monday check when IRCC or Statistics Canada released new figures, after the Saturday run, and on the 1st of each month | |
-| Grants and contributions | [schedule to confirm] | |
-| MP office expenses | [schedule to confirm] | The House publishes quarterly |
-| Lobbying registry | [schedule to confirm] | |
+| Grants and contributions | When the source publishes (checked by hand) | |
+| MP office expenses | When the source publishes (checked by hand) | The House publishes quarterly |
+| Lobbying registry | When the source publishes (checked by hand) | |
 
 Pages that show summaries (the home dashboard, country pages, funding reports) are built from stored snapshots, so they can be a few hours to a few days behind the newest data.
 
@@ -88,4 +88,4 @@ Pages that show summaries (the home dashboard, country pages, funding reports) a
 
 ## Corrections
 
-If you find an error, tell us at [contact email], with a link to the page. For postal codes, use the Postal Code Review page.
+If you find an error, tell us at [alex@tbay.tk](mailto:alex@tbay.tk), with a link to the page. For postal codes, use the Postal Code Review page.

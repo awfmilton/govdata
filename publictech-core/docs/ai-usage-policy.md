@@ -114,4 +114,4 @@ We monitor API and MCP use. Breaking this policy can lead to throttling, withhel
 
 ## Questions
 
-Write to [contact email].
+Write to [alex@tbay.tk](mailto:alex@tbay.tk).

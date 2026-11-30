@@ -35,7 +35,7 @@ govdata.ca republishes and links public data from Canadian governments, Parliame
 - You are responsible for everything done with your account and keys, including by programs and AI agents you connect.
 - One person per account. Do not share accounts. Organisations need one account per user, or an agreement with us.
 - You must be at least [minimum age] to create an account.
-- Tell us at once at [contact email] if you think your account or key has been misused.
+- Tell us at once at [alex@tbay.tk](mailto:alex@tbay.tk) if you think your account or key has been misused.
 
 ## 3. Permitted access
 
@@ -136,4 +136,4 @@ If part of these terms cannot be enforced, the rest still applies. Not enforcing
 
 ## 19. Contact
 
-tbay.tk LLC, 55 W 14th Street, Helena, MT 59601, United States, [contact email].
+tbay.tk LLC, 55 W 14th Street, Helena, MT 59601, United States, [alex@tbay.tk](mailto:alex@tbay.tk).

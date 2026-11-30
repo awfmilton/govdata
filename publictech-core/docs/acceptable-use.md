@@ -77,4 +77,4 @@ We may, without notice:
 
 ## Reporting
 
-Report misuse or a security problem to [contact email].
+Report misuse or a security problem to [alex@tbay.tk](mailto:alex@tbay.tk).

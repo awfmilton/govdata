@@ -150,4 +150,4 @@ Every data tool (MCP) and every API data response returns an `attribution` objec
 
 ## Questions
 
-Write to [contact email].
+Write to [alex@tbay.tk](mailto:alex@tbay.tk).

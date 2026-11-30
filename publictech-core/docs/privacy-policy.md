@@ -13,7 +13,7 @@ status: published
 
 This policy explains what personal information govdata.ca collects, why, and what you can do about it.
 
-**Who we are.** govdata.ca is operated by tbay.tk LLC, 55 W 14th Street, Helena, MT 59601, United States ("we", "us"). Our privacy officer is [privacy officer name and title], reachable at [contact email].
+**Who we are.** govdata.ca is operated by tbay.tk LLC, 55 W 14th Street, Helena, MT 59601, United States ("we", "us"). Our privacy officer is reachable at [alex@tbay.tk](mailto:alex@tbay.tk).
 
 ## The short version
 
@@ -81,18 +81,18 @@ These companies process information for us, under contract, only to provide thei
 | Provider | What they do | What they receive |
 |---|---|---|
 | DreamHost | Hosts the website and hansard.govdata.ca | Everything the website stores, and server logs |
-| DigitalOcean | Hosts our database server | The public datasets; [confirm whether any personal information is stored there] |
+| DigitalOcean | Hosts our database server | The public datasets only; no personal information is stored there |
 | Google (Gemini API) | Runs AI search | Your AI search question and a description of our tables. **Never** the query results, and never your account details or IP address |
 | Google Fonts | Supplies the site's fonts | Your browser loads fonts from Google, which sees your IP address and browser |
 | jsDelivr | Supplies some open-source page scripts | Your browser loads them from jsDelivr, which sees your IP address and browser |
 | Google reCAPTCHA (only if switched on) | Checks that a visitor is not a bot in the Data Explorer | Information Google collects about your browser and use of the page, under Google's terms. It is used only when the site owner configures it |
 | APIFlash and a Google Cloud screenshot service | Make preview images of public pages and charts for social media | Addresses of public pages only, no visitor information |
 | Bolt (Bolt Financial, Inc.) | Checkout, subscriptions and billing for tbay.tk LLC | Name, email, payment details, purchase history |
-| [email provider] | Sends account emails | Your email address and the message |
+| DreamHost | Sends account emails | Your email address and the message |
 
 ## Where your information is stored
 
-Our providers store information outside Quebec and outside Canada, including in the United States ([DreamHost data centre location]; DigitalOcean [data centre region]; Google, various). Information stored outside Canada is subject to the laws of that country and may be accessed by its authorities.
+Our providers store information outside Quebec and outside Canada, including in the United States (DreamHost in Virginia; DigitalOcean in New York; Google, various). Information stored outside Canada is subject to the laws of that country and may be accessed by its authorities.
 
 ## How long we keep it
 
@@ -131,7 +131,7 @@ You can ask us to:
 - stop using it for analytics (or use **Stop tracking** at the bottom of every page, which stops it at once);
 - explain how we use it and who we share it with.
 
-Write to [contact email]. We will answer within 30 days. We may need to confirm who you are. Some information we must keep by law, or to prevent fraud and abuse.
+Write to [alex@tbay.tk](mailto:alex@tbay.tk). We will answer within 30 days. We may need to confirm who you are. Some information we must keep by law, or to prevent fraud and abuse.
 
 If you are not satisfied, you can complain to the Office of the Privacy Commissioner of Canada (priv.gc.ca). If you live in Quebec, you can also complain to the Commission d'accès à l'information du Québec (cai.gouv.qc.ca).
 
@@ -155,4 +155,4 @@ We will post changes here, with a new date. For significant changes, we will tel
 
 ## Contact
 
-tbay.tk LLC, 55 W 14th Street, Helena, MT 59601, United States, [contact email].
+tbay.tk LLC, 55 W 14th Street, Helena, MT 59601, United States, [alex@tbay.tk](mailto:alex@tbay.tk).
