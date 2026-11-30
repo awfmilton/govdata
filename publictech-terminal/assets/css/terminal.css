@@ -307,6 +307,7 @@
   .ai-grid{display:grid;grid-template-columns:1fr 280px;gap:18px}
   /* grid items default to min-width:auto, so a wide answer table widened the whole page */
   .ai-grid>*{min-width:0}
+  #askOut .btn{white-space:normal;max-width:100%;overflow-wrap:anywhere;text-align:left}
   .ai-prompt{
     background:linear-gradient(180deg,var(--bg-2),var(--bg-1));border:1px solid var(--line);border-radius:6px;padding:18px;position:relative;
   }
