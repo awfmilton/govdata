@@ -25,6 +25,7 @@ require_once PUBLICTECH_CORE_DIR . 'inc/class-cache-db.php';
 require_once PUBLICTECH_CORE_DIR . 'inc/class-access-tiers.php';
 require_once PUBLICTECH_CORE_DIR . 'inc/class-throttle.php';
 require_once PUBLICTECH_CORE_DIR . 'inc/class-access-gate.php';
+require_once PUBLICTECH_CORE_DIR . 'inc/class-tour-pass.php';
 require_once PUBLICTECH_CORE_DIR . 'inc/class-cpt.php';
 require_once PUBLICTECH_CORE_DIR . 'inc/class-rest-api.php';
 require_once PUBLICTECH_CORE_DIR . 'inc/class-riding-cache-warmer.php';
@@ -85,6 +86,7 @@ add_action( 'after_setup_theme', static function () {
 	\PublicTech\Core\Access_Tiers::instance();
 	\PublicTech\Core\Throttle::instance();
 	\PublicTech\Core\Access_Gate::instance();
+	\PublicTech\Core\Tour_Pass::instance();
 	\PublicTech\Core\CPT::instance();
 	\PublicTech\Core\REST_API::instance();
 	\PublicTech\Core\Entity_Reports::instance();
