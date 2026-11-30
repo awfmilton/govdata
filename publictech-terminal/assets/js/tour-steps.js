@@ -196,7 +196,7 @@
 
 	PAGE.profile = { title: 'Your profile', steps: [
 		{ target: '.user-hero', title: 'Your account', text: '<p>Your name, plan and account details.</p>' },
-		{ target: { panel: 'Quota' }, title: 'Your limits', text: '<p>What your plan allows: requests per minute and per day, and rows per query.</p>' },
+		{ target: { panel: 'Quota' }, title: 'Your limits', text: '<p>What your plan allows: requests per minute and per day, rows per call, and whether AI and the data API are unlocked.</p>' },
 		{ target: '.settings-tabs', title: 'Settings', text: '<p>Edit your profile, set preferences, find your saved queries, and manage API keys for the data API and MCP under Security.</p>' }
 	] };
 
