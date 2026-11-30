@@ -67,6 +67,7 @@ get_header(); ?>
 				<div style="border:1px solid var(--line);padding:10px 12px;margin:0 0 12px">
 					<div><strong><?php esc_html_e( 'Seller', 'publictech-terminal' ); ?>:</strong> <?php echo esc_html( Company::NAME ); ?>, <?php echo esc_html( Company::ADDRESS ); ?></div>
 					<div><strong><?php esc_html_e( 'Price', 'publictech-terminal' ); ?>:</strong> <?php echo esc_html( '$' . number_format_i18n( (int) ( $pt_def['price_monthly'] ?? 0 ) ) ); ?> <?php esc_html_e( 'US dollars a month, renewing monthly until you cancel', 'publictech-terminal' ); ?></div>
+					<div><strong><?php esc_html_e( 'Refunds', 'publictech-terminal' ); ?>:</strong> <?php esc_html_e( 'none. All payments are final; cancelling stops the next renewal.', 'publictech-terminal' ); ?></div>
 					<div><strong><?php esc_html_e( 'Payment', 'publictech-terminal' ); ?>:</strong> <?php
 						/* translators: %s: company */
 						printf( esc_html__( 'processed securely by Bolt on behalf of %s; govdata never sees your card number', 'publictech-terminal' ), esc_html( Company::NAME ) );
@@ -82,7 +83,7 @@ get_header(); ?>
 						<span><?php
 							printf(
 								/* translators: 1: terms link, 2: acceptable use link, 3: privacy link, 4: company */
-								esc_html__( 'I agree to the %1$s, the %2$s and the %3$s of %4$s, and to a monthly charge until I cancel.', 'publictech-terminal' ),
+								esc_html__( 'I agree to the %1$s, the %2$s and the %3$s of %4$s, and to a monthly charge until I cancel, with no refunds.', 'publictech-terminal' ),
 								'<a href="' . esc_url( home_url( '/terms/' ) ) . '" target="_blank" rel="noopener">' . esc_html__( 'Terms of use', 'publictech-terminal' ) . '</a>',
 								'<a href="' . esc_url( home_url( '/acceptable-use/' ) ) . '" target="_blank" rel="noopener">' . esc_html__( 'Acceptable use policy', 'publictech-terminal' ) . '</a>',
 								'<a href="' . esc_url( home_url( '/privacy-policy/' ) ) . '" target="_blank" rel="noopener">' . esc_html__( 'Privacy policy', 'publictech-terminal' ) . '</a>',
