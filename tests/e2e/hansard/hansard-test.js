@@ -68,8 +68,10 @@ async function api(qs) {
   await page.goto(first.url.replace('/en/', '/fr/').split('#')[0], { waitUntil: 'load' });
   if (!/gratuit pour un usage personnel, pour toujours/i.test(await page.locator('.free').innerText())) fail('transcript fr', 'French free note missing');
   else ok('transcript fr', 'French page and note');
+  const before404 = errors.length;
   const nf = await page.goto(HS + '/en/house/1900-01-01', { waitUntil: 'load' });
   if (nf.status() !== 404) fail('transcript', 'unknown sitting returned ' + nf.status());
+  errors.splice(before404);   // the browser logs the intended 404 as a console error
 
   // 3. hansard.govdata.ca search page (server-rendered, no JavaScript needed).
   await page.goto(HS + '/en/?q=%22carbon+tax%22&kind=house', { waitUntil: 'load' });
