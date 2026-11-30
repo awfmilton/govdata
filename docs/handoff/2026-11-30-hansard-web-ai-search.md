@@ -36,8 +36,8 @@ WordPress) and `hansard` (dh_zkgnrk, hansard.govdata.ca). The govdata vault proj
 `govdata-imm-parl.service.d-hansard.conf`): conditional download of the openparliament dump (refreshed on the 1st
 of each month, so new sittings arrive monthly), upsert of sittings/statements/reference tables, rebuild of the
 current part, rsync, `mp_links.py`, `/opt/govdata-ai/build_catalog.py`; deletes the dump afterwards.
-**Open:** install the unit and drop-in on govdata-serving (`systemctl daemon-reload`), and delete
-`/var/lib/govdata-hansard/openparliament.public.sql.bz2` (1.47 GB; the next run re-downloads by ETag).
+Installed 2026-11-30 (OnSuccess and OnFailure of govdata-imm-parl). The 1.47 GB dump was deleted; the first run
+re-downloads it (no ETag stored yet) and does a full upsert.
 
 ## govdata.ca
 
