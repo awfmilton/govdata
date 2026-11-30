@@ -234,6 +234,25 @@ add_action( 'wp_enqueue_scripts', static function () {
 		);
 	}
 
+	// Product tour (coach marks): overview tour across the site plus a tour of each page. Not on capture surfaces.
+	if ( ! pt_is_raw_render() ) {
+		wp_enqueue_style( 'publictech-tour', PUBLICTECH_TERMINAL_URL . 'assets/css/tour.css', [ 'publictech-terminal-responsive' ], PUBLICTECH_TERMINAL_VERSION );
+		wp_enqueue_script( 'publictech-tour', PUBLICTECH_TERMINAL_URL . 'assets/js/tour.js', [], PUBLICTECH_TERMINAL_VERSION, true );
+		wp_enqueue_script( 'publictech-tour-steps', PUBLICTECH_TERMINAL_URL . 'assets/js/tour-steps.js', [ 'publictech-tour' ], PUBLICTECH_TERMINAL_VERSION, true );
+		$pt_ua      = isset( $_SERVER['HTTP_USER_AGENT'] ) ? (string) wp_unslash( $_SERVER['HTTP_USER_AGENT'] ) : '';
+		$pt_crawler = '' === $pt_ua || (bool) preg_match( '/bot|crawl|spider|slurp|mediapartners|facebookexternalhit|embedly|preview|lighthouse|headless|python|curl|wget/i', $pt_ua );
+		wp_add_inline_script( 'publictech-tour', 'window.PT_TOUR=' . wp_json_encode( [
+			'rest'  => esc_url_raw( rest_url( PUBLICTECH_CORE_REST_NS ) ),
+			'base'  => (string) ( wp_parse_url( home_url( '/' ), PHP_URL_PATH ) ?: '/' ),
+			// Auto-start once for first-time visitors; never for administrators or crawlers (the script also checks).
+			'auto'  => ! current_user_can( 'manage_options' ) && ! $pt_crawler,
+			// Anonymous visitors get a tour pass so the overview is not stopped by the 5-page sign-in prompt.
+			'anon'  => ! is_user_logged_in(),
+			'demo'  => PUBLICTECH_TERMINAL_URL . 'assets/data/tour-demo.json?v=' . PUBLICTECH_TERMINAL_VERSION,
+			'video' => PUBLICTECH_TERMINAL_URL . 'assets/video/',
+		] ) . ';', 'before' );
+	}
+
 	wp_localize_script( 'publictech-theme-switch', 'PT_THEME_DEFAULT', [
 		'mode' => get_theme_mod( 'pt_default_theme', 'dark' ),
 	] );
