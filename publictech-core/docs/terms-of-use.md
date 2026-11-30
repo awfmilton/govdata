@@ -91,7 +91,7 @@ You keep the rights to what you post (forum posts, published charts, description
 
 ## 11. Paid tiers and trials
 
-- Prices are listed in [Tiers and limits](/docs/tiers-and-limits/). Plans are billed monthly in US dollars by tbay.tk LLC, through Bolt, and renew each month until you cancel. You can cancel at any time from your Bolt account; the plan stays active until the end of the month already paid.
+- Prices are listed in [Tiers and limits](/docs/tiers-and-limits/). Plans are billed monthly in US dollars by tbay.tk LLC, through Bolt, and renew each month until you cancel. You can cancel at any time from your Bolt account; the plan stays active until the end of the month already paid. All payments are final: there are no refunds, in full or in part, including for unused time, cancellation or a trial converted to a paid plan.
 - A free trial lasts 14 days, once per account, with no payment details, and ends automatically.
 - We may change prices with 30 days' notice to subscribers.
 

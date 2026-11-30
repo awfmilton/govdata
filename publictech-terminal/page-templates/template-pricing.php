@@ -36,7 +36,7 @@ get_header(); ?>
 			<p style="color:var(--ink-1);font-size:13px;line-height:1.6;max-width:780px;margin:0">
 				<?php
 				/* translators: 1: company, 2: city */
-				printf( esc_html__( 'Prices are in US dollars, billed monthly. Plans are sold by %1$s, %2$s, and paid securely through Bolt. Cancel any time.', 'publictech-terminal' ), esc_html( Company::NAME ), esc_html( Company::CITY ) );
+				printf( esc_html__( 'Prices are in US dollars, billed monthly. Plans are sold by %1$s, %2$s, and paid securely through Bolt. Cancel any time; payments are not refunded.', 'publictech-terminal' ), esc_html( Company::NAME ), esc_html( Company::CITY ) );
 				?>
 				<?php echo esc_html( Access_Tiers::hansard_note() ); ?>
 			</p>
