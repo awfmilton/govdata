@@ -761,7 +761,7 @@ TXT;
 			}
 			foreach ( $r['results'] as $x ) {
 				$rows[] = [ 'date' => $x['date'], 'speaker' => $x['speaker'], 'party' => $x['party'], 'sitting' => $x['title'],
-					'topic' => $x['topic'], 'excerpt' => wp_strip_all_tags( (string) $x['snippet'] ), 'link' => $x['url'] ];
+					'topic' => $x['topic'], 'excerpt' => html_entity_decode( wp_strip_all_tags( (string) $x['snippet'] ), ENT_QUOTES | ENT_HTML5, 'UTF-8' ), 'link' => $x['url'] ];
 			}
 			if ( count( $r['results'] ) < 20 ) {
 				break;

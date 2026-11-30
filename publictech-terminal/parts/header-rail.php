@@ -91,6 +91,9 @@ $pt_initial = $pt_user && $pt_user->ID ? strtoupper( substr( $pt_user->display_n
 				<?php echo esc_html( ucfirst( $tier ) ); ?> <b><?php esc_html_e( 'Tier', 'publictech-terminal' ); ?></b>
 			</div>
 		<?php endif; ?>
+		<button class="htool pt-tour-launch" id="pt-tour-btn" type="button"
+			aria-haspopup="menu" aria-expanded="false" aria-controls="pt-tour-menu"
+			title="<?php esc_attr_e( 'Take a tour of the site or of this page', 'publictech-terminal' ); ?>"><span aria-hidden="true">?</span> <?php esc_html_e( 'Tour', 'publictech-terminal' ); ?></button>
 		<button class="htool pt-tip" id="pt-customizer-btn"
 			aria-label="<?php esc_attr_e( 'Chart customizer', 'publictech-terminal' ); ?>"
 			data-pt-tip-title="<?php esc_attr_e( 'Chart customizer', 'publictech-terminal' ); ?>"

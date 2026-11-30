@@ -115,7 +115,7 @@ foreach ( $pt_keywords as $row ) {
 		</div>
 	</div>
 
-	<div style="display:grid;grid-template-columns:1fr 320px;gap:14px;align-items:start">
+	<div class="pt-rs-grid">
 
 		<!-- Spending by year -->
 		<div class="panel corner">

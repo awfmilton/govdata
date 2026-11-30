@@ -1,0 +1,110 @@
+/* Product tour: coach marks (assets/js/tour.js). Uses the theme's variables, so it follows light and dark mode. */
+
+.pt-tour { position: fixed; inset: 0; z-index: 2147483000; pointer-events: none; font-family: inherit; }
+.pt-tour-block { position: fixed; pointer-events: auto; background: transparent; }
+.pt-tour-hole {
+	position: fixed; pointer-events: none; border-radius: 6px;
+	box-shadow: 0 0 0 2px var(--accent, #00a0d2), 0 0 0 200vmax rgba(4, 7, 13, 0.66);
+	transition: left .25s ease, top .25s ease, width .25s ease, height .25s ease;
+}
+.pt-tour-centered .pt-tour-hole { box-shadow: 0 0 0 200vmax rgba(4, 7, 13, 0.66); }
+.pt-tour-shield { position: fixed; pointer-events: auto; background: transparent; }
+.pt-tour-interactive .pt-tour-shield { pointer-events: none; }
+:root[data-theme="light"] .pt-tour-hole { box-shadow: 0 0 0 2px var(--accent, #0072a8), 0 0 0 200vmax rgba(14, 23, 38, 0.5); }
+:root[data-theme="light"] .pt-tour-centered .pt-tour-hole { box-shadow: 0 0 0 200vmax rgba(14, 23, 38, 0.5); }
+
+.pt-tour-tip {
+	position: fixed; pointer-events: auto; box-sizing: border-box;
+	width: 380px; max-width: calc(100vw - 16px); overflow-y: auto; overscroll-behavior: contain;
+	background: var(--bg-1, #11141d); color: var(--ink-0, #e6edf3);
+	border: 1px solid var(--accent, #00a0d2); border-radius: 8px;
+	box-shadow: 0 18px 50px rgba(0, 0, 0, 0.45);
+	padding: 14px 16px 12px; font-size: 14px; line-height: 1.55;
+	transition: left .25s ease, top .25s ease;
+}
+.pt-tour-tip:focus { outline: none; }
+.pt-tour-tip:focus-visible { box-shadow: 0 0 0 3px var(--accent, #00a0d2), 0 18px 50px rgba(0, 0, 0, 0.45); }
+:root[data-theme="light"] .pt-tour-tip { box-shadow: 0 18px 50px rgba(20, 40, 60, 0.25); }
+.pt-tour-tip.pt-tour-wide, .pt-tour-tip:has(.pt-tour-vbox) { width: 480px; }
+
+.pt-tour-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 0 6px; }
+.pt-tour-count { font-size: 11px; letter-spacing: .12em; text-transform: uppercase; color: var(--accent, #00a0d2); }
+.pt-tour-x {
+	border: 0; background: transparent; color: var(--ink-2, #6b7686); font-size: 22px; line-height: 1;
+	cursor: pointer; padding: 2px 6px; border-radius: 4px;
+}
+.pt-tour-x:hover, .pt-tour-x:focus-visible { color: var(--ink-0, #e6edf3); background: var(--bg-2, #161a26); }
+.pt-tour-title { margin: 0 0 6px; font-size: 17px; line-height: 1.3; font-weight: 700; color: var(--ink-0, #e6edf3); letter-spacing: 0; text-transform: none; }
+.pt-tour-text { color: var(--ink-1, #a8b3c2); }
+.pt-tour-text p { margin: 0 0 8px; }
+.pt-tour-text p:last-child { margin-bottom: 0; }
+.pt-tour-text ul { margin: 4px 0 8px; padding-left: 18px; }
+.pt-tour-text b, .pt-tour-text strong { color: var(--ink-0, #e6edf3); }
+.pt-tour-text kbd, .pt-tour-text code {
+	font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12px; padding: 1px 5px;
+	border: 1px solid var(--line, #243042); border-radius: 3px; background: var(--bg-2, #161a26); color: var(--ink-0, #e6edf3);
+}
+.pt-tour-text a { color: var(--accent, #00a0d2); }
+.pt-tour-text .pt-tour-do { display: block; margin-top: 8px; padding: 6px 8px; border-left: 3px solid var(--accent, #00a0d2); background: var(--bg-2, #161a26); color: var(--ink-0, #e6edf3); }
+
+.pt-tour-media { margin: 10px 0 0; }
+.pt-tour-video { display: block; width: 100%; max-height: 50vh; border: 1px solid var(--line, #243042); border-radius: 4px; background: #000; margin-top: 8px; }
+.pt-tour-valt { margin: 6px 0 0; font-size: 12px; color: var(--ink-2, #6b7686); }
+
+.pt-tour-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin: 12px 0 0; }
+.pt-tour-nav { display: flex; gap: 6px; flex-wrap: wrap; margin-left: auto; }
+.pt-tour-btn {
+	font: inherit; font-size: 13px; line-height: 1.2; cursor: pointer; border-radius: 4px; padding: 7px 11px;
+	border: 1px solid var(--line, #243042); background: var(--bg-2, #161a26); color: var(--ink-0, #e6edf3);
+}
+.pt-tour-btn:hover { border-color: var(--accent, #00a0d2); }
+.pt-tour-btn:focus-visible, .pt-tour-x:focus-visible { outline: 2px solid var(--accent, #00a0d2); outline-offset: 2px; }
+.pt-tour-btn[disabled] { opacity: .4; cursor: default; }
+.pt-tour-primary { background: var(--accent, #00a0d2); border-color: var(--accent, #00a0d2); color: #fff; font-weight: 600; }
+:root:not([data-theme="light"]) .pt-tour-primary { color: #04121a; }
+.pt-tour-exit { border-color: transparent; background: transparent; color: var(--ink-2, #6b7686); padding-left: 0; }
+.pt-tour-exit:hover { color: var(--ink-0, #e6edf3); border-color: transparent; text-decoration: underline; }
+.pt-tour-vbtn { width: 100%; text-align: left; }
+
+/* "Example answer" shown on the AI page during the tour (never a real AI call). */
+.pt-tour-example {
+	margin: 0 0 10px; padding: 8px 10px; border: 1px dashed var(--accent, #00a0d2); border-radius: 4px;
+	font-size: 12px; line-height: 1.5; color: var(--ink-1, #a8b3c2);
+}
+.pt-tour-example b { color: var(--accent, #00a0d2); letter-spacing: .08em; text-transform: uppercase; }
+
+/* Launcher in the header, and its menu. */
+.pt-tour-launch { width: auto !important; padding: 0 10px; gap: 5px; font-size: 11px; letter-spacing: .08em; text-transform: uppercase; white-space: nowrap; display: inline-flex; align-items: center; }
+.pt-tour-launch span { font-weight: 700; color: var(--accent, #00a0d2); }
+.pt-tour-menu {
+	position: fixed; z-index: 2147482000; min-width: 230px; max-width: calc(100vw - 16px); box-sizing: border-box;
+	background: var(--bg-1, #11141d); border: 1px solid var(--line, #243042); border-radius: 6px; padding: 4px;
+	box-shadow: 0 12px 36px rgba(0, 0, 0, 0.35);
+}
+.pt-tour-menu[hidden] { display: none; }
+.pt-tour-menu button {
+	display: block; width: 100%; text-align: left; font: inherit; font-size: 13px; color: var(--ink-0, #e6edf3);
+	background: transparent; border: 0; border-radius: 4px; padding: 8px 10px; cursor: pointer;
+}
+.pt-tour-menu button span { display: block; font-size: 11px; color: var(--ink-2, #6b7686); }
+.pt-tour-menu button:hover, .pt-tour-menu button:focus-visible { background: var(--bg-2, #161a26); outline: none; }
+.pt-tour-menu button[disabled] { opacity: .5; cursor: default; }
+
+/* While a tour runs, every other popup, toast and upgrade notice stays out of the way. */
+html.pt-tour-active #askTrial,
+html.pt-tour-active #de-tier-notice,
+html.pt-tour-active .pt-tooltip,
+html.pt-tour-active #pt-customizer,
+html.pt-tour-active .scrim { display: none !important; }
+
+@media (max-width: 480px) {
+	.pt-tour-tip, .pt-tour-tip:has(.pt-tour-vbox) { width: calc(100vw - 16px); padding: 12px 12px 10px; font-size: 13.5px; }
+	.pt-tour-title { font-size: 16px; }
+	.pt-tour-btn { padding: 7px 9px; }
+}
+@media (prefers-reduced-motion: reduce) {
+	.pt-tour-hole, .pt-tour-tip { transition: none; }
+}
+@media print {
+	.pt-tour, .pt-tour-menu, .pt-tour-launch { display: none !important; }
+}
