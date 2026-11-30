@@ -6,12 +6,10 @@ updated: 2026-11-30
 audience: everyone
 section: policies
 order: 530
-status: draft
+status: published
 ---
 
 # Privacy policy
-
-> **Draft for review by a lawyer.** It applies as published until a reviewed version replaces it. Effective date: [effective date].
 
 This policy explains what personal information govdata.ca collects, why, and what you can do about it.
 

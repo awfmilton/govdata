@@ -198,7 +198,7 @@ final class Terms {
 		$out  = [
 			'version' => self::VERSION,
 			'operator' => Company::NAME . ', ' . Company::CITY . ', ' . Company::COUNTRY,
-			'status'  => 'Draft for legal review. Binding as published until replaced.',
+			'status'  => 'In effect.',
 			'summary' => [
 				'Documentation is open to everyone. Data access by API or MCP needs an API key from a tier with MCP access (' . implode( ', ', self::mcp_tier_labels() ) . ') and acceptance of this version.',
 				'No scraping, crawling, mining or automated access outside the documented API, MCP server and documentation endpoints.',
