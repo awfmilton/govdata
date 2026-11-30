@@ -82,7 +82,8 @@ $pt_initial = $pt_user && $pt_user->ID ? strtoupper( substr( $pt_user->display_n
 				number_format_i18n( (int) ( $pt_quota['max_rows'] ?? 0 ) )
 			) . ' ' . ( ! empty( $pt_quota['mcp'] )
 				? __( 'MCP API access and chart tools are unlocked.', 'publictech-terminal' )
-				: __( 'Upgrade to unlock the MCP API and chart tools.', 'publictech-terminal' ) );
+				: __( 'Upgrade to unlock the MCP API and chart tools.', 'publictech-terminal' ) )
+				. ' ' . \PublicTech\Core\Access_Tiers::hansard_note();
 			?>
 			<div class="pill pt-tip"
 				data-pt-tip-title="<?php echo esc_attr( sprintf( /* translators: %s: tier name */ __( '%s tier', 'publictech-terminal' ), ucfirst( $tier ) ) ); ?>"

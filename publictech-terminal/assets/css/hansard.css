@@ -1,0 +1,21 @@
+/* /hansard/ — search page. Uses the theme's tokens (--ink-*, --accent, --line, --pos). */
+.pt-hansard .pt-hs-free{border:1px solid var(--pos,#3a8f5a);background:color-mix(in srgb,var(--pos,#3a8f5a) 12%,transparent);padding:10px 14px;margin:0 0 16px;font-size:13px;line-height:1.55}
+.pt-hansard .pt-hs-free span{display:block;color:var(--ink-1);margin-top:2px}
+.pt-hs-form .pt-hs-row{display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end}
+.pt-hs-form .pt-hs-row + .pt-hs-row{margin-top:12px}
+.pt-hs-form input[type=search]{flex:1 1 260px;min-width:0;font-size:15px;padding:9px 10px}
+.pt-hs-filters label{display:flex;flex-direction:column;gap:3px;font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:var(--ink-2);flex:1 1 140px;min-width:0}
+.pt-hs-filters input,.pt-hs-filters select{font-size:13px;padding:6px 8px;min-width:0;width:100%;text-transform:none;letter-spacing:0}
+.pt-hs-tips{font-size:12px;color:var(--ink-2);margin:10px 0 0}
+.pt-hs-chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.pt-hs-chip{font-size:12px;border:1px solid var(--accent);padding:2px 4px 2px 10px;border-radius:99px}
+.pt-hs-chip button{background:none;border:0;color:inherit;cursor:pointer;font-size:14px;padding:0 4px}
+.pt-hs-status{font-size:12px;color:var(--ink-2);margin:16px 0 4px;min-height:1.2em}
+.pt-hs-r{padding:12px 0;border-top:1px solid var(--line,rgba(127,127,127,.25))}
+.pt-hs-r h3{font-size:15px;margin:0}
+.pt-hs-m{font-size:11px;color:var(--ink-2);margin-top:2px;overflow-wrap:anywhere}
+.pt-hs-r p{margin:6px 0 0;font-size:14px;line-height:1.6;overflow-wrap:anywhere}
+.pt-hs-r mark{background:color-mix(in srgb,var(--accent) 30%,transparent);color:inherit;padding:0 2px}
+.pt-hs-pager{display:flex;justify-content:space-between;align-items:center;margin:16px 0;font-size:12px}
+.pt-hs-source{font-size:11px;color:var(--ink-2);margin-top:28px}
+.pt-hs-none{color:var(--ink-2)}

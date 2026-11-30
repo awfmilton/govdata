@@ -1,0 +1,145 @@
+/**
+ * Ask the data (/ai/ page): plain-English search (free) and AI search, both via POST /publictech/v1/ask.
+ * Results are rendered as plain tables; every value is escaped. The AI's explanation is shown as text, never HTML.
+ */
+(function () {
+	'use strict';
+	var cfg = window.PT_ASK || {};
+	var $ = function (id) { return document.getElementById(id); };
+	var input = $('askInput'), out = $('askOut'), status = $('askStatus'), bAi = $('askAi'), bNlp = $('askNlp');
+	if (!input || !out || !cfg.rest) return;
+	var busy = false;
+
+	function esc(s) {
+		return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+			return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+		});
+	}
+	function cell(v) {
+		if (v == null) return '<span class="dim">—</span>';
+		var s = String(v);
+		if (/^https:\/\/(hansard\.govdata\.ca|www\.govdata\.ca)\//.test(s)) return '<a href="' + esc(s) + '">' + esc(s.replace(/^https:\/\//, '')) + '</a>';
+		return esc(s.length > 300 ? s.slice(0, 300) + '…' : s);
+	}
+	function table(fields, rows) {
+		if (!rows || !rows.length) return '<p class="dim">No rows.</p>';
+		fields = fields && fields.length ? fields : Object.keys(rows[0]);
+		var th = 'text-align:left;padding:4px 8px 4px 0;border-bottom:1px solid var(--ink-3);color:var(--ink-2);font-weight:normal;white-space:nowrap';
+		var td = 'padding:4px 8px 4px 0;border-bottom:1px solid var(--ink-3);vertical-align:top';
+		return '<div style="overflow-x:auto"><table class="pt-data-table" style="width:100%;border-collapse:collapse;font-size:11px"><thead><tr>' +
+			fields.map(function (f) { return '<th style="' + th + '">' + esc(f) + '</th>'; }).join('') + '</tr></thead><tbody>' +
+			rows.map(function (r) { return '<tr>' + fields.map(function (f) { return '<td style="' + td + '">' + cell(r[f]) + '</td>'; }).join('') + '</tr>'; }).join('') +
+			'</tbody></table></div>';
+	}
+	function csvLink(fields, rows) {
+		fields = fields && fields.length ? fields : (rows[0] ? Object.keys(rows[0]) : []);
+		var q = function (v) { v = v == null ? '' : String(v); return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
+		var csv = [fields.map(q).join(',')].concat(rows.map(function (r) { return fields.map(function (f) { return q(r[f]); }).join(','); })).join('\n');
+		return '<a download="govdata-answer.csv" href="data:text/csv;charset=utf-8,' + encodeURIComponent(csv) + '">Download CSV</a>';
+	}
+
+	/* Trials: after every AI answer, a deliberately interrupting popup with the countdown and a prompt to pay. */
+	function trialPopup(t) {
+		if (!t || !t.message) return;
+		var old = document.getElementById('askTrial');
+		if (old) old.remove();
+		var wrap = document.createElement('div');
+		wrap.id = 'askTrial';
+		wrap.setAttribute('role', 'dialog');
+		wrap.setAttribute('aria-modal', 'true');
+		wrap.setAttribute('aria-labelledby', 'askTrialTitle');
+		wrap.style.cssText = 'position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:16px';
+		var left = Number(t.remaining || 0);
+		wrap.innerHTML = '<div style="background:var(--bg-1,#fff);color:var(--ink-0,#111);max-width:440px;width:100%;padding:22px;border:1px solid var(--accent);box-shadow:0 10px 40px rgba(0,0,0,.4)">' +
+			'<div id="askTrialTitle" class="mono uc" style="font-size:11px;letter-spacing:.18em;color:var(--accent);margin:0 0 8px">◇ Free trial · ' + esc(t.tier) + '</div>' +
+			'<div style="font-size:34px;font-weight:700;line-height:1;margin:0 0 6px">' + left + '<span style="font-size:14px;font-weight:normal;color:var(--ink-2,#666)"> of ' + esc(t.limit) + ' AI questions left today</span></div>' +
+			'<p style="margin:10px 0 16px;line-height:1.6;font-size:14px">' + esc(t.message) + '</p>' +
+			'<div style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn btn-primary" id="askTrialPay" href="' + esc(t.pricing || cfg.pricing || '/profile/') + '">Subscribe</a>' +
+			'<button type="button" class="btn" id="askTrialClose">' + (left > 0 ? 'Not now' : 'Close') + '</button></div></div>';
+		document.body.appendChild(wrap);
+		var close = function () { wrap.remove(); document.removeEventListener('keydown', onKey); bAi.focus(); };
+		var onKey = function (e) { if (e.key === 'Escape') close(); };
+		document.getElementById('askTrialClose').addEventListener('click', close);
+		wrap.addEventListener('click', function (e) { if (e.target === wrap) close(); });
+		document.addEventListener('keydown', onKey);
+		document.getElementById('askTrialPay').focus();
+	}
+
+	function refreshStatus() {
+		fetch(cfg.rest + '/ask/status', { credentials: 'same-origin', headers: { 'X-WP-Nonce': cfg.nonce } })
+			.then(function (r) { return r.json(); }).then(function (s) {
+				if (!s.ai) status.textContent = s.message || '';
+				else if (s.remaining == null) status.textContent = 'AI questions: unlimited';
+				else if (s.trial) status.textContent = 'Trial: ' + s.trial.remaining + ' of ' + s.trial.limit + ' AI questions left today';
+				else status.textContent = s.free ? 'You have one free AI question' : 'AI questions left today: ' + s.remaining;
+			}).catch(function () {});
+	}
+
+	function renderAi(d) {
+		var h = '';
+		if (d.title) h += '<h3 style="margin:0 0 6px;font-size:15px">' + esc(d.title) + '</h3>';
+		if (d.explanation) h += '<p style="margin:0 0 8px;line-height:1.6">' + esc(d.explanation) + '</p>';
+		if (d.columns_explained && d.columns_explained.length) {
+			h += '<details style="margin:0 0 8px"><summary class="dim" style="cursor:pointer">What each column means</summary><ul style="margin:6px 0 0;padding-left:18px;font-size:12px">' +
+				d.columns_explained.map(function (c) { return '<li><b>' + esc(c.name) + '</b>: ' + esc(c.meaning) + '</li>'; }).join('') + '</ul></details>';
+		}
+		if (d.caveats && d.caveats.length) h += '<p class="dim" style="font-size:11px;margin:0 0 8px">Limits: ' + d.caveats.map(esc).join(' · ') + '</p>';
+		if (d.error) h += '<p style="color:var(--warn)">' + esc(d.message) + '</p>';
+		if (d.withheld) h += '<p style="padding:8px 10px;border:1px solid var(--warn);line-height:1.6">' + esc(d.message) +
+			' <span class="dim">(The query matched ' + esc(d.withheld_rows) + '+ rows.)</span></p>';
+		if (d.rows && !d.withheld) {
+			h += '<p class="dim mono" style="font-size:11px;margin:8px 0 4px">' + d.rows.length + ' row' + (d.rows.length === 1 ? '' : 's') +
+				(d.rows.length >= (d.row_limit || 100) ? ' (the limit; the query may have more)' : '') + ' · raw data, as returned by the database' +
+				(d.rows.length ? ' · ' + csvLink(d.fields, d.rows) : '') + '</p>' + table(d.fields, d.rows);
+		}
+		if (d.search_url) h += '<p style="margin:8px 0 0"><a href="' + esc(d.search_url) + '">Open this search in Hansard →</a></p>';
+		if (d.query) h += '<details style="margin:10px 0 0"><summary class="dim" style="cursor:pointer">The query</summary><pre style="white-space:pre-wrap;font-size:11px;margin:6px 0 0">' + esc(d.query) + '</pre></details>';
+		if (d.next) h += '<p style="margin:12px 0 0;padding:8px 10px;border:1px solid var(--accent)">' + esc(d.next) + ' <a href="' + esc(cfg.pricing || '/profile/') + '">See plans →</a></p>';
+		return h;
+	}
+
+	function renderNlp(d, question) {
+		var h = '<p style="margin:0 0 8px;line-height:1.6">' + esc(d.explanation || '') + '</p>';
+		(d.sections || []).forEach(function (s) {
+			h += '<div style="margin:14px 0 0"><h4 style="margin:0 0 2px;font-size:13px">' + esc(s.title) + '</h4>' +
+				(s.description ? '<div class="dim" style="font-size:11px;margin:0 0 4px">' + esc(s.description) + '</div>' : '') +
+				table(s.fields, s.rows) +
+				(s.more ? '<button type="button" class="btn" data-table="' + esc(s.table) + '" style="margin-top:6px">Show up to 100 rows from ' + esc(s.table) + '</button>' : '') + '</div>';
+		});
+		if (d.hansard_url) h += '<p style="margin:14px 0 0"><a href="' + esc(d.hansard_url) + '">Search what was said in the House for these words →</a></p>';
+		return h;
+	}
+
+	function ask(mode, table) {
+		var q = input.value.trim();
+		if (!q || busy) return;
+		busy = true;
+		out.innerHTML = '<div class="dim">' + (mode === 'ai' ? 'The AI is designing a query…' : 'Searching every table…') + '</div>';
+		fetch(cfg.rest + '/ask', {
+			method: 'POST', credentials: 'same-origin',
+			headers: { 'Content-Type': 'application/json', 'X-WP-Nonce': cfg.nonce },
+			body: JSON.stringify({ question: q, mode: mode, table: table || '' })
+		}).then(function (r) { return r.json().then(function (j) { return [r.status, j]; }); }).then(function (x) {
+			var code = x[0], d = x[1];
+			if (code === 402 || d.error === 'paywall') {
+				out.innerHTML = '<p style="padding:10px 12px;border:1px solid var(--accent);line-height:1.6">' + esc(d.message) +
+					' <a href="' + esc(d.pricing || cfg.pricing || '/profile/') + '">See plans →</a></p><p class="dim">Plain-English search is free: try the Search button.</p>';
+				if (d.trial) trialPopup(d.trial);
+			} else if (d.mode === 'nlp' || mode === 'nlp') {
+				out.innerHTML = d.error ? '<p>' + esc(d.message) + '</p>' : renderNlp(d, q);
+			} else {
+				out.innerHTML = d.error && !d.rows ? '<p style="color:var(--warn)">' + esc(d.message) + '</p>' + (d.query ? '<pre style="white-space:pre-wrap;font-size:11px">' + esc(d.query) + '</pre>' : '') : renderAi(d);
+				if (d.trial) trialPopup(d.trial);
+			}
+		}).catch(function () {
+			out.innerHTML = '<p>Search is temporarily unavailable.</p>';
+		}).then(function () { busy = false; refreshStatus(); });
+	}
+
+	bAi.addEventListener('click', function () { ask('ai'); });
+	bNlp.addEventListener('click', function () { ask('nlp'); });
+	input.addEventListener('keydown', function (e) { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); ask('nlp'); } });
+	out.addEventListener('click', function (e) { var t = e.target && e.target.getAttribute('data-table'); if (t) ask('nlp', t); });
+	document.querySelectorAll('[data-ask]').forEach(function (b) { b.addEventListener('click', function () { input.value = b.getAttribute('data-ask'); input.focus(); }); });
+	refreshStatus();
+})();

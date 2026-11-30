@@ -397,6 +397,10 @@ get_header(); ?>
 							<div class="pt-cty-bill">
 								<div><a href="<?php echo esc_url( (string) $b['url'] ); ?>" rel="noopener" target="_blank"><span class="mono"><?php echo esc_html( ( $b['number'] ?? '' ) . ' (' . ( $b['session'] ?? '' ) . ')' ); ?></span> <?php echo esc_html( (string) $b['title'] ); ?></a></div>
 								<div class="mono pt-cty-sub"><?php echo esc_html( trim( ( $b['status'] ?? '' ) . ( ! empty( $b['royal_assent'] ) ? ' · royal assent ' . $b['royal_assent'] : '' ) ) ); ?></div>
+								<?php $pt_hs_bill = \PublicTech\Core\Hansard::bill_url( (string) ( $b['session'] ?? '' ), (string) ( $b['number'] ?? '' ) );
+								if ( $pt_hs_bill ) : ?>
+									<div class="mono pt-cty-sub"><a href="<?php echo esc_url( $pt_hs_bill ); ?>"><?php esc_html_e( 'Debate in the House →', 'publictech-terminal' ); ?></a></div>
+								<?php endif; ?>
 								<?php foreach ( (array) ( $b['divisions'] ?? [] ) as $d ) : ?>
 									<div class="pt-cty-div mono">
 										<?php echo esc_html( $d['date'] . ' · ' . $d['result'] . ' ' . $d['yeas'] . '–' . $d['nays'] ); ?>
@@ -412,6 +416,25 @@ get_header(); ?>
 					<?php endif; ?>
 				</div>
 			</div>
+
+			<?php $pt_hs_mention = \PublicTech\Core\Hansard::mention_url( (string) ( $pt_p['country']['name'] ?? '' ) );
+			if ( $pt_hs_mention ) : ?>
+			<div class="panel corner pt-cty-hansard">
+				<div class="hd">
+					<h3>◇ <?php esc_html_e( 'Mentioned in the House', 'publictech-terminal' ); ?></h3>
+					<span class="meta"><?php esc_html_e( 'HANSARD · 1994 ONWARD', 'publictech-terminal' ); ?></span>
+				</div>
+				<div class="bd">
+					<p class="pt-cty-note" style="margin-top:0">
+						<a href="<?php echo esc_url( $pt_hs_mention ); ?>"><?php
+							/* translators: %s: country name */
+							printf( esc_html__( 'Every House of Commons debate that mentions %s, newest first →', 'publictech-terminal' ), esc_html( (string) $pt_p['country']['name'] ) );
+						?></a><br>
+						<?php esc_html_e( 'Hansard text is free for personal use, always.', 'publictech-terminal' ); ?>
+					</p>
+				</div>
+			</div>
+			<?php endif; ?>
 
 		</div>
 

@@ -38,6 +38,15 @@ final class AccessTiersTest extends TestCase {
 		}
 	}
 
+	/** Owner rule: Hansard text is free for personal use, always, and every tier says so. */
+	public function test_every_tier_says_hansard_is_free(): void {
+		foreach ( $this->load_tiers() as $slug => $def ) {
+			$this->assertSame( 'free', $def['hansard'] ?? null, "Tier '{$slug}' must mark Hansard as free." );
+			$this->assertContains( \PublicTech\Core\Access_Tiers::hansard_note(), $def['notes'] ?? [], "Tier '{$slug}' must carry the Hansard note." );
+		}
+		$this->assertStringContainsString( 'always free', \PublicTech\Core\Access_Tiers::hansard_note() );
+	}
+
 	public function test_anonymous_and_free_cannot_use_mcp(): void {
 		$tiers = $this->load_tiers();
 		$this->assertFalse( $tiers['anonymous']['mcp'] ?? true, 'Anonymous must not have MCP.' );

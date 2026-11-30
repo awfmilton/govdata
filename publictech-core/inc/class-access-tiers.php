@@ -89,7 +89,19 @@ final class Access_Tiers {
 				'charts.create' => true,
 			],
 		];
+		// Owner rule: Hansard text is free for personal use, always, on every tier. Each tier carries the note so any
+		// surface that lists a tier (profile, header, upgrade prompts, Data Store) can show it.
+		foreach ( $defaults as &$pt_tier_def ) {
+			$pt_tier_def['hansard'] = 'free';
+			$pt_tier_def['notes']   = [ self::hansard_note() ];
+		}
+		unset( $pt_tier_def );
 		return apply_filters( 'publictech_tiers', $defaults );
+	}
+
+	/** The sentence every tier carries: access to Hansard text is always free. */
+	public static function hansard_note(): string {
+		return __( 'Hansard text is always free for personal use, on every tier, with no account needed.', 'publictech-core' );
 	}
 
 	/**

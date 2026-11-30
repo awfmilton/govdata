@@ -22,6 +22,9 @@ define( 'NONCE_SALT',    'pt-test-salt' );
 // function closely enough for the units under test; extend as new tests need
 // more surface area.
 
+if ( ! function_exists( '__' ) ) {
+	function __( $text, string $_domain = 'default' ): string { return (string) $text; }
+}
 if ( ! function_exists( 'esc_html' ) ) {
 	function esc_html( $s ): string { return htmlspecialchars( (string) $s, ENT_QUOTES | ENT_HTML5, 'UTF-8' ); }
 }

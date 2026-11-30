@@ -86,7 +86,9 @@ get_header(); ?>
 						<div class="kv"><span class="k"><?php esc_html_e( 'Requests / day', 'publictech-terminal' ); ?></span><span class="v"><?php echo esc_html( number_format_i18n( (int) $pt_quota['rpd'] ) ); ?></span></div>
 						<div class="kv"><span class="k"><?php esc_html_e( 'Max rows / call', 'publictech-terminal' ); ?></span><span class="v"><?php echo esc_html( number_format_i18n( (int) $pt_quota['max_rows'] ) ); ?></span></div>
 						<div class="kv"><span class="k"><?php esc_html_e( 'AI Console', 'publictech-terminal' ); ?></span><span class="v" style="color:<?php echo $pt_quota['mcp'] ? 'var(--pos)' : 'var(--ink-3)'; ?>"><?php echo $pt_quota['mcp'] ? 'enabled' : 'locked'; ?></span></div>
+						<div class="kv"><span class="k"><?php esc_html_e( 'Hansard text', 'publictech-terminal' ); ?></span><span class="v" style="color:var(--pos)"><a href="<?php echo esc_url( home_url( '/hansard/' ) ); ?>" style="color:inherit"><?php esc_html_e( 'always free', 'publictech-terminal' ); ?></a></span></div>
 					</div>
+					<p class="dim" style="font-size:11px;margin:8px 0 0"><?php echo esc_html( \PublicTech\Core\Access_Tiers::hansard_note() ); ?></p>
 				</div>
 			</aside>
 
