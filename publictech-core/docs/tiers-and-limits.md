@@ -115,4 +115,4 @@ Hansard text is always free for personal use, on every tier, with no account nee
 
 ## How to subscribe
 
-There is no online checkout yet. Contact [contact email].
+Choose a plan on the [Pricing](/pricing/) page. Checkout is hosted by Bolt and payments are made to tbay.tk LLC, in US dollars; your plan is applied to your account as soon as Bolt confirms the payment. You can cancel at any time from your Bolt account.

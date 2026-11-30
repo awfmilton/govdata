@@ -32,6 +32,7 @@ require_once PUBLICTECH_CORE_DIR . 'inc/class-riding-cache-warmer.php';
 require_once PUBLICTECH_CORE_DIR . 'inc/class-riding-cache.php';
 require_once PUBLICTECH_CORE_DIR . 'inc/class-country-reports.php';
 require_once PUBLICTECH_CORE_DIR . 'inc/class-company.php';
+require_once PUBLICTECH_CORE_DIR . 'inc/class-billing.php';
 require_once PUBLICTECH_CORE_DIR . 'inc/class-hansard.php';
 require_once PUBLICTECH_CORE_DIR . 'inc/class-ai-search.php';
 require_once PUBLICTECH_CORE_DIR . 'inc/class-markdown.php';
@@ -107,6 +108,7 @@ add_action( 'after_setup_theme', static function () {
 	\PublicTech\Core\Country_Reports::instance();
 	\PublicTech\Core\Hansard::instance();
 	\PublicTech\Core\AI_Search::instance();
+	\PublicTech\Core\Billing::instance();
 	\PublicTech\Core\Site_Docs::instance();
 	\PublicTech\Core\Terms::instance();
 	\PublicTech\Core\Analytics::instance();

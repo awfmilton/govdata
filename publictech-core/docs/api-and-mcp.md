@@ -46,7 +46,7 @@ Each call counts against your tier's rate limits and row limits.
 
 ## How to get a key
 
-1. Subscribe to a tier with API access (no online checkout yet: contact [contact email]), or start a free trial from your profile.
+1. Subscribe to the Institutional tier on the [Pricing](/pricing/) page (checkout by Bolt; payments to tbay.tk LLC). Free trials do not include API or MCP access.
 2. Go to your [profile](/docs/profile/), **Security** tab, **Developer Settings**, and click **Generate**.
 3. Copy the key. It is shown once. Send it as `Authorization: Bearer <key>`.
 4. Read the terms and accept them (below). Until you do, every data request is refused.
