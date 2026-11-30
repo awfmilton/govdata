@@ -205,3 +205,30 @@ a:focus-visible { outline-offset: 2px; }
 .search-bar input:focus-visible,
 .bbpress-wrapper .search-bar input[type=search]:focus-visible,
 .bbpress-wrapper .search-bar input[type=text]:focus-visible { box-shadow: 0 0 0 2px var(--accent-soft); border-radius: 3px; }
+
+/* ----- Header menu at laptop widths (owner: spacing looked off at 1366px).
+   The company byline and the ninth top-level item (Immigration) left too little room, so labels wrapped onto two
+   lines. Labels never wrap; padding and letter-spacing tighten step by step; the byline wraps into a narrower block. */
+nav.tabs a,
+nav.tabs li > a { white-space: nowrap; }
+.brand h1 small.pt-maker { max-width: 190px; line-height: 1.35; }
+@media (min-width: 961px) and (max-width: 1760px) {
+	nav.tabs ul.pt-primary-menu > li > a { padding: 8px 10px; letter-spacing: 0.1em; }
+}
+@media (min-width: 961px) and (max-width: 1500px) {
+	nav.tabs ul.pt-primary-menu > li > a { padding: 8px 7px; letter-spacing: 0.05em; }
+}
+@media (min-width: 1181px) and (max-width: 1280px) {
+	nav.tabs ul.pt-primary-menu > li > a { padding: 7px 6px; letter-spacing: 0.02em; font-size: 10.5px; }
+}
+/* 961–1180px: the menu no longer fits beside the logo and the tools, so it takes its own row under them (as it
+   does at ≤960px). It fits that row without scrolling, so overflow stays visible and the dropdowns still open. */
+@media (min-width: 961px) and (max-width: 1180px) {
+	header.shell { flex-wrap: wrap; row-gap: 8px; }
+	.brand { flex: 1 1 auto; }
+	.header-r { order: 2; }
+	nav.tabs { order: 3; flex: 1 1 100%; display: flex; justify-content: center; }
+	nav.tabs ul.pt-primary-menu > li > a { padding: 7px 9px; letter-spacing: 0.06em; font-size: 10.5px; }
+}
+/* The last two top-level items open their dropdown toward the left, so it never runs off the right edge. */
+nav.tabs ul.pt-primary-menu > li:nth-last-child(-n+2) > .sub-menu { left: auto; right: 0; }
