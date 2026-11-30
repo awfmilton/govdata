@@ -238,6 +238,51 @@
 		{ target: '.pt-hs-tips', title: 'Search tips', text: '<p><code>"exact phrase"</code> · <code>immigra*</code> matches words that start that way · <code>OR</code> between two words · <code>-word</code> leaves it out.</p>' }
 	] };
 
+	PAGE.immigration = { title: 'Immigration', steps: [
+		{ target: '.hero', title: 'Immigration to Canada', text: '<p>Permanent residents each year, by category and by country, with the headline figures for students, workers, refugee claims, Express Entry and the immigration laws.</p>' },
+		{ target: '.pt-imm-nav', title: 'The Immigration pages', text: '<p>Each topic has its own page. The country pages are one click away too.</p>' },
+		{ target: '.kpis', title: 'Key figures', text: '<p>The latest complete year, this year so far against the same months last year, study permits and refugee claims.</p>' },
+		{ target: '#national', title: 'Since 1946', text: '<p>New permanent residents per year, from Statistics Canada. Hover over the line for each year. The table under the chart has every number.</p>' },
+		{ target: '#categories', title: 'By category', text: '<p>Economic, family, refugee and other classes since 2015, as IRCC names them. Open the list for every program.</p>' },
+		{ target: '#top-countries', title: 'Where people come from', text: '<p>The top countries in the latest year, against 10, 20 and 30 years earlier. Click a country for its page.</p>' }
+	] };
+
+	PAGE['immigration-countries'] = { title: 'Permanent residents by country', steps: [
+		{ target: '#ptImmYear', title: 'Pick a year', text: '<p>The table ranks every country for the year you choose, from 1964 on. Click a heading to sort.</p>' },
+		{ target: '#ptImmRankFilter', title: 'Find a country', demo: { into: '#ptImmRankFilter', text: 'Haiti' }, before: function () { resetField('#ptImmRankFilter'); },
+			text: '<p>Type to filter the table.</p>' },
+		{ target: '#country', title: 'One country over time', text: '<p>Choose a country to see its permanent residents every year since 1964, and open its own page.</p>' },
+		{ target: '#decades', title: 'Decade by decade', text: '<p>The ten largest source countries of each decade.</p>' },
+		{ target: '#gaps', title: 'What is missing', text: '<p>There are no per-country figures for 1960 to 1963, the printed reports of 1964 to 1979 list only the larger countries, and 1967 has no table by country of birth.</p>' }
+	] };
+
+	PAGE['immigration-temporary'] = { title: 'Students and temporary workers', steps: [
+		{ target: '.kpis', title: 'Permits in the latest year', text: '<p>Study permits and the three kinds of work permit that took effect, and this year so far.</p>' },
+		{ target: '#monthly', title: 'Month by month', text: '<p>Permits that took effect each month since 2015. One person can hold several permits, so the lines are not added together.</p>' },
+		{ target: '#holders', title: 'Holders on 31 December', text: '<p>How many people held a permit at the end of each year since 2000.</p>' },
+		{ target: '#all-countries', title: 'Every country', text: '<p>Permits by country of citizenship. Sort or filter the table; click a country for its page.</p>' }
+	] };
+
+	PAGE['immigration-refugees'] = { title: 'Refugee claims', steps: [
+		{ target: '.kpis', title: 'The latest complete year', text: '<p>Claims sent to the Immigration and Refugee Board, claims it finalized, the acceptance rate and the claims waiting.</p>' },
+		{ target: '#trend', title: 'Since 2013', text: '<p>Claims referred, finalized and pending each year, and two acceptance rates: of claims decided on the merits, and of all finalized claims.</p>' },
+		{ target: '#countries', title: 'By country', text: '<p>Switch the period, sort or filter. Counts of 1 to 4 are not published by the Board.</p>' }
+	] };
+
+	PAGE['immigration-express-entry'] = { title: 'Express Entry rounds', steps: [
+		{ target: '#cutoffs', title: 'Every round', text: '<p>Each dot is a round of invitations: its date, the lowest score invited, and its size. Hover over a dot for details.</p>' },
+		{ target: '#per-year', title: 'Invitations per year', text: '<p>By round type: all programs, provincial nominees, Canadian experience, French speakers, occupations.</p>' },
+		{ target: '#pool', title: 'Who is waiting', text: '<p>The candidates in the pool by score, as IRCC published with the latest round.</p>' },
+		{ target: '#rounds', title: 'The full list', text: '<p>Every round with IRCC’s name for it. The number links to IRCC’s page.</p>' }
+	] };
+
+	PAGE['immigration-law'] = { title: 'Immigration law and Parliament', steps: [
+		{ target: '#bills', title: 'Bills since 1994', text: '<p>Bills whose title names immigration, refugees or citizenship, with their outcome and a link to the debate in Hansard.</p>' },
+		{ target: '#votes', title: 'How the House voted', text: '<p>Each recorded vote on these bills, with every caucus’s yeas and nays.</p>' },
+		{ target: '#amendments', title: 'How often the laws change', text: '<p>The amendment history of the immigration acts and regulations, from Justice Laws.</p>' },
+		{ target: '#hansard', title: 'Search the debates', text: '<p>Hansard text is free for personal use, always.</p>' }
+	] };
+
 	PAGE.advertise = { title: 'Advertise', steps: [
 		{ target: '.hero', title: 'Advertise on govdata.ca', text: '<p>Self-serve ads for organisations that want to reach people researching federal spending, grants and MPs.</p>' },
 		{ target: '#ads-pricing', title: 'Plans', text: '<p>The plans, what each includes and its price per month.</p>' },

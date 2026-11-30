@@ -56,6 +56,7 @@ On govdata-serving, as root:
 /opt/govdata-imm/run.sh refresh                # every enabled source whose publication changed
 /opt/govdata-imm/run.sh refresh --source ircc_pr_citz --force
 /opt/govdata-imm/run.sh status
+/opt/govdata-imm/run.sh imm-pages              # rebuild the Immigration pages' payloads (grantconts.imm_report)
 ```
 
 `run.sh` loads `/etc/govdata-imm/env` (root-only: `IMM_DB_USER`, `IMM_DB_PASS`; the password is also in the

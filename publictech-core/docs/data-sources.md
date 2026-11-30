@@ -26,6 +26,10 @@ All the data on govdata.ca comes from public sources. We clean it, remove duplic
 | Permanent residents by country | IRCC; printed annual reports (MP22-1) for 1964 to 1979 | 1964 onward |
 | Study and work permits | IRCC | Monthly from 2015; year-end holders from 2000 |
 | Refugee claims | Immigration and Refugee Board | 2013 onward |
+| Immigrants to Canada (national total) | Statistics Canada, table 17-10-0040-01 | 1946 onward, quarterly |
+| Permanent residents by immigration category | IRCC | Monthly from 2015 |
+| Express Entry rounds of invitations | IRCC | Every round since January 2015 |
+| Immigration acts and regulations, amendment history | Justice Laws (Department of Justice) | As currently consolidated |
 | Official development assistance | OECD Development Assistance Committee (DAC1, DAC2a) | From 1960, as published by the OECD |
 | Canadian aid in Canadian dollars | Global Affairs Canada (Historical Project Data Set; Statistical Report on International Assistance) | As published by Global Affairs Canada |
 | Laws naming a country or about aid | Justice Laws (Department of Justice), LEGISinfo | Current and amended acts |
@@ -50,6 +54,8 @@ govdata.ca does not export whole datasets (see [Acceptable use](/docs/acceptable
 | Lobbying | [Registry of Lobbyists open data (lobbycanada.gc.ca)](https://lobbycanada.gc.ca/en/open-data/) |
 | Permanent residents, study and work permits | [IRCC open data (open.canada.ca)](https://open.canada.ca/data/en/dataset/f7e5498e-0ad8-4417-85c9-9b8aff9b9eda) |
 | Refugee claims | [Immigration and Refugee Board statistics](https://www.irb-cisr.gc.ca/en/statistics/protection/Pages/index.aspx) |
+| Immigrants to Canada (national total) | [Statistics Canada, table 17-10-0040-01](https://www150.statcan.gc.ca/t1/tbl1/en/tv.action?pid=1710004001) |
+| Express Entry rounds | [IRCC, Express Entry rounds of invitations](https://www.canada.ca/en/immigration-refugees-citizenship/corporate/mandate/policies-operational-instructions-agreements/ministerial-instructions/express-entry-rounds.html) |
 | Official development assistance | [OECD Data Explorer](https://data-explorer.oecd.org/) |
 | Canadian aid in Canadian dollars | [Global Affairs Canada, international assistance data](https://international.canada.ca/en/global-affairs/corporate/reports/international-assistance-data) |
 | Federal laws | [Justice Laws Website](https://laws-lois.justice.gc.ca/) |
@@ -66,6 +72,7 @@ We check each source when its publisher usually releases new data, and download 
 | Plain-English search dictionary | Weekly | |
 | IRCC immigration and StatCan series | Mondays, 14:30 | IRCC publishes monthly, Statistics Canada quarterly |
 | OECD aid, Global Affairs Canada, IRB, birthplaces, laws naming countries; country pages | 1st of each month, 07:30 | Monthly |
+| [Immigration pages](/docs/immigration/) | After the Monday check when IRCC or Statistics Canada released new figures, after the Saturday run, and on the 1st of each month | |
 | Grants and contributions | [schedule to confirm] | |
 | MP office expenses | [schedule to confirm] | The House publishes quarterly |
 | Lobbying registry | [schedule to confirm] | |

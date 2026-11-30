@@ -93,7 +93,9 @@
 		var path = location.pathname;
 		if (base && path.indexOf(base) === 0) path = path.slice(base.length) || '/';
 		for (var i = 0; i < PAGES.length; i++) if (PAGES[i][1].test(path)) return PAGES[i][0];
-		return '';
+		// Page templates applied to Pages whose slug the owner chooses (the Immigration pages) name their tour.
+		var tagged = D.querySelector('[data-pt-tour-page]');
+		return tagged ? tagged.getAttribute('data-pt-tour-page') : '';
 	}
 	function onPage(p) { return !p || p === '*' || p === pageKey(); }
 	function url(path) { return (CFG.base || '/').replace(/\/+$/, '') + path; }

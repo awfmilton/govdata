@@ -300,6 +300,12 @@ add_filter( 'theme_page_templates', static function ( array $tpls ): array {
 		'page-templates/template-about.php'          => __( 'PT — About the Project',     'publictech-terminal' ),
 		'page-templates/template-deleted-records.php' => __( 'PT — Deleted Records',       'publictech-terminal' ),
 		'page-templates/template-postal-review.php'  => __( 'PT — Postal Code Review',   'publictech-terminal' ),
+		'page-templates/template-immigration.php'                => __( 'PT — Immigration Overview',                    'publictech-terminal' ),
+		'page-templates/template-immigration-countries.php'      => __( 'PT — Immigration: Permanent Residents by Country', 'publictech-terminal' ),
+		'page-templates/template-immigration-temporary.php'      => __( 'PT — Immigration: Students and Temporary Workers', 'publictech-terminal' ),
+		'page-templates/template-immigration-refugee-claims.php' => __( 'PT — Immigration: Refugee Claims',             'publictech-terminal' ),
+		'page-templates/template-immigration-express-entry.php'  => __( 'PT — Immigration: Express Entry Rounds',       'publictech-terminal' ),
+		'page-templates/template-immigration-law.php'            => __( 'PT — Immigration: Law and Parliament',         'publictech-terminal' ),
 	];
 } );
 
