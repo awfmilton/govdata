@@ -58,6 +58,13 @@ re-downloads it (no ETag stored yet) and does a full upsert.
   unlimited, Newsroom 50/day, Analyst 10/day, trials of any paid tier 10/day with a countdown popup after every
   answer prompting them to subscribe (`trial_info()`, `trialPopup()` in ask.js). Usage log
   `wp_pt_ai_usage` (IP stored as an HMAC).
+- Plain-English search reaches every table: `grantconts.nlp_dictionary` (built weekly by
+  `database/ai/build_nlp_dictionary.py`: every distinct name/title/organisation/supplier/place/party/institution/
+  subject value from 271 columns in 72 tables, with its table, column and row count; free text and contact details
+  left out) is looked up in one indexed query; a match in a hub table (country, politician, riding, party,
+  committee) is followed by key (`country_id`, `politician_id` + `mp_person_id`, `riding_id`, `party_id`,
+  `committee_id`) into the number-only tables; topic words (`NLP_Search::TOPICS`) order results and allow scans of
+  big unindexed tables (up to 2 M rows, 4 s limit).
 - No bulk export (owner rule): AI search may describe tables (action `describe`, answered from the catalog) and
   query anything, but never return a whole table, a large share, pages, or batches. Enforced in code, not only in the
   prompt: `validate_sql()` rejects OFFSET/`LIMIT a,b`, unfiltered listings, and filters that only walk id ranges,

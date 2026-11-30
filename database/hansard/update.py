@@ -257,10 +257,11 @@ def mp_links():
 
 
 def ai_catalog():
-    """Refresh the schema catalog used by govdata.ca AI and plain-English search (database/ai/build_catalog.py)."""
-    path = '/opt/govdata-ai/build_catalog.py'
-    if os.path.exists(path):
-        run([sys.executable, '-u', path])
+    """Refresh the schema catalog (AI search) and the value dictionary (plain-English search), database/ai/."""
+    for script in ('build_catalog.py', 'build_nlp_dictionary.py'):   # schema catalog (AI) and value dictionary (plain-English)
+        path = os.path.join('/opt/govdata-ai', script)
+        if os.path.exists(path):
+            run([sys.executable, '-u', path])
 
 
 def main():
