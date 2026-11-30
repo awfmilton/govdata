@@ -105,6 +105,7 @@
 	function renderNlp(d, question) {
 		var h = '<p style="margin:0 0 8px;line-height:1.6">' + esc(d.explanation || '') + '</p>';
 		(d.sections || []).forEach(function (s) {
+			if (s.answer) h += '<p style="margin:14px 0 4px;font-size:15px;line-height:1.5"><strong>' + esc(s.answer) + '</strong></p>';
 			h += '<div style="margin:14px 0 0"><h4 style="margin:0 0 2px;font-size:13px">' + esc(s.title) + '</h4>' +
 				(s.description ? '<div class="dim" style="font-size:11px;margin:0 0 4px">' + esc(s.description) + '</div>' : '') +
 				table(s.fields, s.rows) +
@@ -157,4 +158,12 @@
 	out.addEventListener('click', function (e) { var t = e.target && e.target.getAttribute('data-table'); if (t) ask('nlp', t); });
 	document.querySelectorAll('[data-ask]').forEach(function (b) { b.addEventListener('click', function () { input.value = b.getAttribute('data-ask'); input.focus(); }); });
 	refreshStatus();
+	/* Links from elsewhere (e.g. the Data Explorer): /ai/?q=...&mode=nlp fills the box and runs the free search. */
+	try {
+		var qp = new URLSearchParams(location.search), qv = qp.get('q');
+		if (qv && !input.value) {
+			input.value = qv.slice(0, 600);
+			if (qp.get('mode') === 'nlp' && !(window.PT_TOUR_ACTIVE)) ask('nlp');
+		}
+	} catch (e) {}
 })();

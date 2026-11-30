@@ -1349,38 +1349,20 @@
 			return true;
 		}
 
-		// ── AI fallback path — POST to PHP endpoint ──────────────────────────
-		setNLPreview( 'Pattern not recognized — trying AI fallback…', false );
-
-		try {
-			const payload = {
-				...blueprint,
-				schema: elSchema ? elSchema.value : '',
-				table : elTable  ? elTable.value.trim() : '',
-			};
-			const resp = await fetch( boot.rest + '/nlp/query', {
-				method     : 'POST',
-				credentials: 'same-origin',
-				headers    : { 'Content-Type': 'application/json', 'x-wp-nonce': boot.nonce },
-				body       : JSON.stringify( payload ),
-			} );
-			const data = await resp.json();
-
-			if ( elNLApply ) elNLApply.disabled = false;
-
-			if ( data.filters && Array.isArray( data.filters ) && data.filters.length ) {
-				data.filters.forEach( f => addConditionRow( { col: f.col, op: f.op, val: f.val } ) );
-				setNLPreview( `AI (${data.source || 'ai'}) added ${data.filters.length} condition${data.filters.length === 1 ? '' : 's'}.` );
-				return true;
-			} else {
-				setNLPreview( data.message || 'AI layer returned no filters.', true );
-				return false;
-			}
-		} catch ( e ) {
-			if ( elNLApply ) elNLApply.disabled = false;
-			setNLPreview( 'AI fallback unavailable: ' + ( e.message || 'network error' ), true );
-			return false;
+		// ── Not a grants filter: hand the question to plain-English search (/ai/), which reads every table ──
+		if ( elNLApply ) elNLApply.disabled = false;
+		if ( elNLPreview ) {
+			const q    = ( blueprint && ( blueprint.raw_text || ( blueprint.parameters && blueprint.parameters.raw_text ) ) ) || ( elNLInput ? elNLInput.value : '' );
+			const href = ( boot.home || '/' ).replace( /\/+$/, '' ) + '/ai/?mode=nlp&q=' + encodeURIComponent( String( q || '' ).slice( 0, 600 ) );
+			elNLPreview.textContent = 'This box turns phrases into filters for the grants table. Your question goes beyond that: ';
+			const a = document.createElement( 'a' );
+			a.href = href;
+			a.textContent = 'answer it with plain-English search across all the data →';
+			a.style.color = 'var(--accent)';
+			elNLPreview.appendChild( a );
+			elNLPreview.style.color = 'var(--ink-2)';
 		}
+		return false;
 	}
 
 	// ── Event wiring ─────────────────────────────────────────────────────────

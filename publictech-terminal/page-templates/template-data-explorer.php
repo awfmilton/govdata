@@ -125,7 +125,7 @@ get_header(); ?>
 			</div>
 			<div class="bd">
 				<p class="dim" style="font-size:11px;margin:0 0 12px">
-					<?php esc_html_e( 'Describe what you\'re looking for in plain English. Recognized patterns are translated into database filters. Unrecognized queries route to the AI layer when configured.', 'publictech-terminal' ); ?>
+					<?php esc_html_e( 'Describe what you\'re looking for in plain English. Recognized patterns become filters on the grants table. Other questions get a link to plain-English search across all the data.', 'publictech-terminal' ); ?>
 				</p>
 				<textarea id="pt-qb-nl-input"
 				          rows="3"
