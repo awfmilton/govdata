@@ -234,8 +234,18 @@ add_action( 'wp_enqueue_scripts', static function () {
 		);
 	}
 
+	// Share icon on every chart, table and book page (share.js); on ?pt_share=key it lays out the preview picture.
+	if ( ! pt_is_raw_render() && class_exists( '\PublicTech\Core\Share_Cards' ) ) {
+		wp_enqueue_style( 'publictech-share', PUBLICTECH_TERMINAL_URL . 'assets/css/share.css', [ 'publictech-terminal-responsive' ], PUBLICTECH_TERMINAL_VERSION );
+		wp_enqueue_script( 'publictech-share', PUBLICTECH_TERMINAL_URL . 'assets/js/share.js', [], PUBLICTECH_TERMINAL_VERSION, true );
+		wp_add_inline_script( 'publictech-share', 'window.PT_SHARE=' . wp_json_encode( [
+			'rest'  => esc_url_raw( rest_url( PUBLICTECH_CORE_REST_NS ) ),
+			'nonce' => is_user_logged_in() ? wp_create_nonce( 'wp_rest' ) : '',
+		] ) . ';', 'before' );
+	}
+
 	// Product tour (coach marks): overview tour across the site plus a tour of each page. Not on capture surfaces.
-	if ( ! pt_is_raw_render() ) {
+	if ( ! pt_is_raw_render() && ! ( class_exists( '\PublicTech\Core\Share_Cards' ) && \PublicTech\Core\Share_Cards::is_capture() ) ) {
 		wp_enqueue_style( 'publictech-tour', PUBLICTECH_TERMINAL_URL . 'assets/css/tour.css', [ 'publictech-terminal-responsive' ], PUBLICTECH_TERMINAL_VERSION );
 		wp_enqueue_script( 'publictech-tour', PUBLICTECH_TERMINAL_URL . 'assets/js/tour.js', [], PUBLICTECH_TERMINAL_VERSION, true );
 		wp_enqueue_script( 'publictech-tour-steps', PUBLICTECH_TERMINAL_URL . 'assets/js/tour-steps.js', [ 'publictech-tour' ], PUBLICTECH_TERMINAL_VERSION, true );
