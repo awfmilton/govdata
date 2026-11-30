@@ -38,11 +38,39 @@
 		return '<a download="govdata-answer.csv" href="data:text/csv;charset=utf-8,' + encodeURIComponent(csv) + '">Download CSV</a>';
 	}
 
+	/* Trials: after every AI answer, a deliberately interrupting popup with the countdown and a prompt to pay. */
+	function trialPopup(t) {
+		if (!t || !t.message) return;
+		var old = document.getElementById('askTrial');
+		if (old) old.remove();
+		var wrap = document.createElement('div');
+		wrap.id = 'askTrial';
+		wrap.setAttribute('role', 'dialog');
+		wrap.setAttribute('aria-modal', 'true');
+		wrap.setAttribute('aria-labelledby', 'askTrialTitle');
+		wrap.style.cssText = 'position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:16px';
+		var left = Number(t.remaining || 0);
+		wrap.innerHTML = '<div style="background:var(--bg-1,#fff);color:var(--ink-0,#111);max-width:440px;width:100%;padding:22px;border:1px solid var(--accent);box-shadow:0 10px 40px rgba(0,0,0,.4)">' +
+			'<div id="askTrialTitle" class="mono uc" style="font-size:11px;letter-spacing:.18em;color:var(--accent);margin:0 0 8px">◇ Free trial · ' + esc(t.tier) + '</div>' +
+			'<div style="font-size:34px;font-weight:700;line-height:1;margin:0 0 6px">' + left + '<span style="font-size:14px;font-weight:normal;color:var(--ink-2,#666)"> of ' + esc(t.limit) + ' AI questions left today</span></div>' +
+			'<p style="margin:10px 0 16px;line-height:1.6;font-size:14px">' + esc(t.message) + '</p>' +
+			'<div style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn btn-primary" id="askTrialPay" href="' + esc(t.pricing || cfg.pricing || '/profile/') + '">Subscribe</a>' +
+			'<button type="button" class="btn" id="askTrialClose">' + (left > 0 ? 'Not now' : 'Close') + '</button></div></div>';
+		document.body.appendChild(wrap);
+		var close = function () { wrap.remove(); document.removeEventListener('keydown', onKey); bAi.focus(); };
+		var onKey = function (e) { if (e.key === 'Escape') close(); };
+		document.getElementById('askTrialClose').addEventListener('click', close);
+		wrap.addEventListener('click', function (e) { if (e.target === wrap) close(); });
+		document.addEventListener('keydown', onKey);
+		document.getElementById('askTrialPay').focus();
+	}
+
 	function refreshStatus() {
 		fetch(cfg.rest + '/ask/status', { credentials: 'same-origin', headers: { 'X-WP-Nonce': cfg.nonce } })
 			.then(function (r) { return r.json(); }).then(function (s) {
 				if (!s.ai) status.textContent = s.message || '';
 				else if (s.remaining == null) status.textContent = 'AI questions: unlimited';
+				else if (s.trial) status.textContent = 'Trial: ' + s.trial.remaining + ' of ' + s.trial.limit + ' AI questions left today';
 				else status.textContent = s.free ? 'You have one free AI question' : 'AI questions left today: ' + s.remaining;
 			}).catch(function () {});
 	}
@@ -96,10 +124,12 @@
 			if (code === 402 || d.error === 'paywall') {
 				out.innerHTML = '<p style="padding:10px 12px;border:1px solid var(--accent);line-height:1.6">' + esc(d.message) +
 					' <a href="' + esc(d.pricing || cfg.pricing || '/profile/') + '">See plans →</a></p><p class="dim">Plain-English search is free: try the Search button.</p>';
+				if (d.trial) trialPopup(d.trial);
 			} else if (d.mode === 'nlp' || mode === 'nlp') {
 				out.innerHTML = d.error ? '<p>' + esc(d.message) + '</p>' : renderNlp(d, q);
 			} else {
 				out.innerHTML = d.error && !d.rows ? '<p style="color:var(--warn)">' + esc(d.message) + '</p>' + (d.query ? '<pre style="white-space:pre-wrap;font-size:11px">' + esc(d.query) + '</pre>' : '') : renderAi(d);
+				if (d.trial) trialPopup(d.trial);
 			}
 		}).catch(function () {
 			out.innerHTML = '<p>Search is temporarily unavailable.</p>';

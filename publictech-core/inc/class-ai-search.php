@@ -16,8 +16,8 @@
  * START TRANSACTION READ ONLY with a 12-second MAX_EXECUTION_TIME and at most 100 rows.
  *
  * Quotas (owner, 2026-11-30): anonymous visitors and free accounts get ONE AI question each, tracked by IP and by
- * account, and all free questions together are capped at 50 a day; trials of paid tiers count as free for AI
- * search; Newsroom 50 a day; Institutional unlimited; Analyst AI_TIER_DAILY['analyst'] (owner to confirm). IPs
+ * account, and all free questions together are capped at 50 a day; Newsroom 50 a day; Institutional unlimited; Analyst 10 a day; trials of paid tiers 10 a day, with a
+ * countdown nudge after every answer (owner, 2026-11-30). IPs
  * and CIDR ranges in the pt_ai_blocked_ips option are refused. Plain-English search (mode "nlp") never calls the
  * model and is free, subject to the site throttle.
  *
@@ -50,7 +50,8 @@ final class AI_Search {
 	public const AI_TIER_DAILY = [
 		'institutional' => null,
 		'newsroom'      => 50,
-		'analyst'       => 10,      // owner to confirm
+		'analyst'       => 10,
+		'trial'         => 10,      // any running trial of a paid tier
 	];
 
 	private static ?self $instance = null;
@@ -154,9 +155,34 @@ final class AI_Search {
 		$tiers = Access_Tiers::instance();
 		$tier  = $tiers->user_tier( $uid );
 		if ( $tiers->active_trial( $uid ) ) {
-			return 'free';
+			return 'trial';
 		}
 		return $tier;
+	}
+
+	/** For a trial account: which tier, until when, and its AI questions left today; null otherwise. */
+	private function trial_info( int $uid, ?int $remaining ): ?array {
+		$trial = $uid ? Access_Tiers::instance()->active_trial( $uid ) : null;
+		if ( ! $trial ) {
+			return null;
+		}
+		$label = (string) ( Access_Tiers::instance()->tiers()[ $trial['tier'] ]['label'] ?? ucfirst( $trial['tier'] ) );
+		$limit = (int) self::AI_TIER_DAILY['trial'];
+		$left  = max( 0, (int) $remaining );
+		return [
+			'tier' => $label, 'expires' => gmdate( 'Y-m-d', (int) $trial['expires'] ), 'limit' => $limit, 'remaining' => $left,
+			'pricing' => self::pricing_url(),
+			'message' => 0 === $left
+				? sprintf(
+					/* translators: 1: tier name, 2: daily limit */
+					__( 'You’re on a free trial of %1$s, and you’ve used all %2$d of today’s AI questions. Subscribe to keep asking: AI search costs us for every question.', 'publictech-core' ),
+					$label, $limit )
+				: sprintf(
+					/* translators: 1: tier name, 2: questions left, 3: daily limit, 4: trial end date */
+					_n( 'You’re on a free trial of %1$s. You have %2$d of %3$d AI questions left today (trial ends %4$s). Subscribe to keep asking without the trial limit.',
+						'You’re on a free trial of %1$s. You have %2$d of %3$d AI questions left today (trial ends %4$s). Subscribe to keep asking without the trial limit.', $left, 'publictech-core' ),
+					$label, $left, $limit, gmdate( 'j M Y', (int) $trial['expires'] ) ),
+		];
 	}
 
 	/**
@@ -211,14 +237,20 @@ final class AI_Search {
 		return preg_match( '/^[a-z0-9.\-]+$/', $m ) ? $m : self::DEFAULT_MODEL;
 	}
 
-	public static function paywall_message( string $reason ): string {
+	public static function paywall_message( string $reason, string $tier = '' ): string {
 		switch ( $reason ) {
 			case 'blocked':
 				return __( 'AI search is not available from this network.', 'publictech-core' );
 			case 'free_cap':
 				return __( 'Today’s free AI questions have all been used. AI search isn’t free: it costs us for every question. Choose a paid tier to keep asking, or try plain-English search, which is free.', 'publictech-core' );
 			case 'tier_cap':
-				return __( 'You’ve asked the 50 AI questions your tier allows today. Questions reset at midnight UTC; the Institutional tier has no daily limit.', 'publictech-core' );
+				if ( 'trial' === $tier ) {
+					return sprintf( __( 'You’re on a free trial, and you’ve used all %d of today’s AI questions. Subscribe to keep asking: AI search costs us for every question.', 'publictech-core' ), (int) self::AI_TIER_DAILY['trial'] );
+				}
+				return sprintf(
+					/* translators: %d: daily limit */
+					__( 'You’ve asked the %d AI questions your tier allows today. Questions reset at midnight UTC; the Institutional tier has no daily limit.', 'publictech-core' ),
+					(int) ( self::AI_TIER_DAILY[ $tier ] ?? 0 ) );
 			case 'not_configured':
 				return __( 'AI search is being set up. Plain-English search works now.', 'publictech-core' );
 			default:
@@ -234,7 +266,8 @@ final class AI_Search {
 		}
 		return new \WP_REST_Response( [
 			'ai'        => $ok, 'reason' => $reason, 'remaining' => $remaining, 'free' => $free, 'tier' => $tier,
-			'message'   => $ok ? '' : self::paywall_message( $reason ), 'row_limit' => self::ROW_LIMIT,
+			'message'   => $ok ? '' : self::paywall_message( $reason, $tier ), 'row_limit' => self::ROW_LIMIT,
+			'trial'     => 'trial' === $tier ? $this->trial_info( $uid, $remaining ) : null,
 		] );
 	}
 
@@ -268,8 +301,8 @@ final class AI_Search {
 		}
 		[ $ok, $reason, $remaining, $free, $tier ] = $this->allowance( $uid, $ip );
 		if ( ! $ok ) {
-			return new \WP_REST_Response( [ 'error' => 'paywall', 'reason' => $reason, 'message' => self::paywall_message( $reason ),
-				'pricing' => self::pricing_url() ], 402 );
+			return new \WP_REST_Response( [ 'error' => 'paywall', 'reason' => $reason, 'message' => self::paywall_message( $reason, $tier ),
+				'pricing' => self::pricing_url(), 'trial' => 'trial' === $tier ? $this->trial_info( $uid, 0 ) : null ], 402 );
 		}
 
 		if ( function_exists( 'set_time_limit' ) ) {
@@ -319,6 +352,7 @@ final class AI_Search {
 					'message' => $rejected ? __( 'The query the AI designed was not a safe read-only query, so it was not run. Try rephrasing.', 'publictech-core' ) : $res->get_error_message(),
 					'query' => is_string( $sql ) ? $sql : (string) ( $plan['sql'] ?? '' ) ];
 				$this->log( $uid, $ip, $tier, $free, 'ai', $question, 'sql', $out['query'], $rejected ? 'rejected' : 'failed', 0, $t0 );
+				$out['trial'] = 'trial' === $tier ? $this->trial_info( $uid, $this->allowance( $uid, $ip )[2] ) : null;
 				return new \WP_REST_Response( $out, 422 );
 			}
 			$out['query'] = $sql;
@@ -328,7 +362,8 @@ final class AI_Search {
 				$out += [ 'withheld' => true, 'message' => __( self::BULK_MESSAGE, 'publictech-core' ), // phpcs:ignore WordPress.WP.I18n.NonSingularStringLiteralText
 					'withheld_rows' => count( $res['rows'] ), 'fields' => $res['fields'], 'rows' => [] ];
 				$this->log( $uid, $ip, $tier, $free, 'ai', $question, 'sql', $sql, 'withheld', 0, $t0, true, $main );
-				$out['ms'] = (int) round( ( microtime( true ) - $t0 ) * 1000 );
+				$out['trial'] = 'trial' === $tier ? $this->trial_info( $uid, $this->allowance( $uid, $ip )[2] ) : null;
+				$out['ms']    = (int) round( ( microtime( true ) - $t0 ) * 1000 );
 				return new \WP_REST_Response( $out );
 			}
 			$out += $res;
@@ -347,7 +382,8 @@ final class AI_Search {
 		$this->log( $uid, $ip, $tier, $free, 'ai', $question, $plan['action'], $out['query'] ?? null, 'ok', count( (array) ( $out['rows'] ?? [] ) ), $t0, '' !== $raw_table, $raw_table );
 		$after = $this->allowance( $uid, $ip );
 		$out['remaining'] = $after[2];
-		$out['next']      = $after[0] ? '' : self::paywall_message( $after[1] );
+		$out['next']      = $after[0] ? '' : self::paywall_message( $after[1], $tier );
+		$out['trial']     = 'trial' === $tier ? $this->trial_info( $uid, $after[2] ) : null;
 		$out['ms']        = (int) round( ( microtime( true ) - $t0 ) * 1000 );
 		return new \WP_REST_Response( $out );
 	}

@@ -54,8 +54,9 @@ re-downloads it (no ETag stored yet) and does a full upsert.
   `GET /ask/status`, admin Tools → AI search): see the class header for the rules. The model (`gemini-4-neon`,
   thinking budget 1024, ~10–20 s) gets the question and `grantconts.ai_schema_catalog` only, never rows; one repair
   turn sees only the (value-masked) error. Read-only: pt_read SELECT-only, `validate_sql()`, read-only transaction,
-  12 s limit, 100 rows. Quotas: one free question per IP or free account, 50 free a day site-wide, trials count as
-  free, Newsroom 50/day, Institutional unlimited, Analyst 10/day (**owner to confirm**). Usage log
+  12 s limit, 100 rows. Quotas: one free question per IP or free account, 50 free a day site-wide, Institutional
+  unlimited, Newsroom 50/day, Analyst 10/day, trials of any paid tier 10/day with a countdown popup after every
+  answer prompting them to subscribe (`trial_info()`, `trialPopup()` in ask.js). Usage log
   `wp_pt_ai_usage` (IP stored as an HMAC).
 - No bulk export (owner rule): AI search may describe tables (action `describe`, answered from the catalog) and
   query anything, but never return a whole table, a large share, pages, or batches. Enforced in code, not only in the
