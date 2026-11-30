@@ -197,6 +197,7 @@ final class Terms {
 		$docs = Site_Docs::instance();
 		$out  = [
 			'version' => self::VERSION,
+			'operator' => Company::NAME . ', ' . Company::CITY . ', ' . Company::COUNTRY,
 			'status'  => 'Draft for legal review. Binding as published until replaced.',
 			'summary' => [
 				'Documentation is open to everyone. Data access by API or MCP needs an API key from a tier with MCP access (' . implode( ', ', self::mcp_tier_labels() ) . ') and acceptance of this version.',

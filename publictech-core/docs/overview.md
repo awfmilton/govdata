@@ -60,3 +60,7 @@ Hansard text (what was said in the House of Commons and its committees) is free 
 ## For AI agents
 
 If you are an AI agent, start with [/llms.txt](/llms.txt) and the [AI usage policy](/docs/ai-usage-policy/). The docs are open to you with no key. Data access needs an API key and acceptance of the terms.
+
+## Who makes govdata.ca
+
+govdata.ca is a product made by tbay.tk LLC, based in Helena, Montana, United States. Payments for paid tiers and data licences are made to tbay.tk LLC.

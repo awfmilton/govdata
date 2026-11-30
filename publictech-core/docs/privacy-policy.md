@@ -15,7 +15,7 @@ status: draft
 
 This policy explains what personal information govdata.ca collects, why, and what you can do about it.
 
-**Who we are.** govdata.ca is operated by [Operator legal name], [address] ("we", "us"). Our privacy officer is [privacy officer name and title], reachable at [contact email].
+**Who we are.** govdata.ca is operated by tbay.tk LLC, [street address], Helena, Montana [ZIP], United States ("we", "us"). Our privacy officer is [privacy officer name and title], reachable at [contact email].
 
 ## The short version
 
@@ -157,4 +157,4 @@ We will post changes here, with a new date. For significant changes, we will tel
 
 ## Contact
 
-[Operator legal name], [address], [contact email].
+tbay.tk LLC, [street address], Helena, Montana [ZIP], United States, [contact email].

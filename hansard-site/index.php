@@ -21,7 +21,7 @@ $L = $fr ? [
     'results' => 'résultats', 'none' => 'Aucun résultat.', 'more' => 'Plus de 10 000 résultats : affichés du plus récent au plus ancien. Précisez la recherche pour un tri par pertinence.',
     'prev' => '← Précédents', 'next' => 'Suivants →', 'tips' => 'Astuces : « expression exacte », immigra* pour les mots qui commencent ainsi, OU entre deux mots, -mot pour l\'exclure.',
     'other' => 'English', 'by' => 'Interventions de', 'clear' => 'retirer', 'down' => 'La recherche est momentanément indisponible.',
-    'source' => 'Source : Chambre des communes du Canada (noscommunes.ca), par openparliament.ca. Reproduit à des fins non commerciales, avec mention de la source.',
+    'source' => 'Source : Chambre des communes du Canada (noscommunes.ca), par openparliament.ca. Reproduit à des fins non commerciales, avec mention de la source. govdata.ca est un produit de tbay.tk LLC, établie à Helena, au Montana.',
 ] : [
     'title' => 'Search Hansard', 'free' => 'Hansard text on govdata.ca is <strong>free for personal use, always</strong>. No account or subscription is needed, and that will not change.',
     'intro' => 'House of Commons debates and committee evidence, 1994 to today.',
@@ -31,7 +31,7 @@ $L = $fr ? [
     'results' => 'results', 'none' => 'No results.', 'more' => 'More than 10,000 results, shown newest first. Narrow the search to sort by relevance.',
     'prev' => '← Previous', 'next' => 'Next →', 'tips' => 'Tips: "exact phrase", immigra* for words starting that way, OR between two words, -word to leave it out.',
     'other' => 'Français', 'by' => 'Statements by', 'clear' => 'clear', 'down' => 'Search is temporarily unavailable.',
-    'source' => 'Source: House of Commons of Canada (ourcommons.ca), via openparliament.ca. Reproduced for non-commercial use with attribution.',
+    'source' => 'Source: House of Commons of Canada (ourcommons.ca), via openparliament.ca. Reproduced for non-commercial use with attribution. govdata.ca is a product made by tbay.tk LLC, based in Helena, Montana.',
 ];
 
 $res = null;

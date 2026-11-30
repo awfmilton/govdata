@@ -131,6 +131,10 @@ get_header(); ?>
 					<div class="mono uc" style="color:var(--accent);font-size:10px;letter-spacing:0.2em;margin-bottom:10px">◇ <?php esc_html_e( 'Data Store · License the Datasets', 'publictech-terminal' ); ?></div>
 					<h2><?php echo wp_kses_post( __( 'The cleaned data, <span class="acc">priced below the market</span>.', 'publictech-terminal' ) ); ?></h2>
 					<p class="lede"><?php esc_html_e( 'We did the cleaning, normalizing and geocoding so you don\'t have to. Every dataset below is offered at 10% under the average of what comparable commercial vendors charge — so you always get the lowest price. Download the bulk files, or license a refreshing feed.', 'publictech-terminal' ); ?></p>
+					<p class="lede" style="font-size:12px"><?php
+						/* translators: 1: company name, 2: city and state */
+						printf( esc_html__( 'Datasets and licences are sold by %1$s, %2$s. Invoices and payments are in the name of %1$s.', 'publictech-terminal' ), esc_html( \PublicTech\Core\Company::NAME ), esc_html( \PublicTech\Core\Company::CITY ) );
+					?></p>
 					<p class="lede" style="font-size:12px"><a href="<?php echo esc_url( home_url( '/hansard/' ) ); ?>"><?php echo esc_html( \PublicTech\Core\Access_Tiers::hansard_note() ); ?></a></p>
 					<div class="ctas">
 						<a class="cta"       href="#pt-store-datasets">▶ <?php esc_html_e( 'Browse Datasets', 'publictech-terminal' ); ?></a>

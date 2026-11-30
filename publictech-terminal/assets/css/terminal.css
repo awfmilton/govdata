@@ -98,6 +98,7 @@
   .brand .mark span{width:8px;height:8px;border-radius:50%;background:var(--accent);box-shadow:0 0 10px var(--accent-glow);z-index:1}
   .brand h1{font-size:14px;margin:0;font-weight:600;letter-spacing:0.08em}
   .brand h1 small{color:var(--ink-2);font-weight:400;display:block;font-size:10px;letter-spacing:0.18em;margin-top:2px}
+  .brand h1 small.pt-maker{letter-spacing:0.04em;text-transform:none;font-size:10px;color:var(--ink-2)}   /* company line under the GOVDATA title */
 
   nav.tabs{display:flex;gap:2px;background:var(--bg-2);border:1px solid var(--line);border-radius:6px;padding:3px}
   nav.tabs button{

@@ -14,7 +14,7 @@ version: 2026-11-30
 
 > **Draft for review by a lawyer.** It applies as published until a reviewed version replaces it. Terms version **2026-11-30**. Effective date: [effective date].
 
-These terms are an agreement between you and [Operator legal name], [address] ("we", "us"), the operator of govdata.ca, including hansard.govdata.ca, the REST API and the MCP server (together, "the service").
+These terms are an agreement between you and tbay.tk LLC, [street address], Helena, Montana [ZIP], United States ("we", "us"), the operator of govdata.ca, including hansard.govdata.ca, the REST API and the MCP server (together, "the service").
 
 By using the service, you agree to these terms and to the policies they include:
 
@@ -136,4 +136,4 @@ If part of these terms cannot be enforced, the rest still applies. Not enforcing
 
 ## 19. Contact
 
-[Operator legal name], [address], [contact email].
+tbay.tk LLC, [street address], Helena, Montana [ZIP], United States, [contact email].
