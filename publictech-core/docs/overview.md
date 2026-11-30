@@ -44,7 +44,7 @@ A free account has **no page limit**. It also gives you a larger allowance in th
 
 ## Paid tiers
 
-Three paid tiers add more queries, AI questions, chart building and access for programs and AI agents (API and MCP). Analyst and Newsroom come with a free 14-day trial, once per account, with no card. See [Tiers and limits](/docs/tiers-and-limits/).
+Three paid tiers add more queries, AI questions and chart building; the Institutional tier adds access for programs and AI agents (API and MCP). Analyst and Newsroom come with a free 14-day trial, once per account, with no card. See [Tiers and limits](/docs/tiers-and-limits/).
 
 ## Hansard is free, always
 

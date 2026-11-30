@@ -73,13 +73,13 @@ final class Access_Tiers {
 			'analyst' => [
 				'label' => 'Analyst', 'price_monthly' => 19,
 				'rpm' => 120, 'rpd' => 10_000, 'max_rows' => 5_000,
-				'schemas' => '*', 'mcp' => true, 'concurrent' => 3,
+				'schemas' => '*', 'mcp' => false, 'concurrent' => 3,   // API and MCP: Institutional only (owner, 2026-11-30)
 				'charts.create' => true,
 			],
 			'newsroom' => [
 				'label' => 'Newsroom', 'price_monthly' => 79,
 				'rpm' => 600, 'rpd' => 100_000, 'max_rows' => 50_000,
-				'schemas' => '*', 'mcp' => true, 'concurrent' => 8,
+				'schemas' => '*', 'mcp' => false, 'concurrent' => 8,   // API and MCP: Institutional only (owner, 2026-11-30)
 				'charts.create' => true,
 			],
 			'institutional' => [

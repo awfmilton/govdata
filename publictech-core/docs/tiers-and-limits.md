@@ -23,13 +23,13 @@ govdata.ca has five tiers. The first two are free. Hansard text is free on every
 | Rows per query (Data Explorer, API) | 100 | 500 | 5,000 | 50,000 | 250,000 |
 | AI questions | 1 free, ever | 1 free, ever | 10 a day | 50 a day | No daily limit |
 | Plain-English search | Yes | Yes | Yes | Yes | Yes |
-| API key and MCP data access | No | No | Yes | Yes | Yes |
+| API key and MCP data access | No | No | No | No | Yes |
 | Build and save charts | No | No | Yes | Yes | Yes |
 | Hansard | Free, always | Free, always | Free, always | Free, always | Free, always |
 
 Prices are [currency; taxes included or not, to be confirmed by the owner].
 
-[Owner to confirm: the brief for these docs says data access by API and MCP is for the Institutional tier. As the code is configured today, every tier with MCP access (Analyst, Newsroom and Institutional) can generate an API key and use the data tools. This page states what the code does.]
+API keys and MCP data access are for the Institutional tier only. The documentation is open to everyone, people and AI agents alike.
 
 ## Rules that apply to every tier
 
@@ -73,7 +73,7 @@ Prices are [currency; taxes included or not, to be confirmed by the owner].
 | Rows per query | 5,000 |
 | AI questions | 10 a day |
 | Data available | All tables |
-| API and MCP | Yes, with an API key and accepted terms |
+| API and MCP | No. Institutional tier only; the docs are open: see [API and MCP](/docs/api-and-mcp/) |
 | Charts | Build, save, publish, fork |
 | Free trial | 14 days |
 
@@ -86,7 +86,7 @@ Prices are [currency; taxes included or not, to be confirmed by the owner].
 | Rows per query | 50,000 |
 | AI questions | 50 a day |
 | Data available | All tables |
-| API and MCP | Yes, with an API key and accepted terms |
+| API and MCP | No. Institutional tier only; the docs are open: see [API and MCP](/docs/api-and-mcp/) |
 | Charts | Build, save, publish, fork |
 | Free trial | 14 days |
 

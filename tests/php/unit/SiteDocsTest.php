@@ -116,7 +116,7 @@ final class SiteDocsTest extends TestCase {
 		$txt = Site_Docs::llms_txt( $this->docs(), 'https://govdata.ca/', Terms::VERSION, Terms::mcp_tier_labels() );
 		$this->assertStringStartsWith( "# govdata.ca\n", $txt );
 		$this->assertStringContainsString( 'version ' . Terms::VERSION, $txt );
-		$this->assertStringContainsString( 'Analyst, Newsroom, Institutional', $txt, 'lists the tiers the code gives MCP access' );
+		$this->assertStringContainsString( 'Institutional', $txt, 'lists the tiers the code gives MCP access' );
 		$this->assertStringContainsString( 'accept_terms', $txt );
 		$this->assertStringContainsString( 'No bulk export', $txt );
 		$this->assertStringContainsString( 'Source: govdata.ca — <page or dataset>, retrieved <date>', $txt );

@@ -39,9 +39,8 @@ Everything that returns govdata.ca data:
 
 ### Which tiers
 
-As the code is configured today, an API key and MCP data access come with every tier whose definition has MCP access switched on: **Analyst, Newsroom and Institutional**. A free trial of Analyst or Newsroom has it too, for the length of the trial. Not-signed-in visitors and Free accounts do not. See [Tiers and limits](/docs/tiers-and-limits/).
+An API key and MCP data access come with the **Institutional** tier only. Not-signed-in visitors, Free, Analyst and Newsroom accounts, and trials do not have it; upgrade to Institutional to get insights, reports and charts from govdata.ca through your own programs or AI agents. The documentation is open to everyone. See [Tiers and limits](/docs/tiers-and-limits/).
 
-[Owner to confirm: the brief for these docs says data access by API and MCP is for the Institutional tier only, and the Profile page tells users without access that it "is included with the Institutional tier". The tier settings in the code allow Analyst and Newsroom as well.]
 
 Each call counts against your tier's rate limits and row limits.
 

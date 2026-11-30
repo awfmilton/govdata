@@ -111,7 +111,7 @@ final class TermsGateTest extends TestCase {
 		$this->assertStringContainsString( Terms::VERSION, $n );
 		$this->assertStringContainsString( 'bulk export', $n );
 		$this->assertStringContainsString( 'EVERY function', $n );
-		$this->assertStringContainsString( 'Analyst, Newsroom, Institutional', $n );
+		$this->assertStringContainsString( 'Institutional', $n );
 	}
 
 	public function test_attribution_object(): void {
