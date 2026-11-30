@@ -46,20 +46,60 @@ NATIONAL = ('province IS NULL AND cma IS NULL AND census_division IS NULL AND ce
             'AND cat_group IS NULL AND cat_component IS NULL AND occupation IS NULL AND gender IS NULL AND age_group IS NULL')
 
 
+def _mp22_dedupe(vals: list) -> int:
+    """One country, year and basis can carry several MP22 cells: the same cell under two spellings (two reports
+    print the same year: 'Britain & Colonies' / 'Britain and Colonies'), or parts beside their sum ('Britain' and
+    England, Scotland, Wales, Northern Ireland). Identical values count once; a value equal to the sum of the
+    others is that sum; otherwise the distinct parts add up (England + Scotland + ... in the birth tables)."""
+    u = sorted(set(vals))
+    if len(u) > 1 and u[-1] == sum(u[:-1]):
+        return u[-1]
+    return sum(u)
+
+
+def mp22_cells(cur) -> tuple[dict, dict]:
+    """-> ({(year, basis): {country_id: value}}, {(year, basis): (sum of countries, printed total)},
+           {(year, basis): {country_id: number of printed cells}}).
+    Every row with a country_id counts, regional "n.e.s." groups included, so the sum can be checked against the
+    printed TOTAL row (country_id NULL)."""
+    cells, printed = defaultdict(lambda: defaultdict(list)), {}
+    # The printed TOTAL row carries cat_main 'TOTAL (printed)' (parsers.parse_mp22_csv), so NATIONAL would drop it.
+    cur.execute("SELECT YEAR(ref_period), country_basis, country_id, value, cat_main FROM imm_fact WHERE source_key='mp22_1966_1979' "
+                "AND province IS NULL AND value IS NOT NULL")
+    for y, b, cid, v, cat in cur.fetchall():
+        if cid is None:
+            if cat == 'TOTAL (printed)':
+                printed[(y, b)] = int(v)
+        elif cat is None:
+            cells[(y, b)][cid].append(int(v))
+    out, check, rows = {}, {}, {}
+    for k, per in cells.items():
+        out[k] = {cid: _mp22_dedupe(vals) for cid, vals in per.items()}
+        check[k] = (sum(out[k].values()), printed.get(k))
+        rows[k] = {cid: len(vals) for cid, vals in per.items()}
+    return out, check, rows
+
+
 def immigration(cur, ids: set):
-    """-> (value[cid][year], basis[year], total[year], by_basis[cid][basis][year], complete_last_year)"""
+    """-> (value[cid][year], basis[year], total[year], by_basis[cid][basis][year], complete_last_year)
+
+    1964-1979: per year, the basis (last residence, citizenship, birth) with the most printed country cells, as
+    before, among the bases whose countries add up exactly to the printed total. A basis whose cells do not add up
+    (1966 by last residence lists 'West Indies' twice under two names; 1968-1972 by citizenship mixes two reports'
+    tables) is not used for that year; its cells stay in by_basis for the comparison chart."""
     by_basis = defaultdict(lambda: defaultdict(dict))
-    cur.execute(f"SELECT YEAR(ref_period), country_basis, country_id, value FROM imm_fact WHERE source_key='mp22_1966_1979' "
-                f"AND {NATIONAL} AND country_id IS NOT NULL AND value IS NOT NULL")
+    cells, check, nrows = mp22_cells(cur)
     count_by = defaultdict(int)
-    for y, b, cid, v in cur.fetchall():
-        if cid in ids:
-            by_basis[cid][b][y] = v
-            count_by[(y, b)] += 1
+    for (y, b), per in cells.items():
+        for cid, v in per.items():
+            if cid in ids:
+                by_basis[cid][b][y] = v
+                count_by[(y, b)] += nrows[(y, b)][cid]
     basis = {}
     for y in range(1964, 1980):
-        cands = [(count_by.get((y, b), 0), b) for b in ('last_permanent_residence', 'citizenship', 'birth')]
-        n, b = max(cands)
+        cands = [(count_by.get((y, b), 0), b) for b in ('last_permanent_residence', 'citizenship', 'birth')
+                 if check.get((y, b), (0, None))[0] == check.get((y, b), (0, None))[1]]
+        n, b = max(cands) if cands else (0, None)
         if n:
             basis[y] = b
     value = defaultdict(dict)

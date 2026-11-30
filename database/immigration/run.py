@@ -10,7 +10,8 @@
                                       immigration-bill tags. Default: the newest sessions; --all: every session.
   run.py countries                    country pages: ISO codes, OECD aid by recipient, parliamentarians' birthplaces,
                                       laws and bills naming a country; then rebuild the page payloads (report)
-  run.py report                       rebuild only the page payloads (cty_report) from what is loaded
+  run.py report                       rebuild only the page payloads (cty_report, imm_report) from what is loaded
+  run.py imm-pages                    rebuild only the Immigration pages' payloads (imm_report)
 
 Exit status is 1 if any source failed, so a systemd timer surfaces it. Every check is written to imm_refresh_log.
 """
@@ -33,7 +34,7 @@ from govdata_imm.country import CountryResolver  # noqa: E402
 from govdata_imm.load import apply_edition  # noqa: E402
 from govdata_imm.parsers import PARSERS  # noqa: E402
 from govdata_imm import parl  # noqa: E402
-from govdata_imm import aid_data, countries, report  # noqa: E402
+from govdata_imm import aid_data, countries, imm_pages, report  # noqa: E402
 
 
 def connect(cfg):
@@ -171,6 +172,8 @@ def run_parl(conn, cfg, everything: bool) -> int:
         ('imm_ee_draws', lambda: parl.load_ee_draws(conn.cursor(), cfg.user_agent)),
         # The country pages list bills and their divisions: rebuild them from what was just loaded.
         ('cty_report', lambda: report.build_all(conn.cursor())),
+        # The Immigration pages show the Express Entry rounds, immigration bills, votes and amendments.
+        ('imm_report', lambda: imm_pages.build_all(conn.cursor())),
     ])
 
 
@@ -189,7 +192,8 @@ def run_countries(conn, cfg, only_report: bool) -> int:
         ('aid_sria', lambda: aid_data.load_sria(conn, ua, cfg.raw_dir)),
         ('aid_hpds', lambda: aid_data.load_hpds(conn, ua, cfg.raw_dir)),
     ]
-    return run_steps(conn, steps + [('cty_report', lambda: report.build_all(conn.cursor()))])
+    return run_steps(conn, steps + [('cty_report', lambda: report.build_all(conn.cursor())),
+                                    ('imm_report', lambda: imm_pages.build_all(conn.cursor()))])
 
 
 def run_steps(conn, steps) -> int:
@@ -214,7 +218,7 @@ def run_steps(conn, steps) -> int:
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument('command', choices=['init', 'relink', 'refresh', 'status', 'parl', 'countries', 'report'])
+    ap.add_argument('command', choices=['init', 'relink', 'refresh', 'status', 'parl', 'countries', 'report', 'imm-pages'])
     ap.add_argument('--all', action='store_true')
     ap.add_argument('--source', action='append')
     ap.add_argument('--force', action='store_true')
@@ -255,6 +259,8 @@ def main():
         return run_parl(conn, cfg, a.all)
     if a.command in ('countries', 'report'):
         return run_countries(conn, cfg, a.command == 'report')
+    if a.command == 'imm-pages':
+        return run_steps(conn, [('imm_report', lambda: imm_pages.build_all(conn.cursor()))])
 
     rid = run_id()
     with conn.cursor() as cur:
@@ -275,7 +281,8 @@ def main():
         loaded += outcome == 'loaded'
         print(f"{src['key']}: {outcome} {info if info else ''} ({time.time() - t0:.1f}s)", flush=True)
     if loaded:                                      # a publisher released new figures: the country pages show them
-        failed += run_steps(conn, [('cty_report', lambda: report.build_all(conn.cursor()))])
+        failed += run_steps(conn, [('cty_report', lambda: report.build_all(conn.cursor())),
+                                   ('imm_report', lambda: imm_pages.build_all(conn.cursor()))])
     return 1 if failed else 0
 
 

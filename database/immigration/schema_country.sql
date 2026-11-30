@@ -242,3 +242,12 @@ CREATE TABLE IF NOT EXISTS aid_sria_recipients (
   kind           CHAR(1)      NOT NULL,
   country_id     SMALLINT UNSIGNED NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+-- Immigration pages (govdata_imm/imm_pages.py, `run.py imm-pages`): one JSON payload per page of the Immigration
+-- area (overview, pr_countries, temporary, refugee_claims, express_entry, law_parliament). Read by the site as
+-- pt_read (publictech-core/inc/class-immigration-pages.php).
+CREATE TABLE IF NOT EXISTS imm_report (
+  report_key  VARCHAR(64)  NOT NULL PRIMARY KEY,
+  payload     LONGTEXT     NOT NULL,
+  built_at    DATETIME     NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
