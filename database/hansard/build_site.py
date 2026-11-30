@@ -54,13 +54,21 @@ CREATE INDEX IF NOT EXISTS st_party ON st(party);
 CREATE INDEX IF NOT EXISTS st_bill ON st(bill);
 CREATE TABLE IF NOT EXISTS speaker(pol INTEGER PRIMARY KEY, name TEXT NOT NULL, slug TEXT, n INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS bill(id INTEGER PRIMARY KEY, session TEXT, number TEXT, title TEXT);
-CREATE VIRTUAL TABLE IF NOT EXISTS fts USING fts5(body, tokenize = 'unicode61 remove_diacritics 2');
+CREATE VIRTUAL TABLE IF NOT EXISTS fts USING fts5(body, tags, tokenize = 'unicode61 remove_diacritics 2');
 """
 # fts.rowid = st.rid = chronological key: days since EPOCH * RID_DAY + order within that day (House first, then
 # committees, each in sitting order). "Newest first" is then a reverse rowid scan that stops after one page, and a
 # date range is a rowid range: no join and no sort over every match. st.id is the statement id used in page anchors.
 EPOCH = dt.date(1994, 1, 1)
 RID_DAY = 1_000_000
+
+
+def tag(prefix, value):
+    """Filter tokens in the fts 'tags' column ('xpol233', 'xpartyndp', 'xkindhouse', 'xbill4821'): a filtered
+    search is then one FTS query (body:(...) AND tags:xpartyndp) instead of a join over every match.
+    Must match hs_tag() in hansard-site/lib.php: lower case, letters and digits only (accents are folded by the
+    tokenizer on both sides)."""
+    return 'x' + prefix + re.sub(r'[^\w]+', '', str(value).lower()).replace('_', '')
 
 
 def rid_base(d):
@@ -343,7 +351,14 @@ def main():
                             'VALUES (?,?,?,?,?,?,?,?,?,?)',
                             (rid, s['id'], d['id'], kind, d['date'].isoformat(), s['politician_id'], party,
                              s['bill_debated_id'], who, s[f'h2_{l}'] or s[f'h1_{l}'] or s['h2_en'] or s['h1_en']))
-                con.execute('INSERT INTO fts(rowid, body) VALUES (?, ?)', (rid, body_txt))
+                tags = [tag('kind', kind)]
+                if s['politician_id']:
+                    tags.append(tag('pol', s['politician_id']))
+                if party:
+                    tags.append(tag('party', party))
+                if s['bill_debated_id']:
+                    tags.append(tag('bill', s['bill_debated_id']))
+                con.execute('INSERT INTO fts(rowid, body, tags) VALUES (?, ?, ?)', (rid, body_txt, ' '.join(tags)))
             if l == langs[-1]:
                 n_day += len(stmts)
             title, page = render(l, d, kind, path, committee, meeting_no, rows, pols)

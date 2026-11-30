@@ -15,7 +15,9 @@ govdata-imm-parl.service). Steps:
   4. Upload with rsync over the deploy key (ssh host alias "hansard-deploy" in /root/.ssh/config, forced to
      rrsync -wo ~/hansard-deploy on DreamHost). rsync writes each file under a temporary name and renames it, and
      --delay-updates renames them all at the end, so search never sees a half-written index.
-  5. Record the ETag and delete the downloaded dump (1.5 GB).
+  5. Rebuild the per-MP links on govdata.ca MP pages (mp_links.py: votes beside statements, lobbying beside later
+     statements naming the organisation or bill).
+  6. Record the ETag and delete the downloaded dump (1.5 GB).
 
     python3 update.py                  # the weekly run
     python3 update.py --force          # load even if the ETag is unchanged
@@ -249,6 +251,11 @@ def build_and_push(push):
         + [f'{PUSH_HOST}:index/'])
 
 
+def mp_links():
+    """Per-MP votes/statements/lobbying payloads for govdata.ca MP pages (grantconts.mp_hansard_report)."""
+    run([sys.executable, '-u', os.path.join(HERE, 'mp_links.py'), '--index-dir', os.path.join(BUILD_DIR, 'index')])
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('--force', action='store_true')
@@ -270,6 +277,7 @@ def main():
     path, etag = got
     counts = load(path, a.recent_days)
     build_and_push(not a.no_push)
+    mp_links()
     now = dt.datetime.now(dt.timezone.utc).isoformat(timespec='seconds')
     state.update({'checked_at': now, 'loaded_at': now, 'rows': counts})
     if etag:

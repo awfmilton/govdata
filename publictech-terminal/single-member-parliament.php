@@ -300,6 +300,9 @@ get_header(); ?>
 				/* Parliamentary activity: mandates, votes, bills, committees.
 				   Data fetched client-side from /publictech/v1/mp/{id}/parliament. */
 				require PUBLICTECH_TERMINAL_DIR . 'parts/mp-parliamentary-activity.php';
+
+				/* Votes beside words, and lobbying beside what the member later said (precomputed weekly). */
+				require PUBLICTECH_TERMINAL_DIR . 'parts/mp-hansard-links.php';
 				?>
 			</div>
 		</div>

@@ -117,6 +117,51 @@ final class Hansard {
 		return '' === $name ? '' : self::url( [ 'q' => '"' . $name . '"', 'kind' => 'house', 'sort' => 'newest' ] );
 	}
 
+	/* ---------- per-MP links: votes, statements, lobbying (grantconts.mp_hansard_report) ---------- */
+
+	/** Payloads are rebuilt weekly on govdata-serving (database/hansard/mp_links.py). */
+	private const MP_TTL = 6 * HOUR_IN_SECONDS;
+
+	/**
+	 * One MP's precomputed links, decoded; null when absent or the database is unreachable.
+	 *
+	 * @return array<string,mixed>|null
+	 */
+	public static function mp_report( int $op_politician_id ): ?array {
+		if ( $op_politician_id <= 0 ) {
+			return null;
+		}
+		$key    = 'pt_mphs_' . $op_politician_id;
+		$cached = get_transient( $key );
+		if ( is_array( $cached ) ) {
+			return $cached ?: null;
+		}
+		$data = null;
+		try {
+			$db   = publictech_db( Riding_Cache_Warmer::source_alias() );
+			$rows = $db->select( 'SELECT `payload` FROM `mp_hansard_report` WHERE `op_politician_id` = ?', [ $op_politician_id ] );
+			if ( ! empty( $rows[0]['payload'] ) ) {
+				$decoded = json_decode( (string) $rows[0]['payload'], true );
+				$data    = is_array( $decoded ) ? $decoded : null;
+			}
+			set_transient( $key, $data ?? [], $data ? self::MP_TTL : 30 * MINUTE_IN_SECONDS );
+		} catch ( \Throwable $e ) {
+			error_log( '[publictech] mp hansard report ' . $op_politician_id . ': ' . $e->getMessage() ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions
+		}
+		return $data;
+	}
+
+	/** One MP's statements on one bill ("45-1/C-5"). */
+	public static function speaker_bill_url( int $op_politician_id, string $bill_key ): string {
+		return self::url( [ 'speaker' => $op_politician_id, 'bill' => $bill_key, 'sort' => 'oldest' ] );
+	}
+
+	/** One MP's statements naming an organisation, from a date on. */
+	public static function speaker_mention_url( int $op_politician_id, string $name, string $from ): string {
+		$name = trim( str_replace( '"', '', $name ) );
+		return '' === $name ? '' : self::url( [ 'speaker' => $op_politician_id, 'q' => '"' . $name . '"', 'from' => $from, 'sort' => 'oldest' ] );
+	}
+
 	/** The one sentence every paid tier carries (owner rule). */
 	public static function free_note(): string {
 		return Access_Tiers::hansard_note();

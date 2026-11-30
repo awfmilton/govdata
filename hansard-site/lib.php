@@ -198,6 +198,12 @@ function hs_rid(string $date, bool $endOfDay): int
     return max(0, $days) * HS_RID_DAY + ($endOfDay ? HS_RID_DAY - 1 : 0);
 }
 
+/** Filter token in the fts 'tags' column; must match tag() in database/hansard/build_site.py. */
+function hs_tag(string $prefix, $value): string
+{
+    return 'x' . $prefix . str_replace('_', '', preg_replace('/[^\p{L}\p{N}_]+/u', '', mb_strtolower((string) $value)) ?? '');
+}
+
 /** Prepare, bind and fetch every row. */
 function hs_rows(SQLite3 $db, string $sql, array $bind = []): array
 {
@@ -242,27 +248,39 @@ function hs_search(array $p): array
     $bind = [];
     $needSt = !$match;
     if ($match) {
+        // Filters are tag tokens inside the same FTS query: one index intersection, no join over every match.
+        $tags = [];
+        if ($p['speaker']) {
+            $tags[] = 'tags:"' . hs_tag('pol', $p['speaker']) . '"';
+        }
+        if ($p['party']) {
+            $tags[] = 'tags:"' . hs_tag('party', $p['party']) . '"';
+        }
+        if ($billIds) {
+            $tags[] = 'tags:(' . implode(' OR ', array_map(fn($b) => '"' . hs_tag('bill', (int) $b) . '"', $billIds)) . ')';
+        }
+        if ($p['kind']) {
+            $tags[] = 'tags:"' . hs_tag('kind', $p['kind']) . '"';
+        }
         $cond[] = 'fts MATCH :m';
-        $bind[':m'] = $match;
-    }
-    if ($p['speaker']) {
-        $cond[] = 's.pol = :pol';
-        $bind[':pol'] = $p['speaker'];
-        $needSt = true;
-    }
-    if ($p['party']) {
-        $cond[] = 's.party = :party';
-        $bind[':party'] = $p['party'];
-        $needSt = true;
-    }
-    if ($billIds) {
-        $cond[] = 's.bill IN (' . implode(',', array_map('intval', $billIds)) . ')';
-        $needSt = true;
-    }
-    if ($p['kind']) {
-        $cond[] = 's.kind = :kind';
-        $bind[':kind'] = $p['kind'];
-        $needSt = true;
+        $bind[':m'] = 'body:(' . $match . ')' . ($tags ? ' AND ' . implode(' AND ', $tags) : '');
+        $match = $bind[':m'];
+    } else {
+        if ($p['speaker']) {
+            $cond[] = 's.pol = :pol';
+            $bind[':pol'] = $p['speaker'];
+        }
+        if ($p['party']) {
+            $cond[] = 's.party = :party';
+            $bind[':party'] = $p['party'];
+        }
+        if ($billIds) {
+            $cond[] = 's.bill IN (' . implode(',', array_map('intval', $billIds)) . ')';
+        }
+        if ($p['kind']) {
+            $cond[] = 's.kind = :kind';
+            $bind[':kind'] = $p['kind'];
+        }
     }
     if ($p['from']) {
         $cond[] = "$key >= :lo";
@@ -298,7 +316,7 @@ function hs_search(array $p): array
     $cand = [];
     foreach ($schemas as $s) {
         $sql = $sort === 'relevance'
-            ? "SELECT fts.rowid AS rid, bm25(fts) AS r FROM {$from($s)} $where ORDER BY r LIMIT $k"
+            ? "SELECT fts.rowid AS rid, bm25(fts, 1.0, 0.0) AS r FROM {$from($s)} $where ORDER BY r LIMIT $k"
             : "SELECT $key AS rid, 0 AS r FROM {$from($s)} $where ORDER BY $key " . ($sort === 'oldest' ? 'ASC' : 'DESC') . " LIMIT $k";
         foreach (hs_rows($db, $sql, $bind) as $row) {
             $cand[] = ['s' => $s, 'rid' => (int) $row['rid'], 'r' => (float) $row['r']];
