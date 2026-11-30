@@ -34,7 +34,7 @@ govdata.ca republishes and links public data from Canadian governments, Parliame
 - Give accurate information and keep your password and API keys secret.
 - You are responsible for everything done with your account and keys, including by programs and AI agents you connect.
 - One person per account. Do not share accounts. Organisations need one account per user, or an agreement with us.
-- You must be at least [minimum age] to create an account.
+- You must be at least 18 to create an account.
 - Tell us at once at [alex@tbay.tk](mailto:alex@tbay.tk) if you think your account or key has been misused.
 
 ## 3. Permitted access
@@ -91,9 +91,9 @@ You keep the rights to what you post (forum posts, published charts, description
 
 ## 11. Paid tiers and trials
 
-- Prices are listed in [Tiers and limits](/docs/tiers-and-limits/). [Billing period, currency, taxes, renewal, cancellation and refund terms to be added when checkout exists.]
+- Prices are listed in [Tiers and limits](/docs/tiers-and-limits/). Plans are billed monthly in US dollars by tbay.tk LLC, through Bolt, and renew each month until you cancel. You can cancel at any time from your Bolt account; the plan stays active until the end of the month already paid.
 - A free trial lasts 14 days, once per account, with no payment details, and ends automatically.
-- We may change prices with [number] days' notice to subscribers.
+- We may change prices with 30 days' notice to subscribers.
 
 ## 12. Our rights to enforce these terms
 
@@ -114,7 +114,7 @@ The service is provided "as is" and "as available", without warranties of any ki
 
 ## 14. Limitation of liability
 
-To the extent the law allows, we are not liable for any indirect, incidental, special, consequential or punitive damages, or for loss of profits, data, reputation or business, arising from your use of the service or the data, even if we were told they were possible. Our total liability for any claim is limited to the greater of the amount you paid us in the 12 months before the claim, and [amount] Canadian dollars.
+To the extent the law allows, we are not liable for any indirect, incidental, special, consequential or punitive damages, or for loss of profits, data, reputation or business, arising from your use of the service or the data, even if we were told they were possible. Our total liability for any claim is limited to 50 US dollars.
 
 Nothing in these terms limits rights you have under consumer protection laws that cannot be limited by contract, including, for people in Quebec, the *Consumer Protection Act*.
 

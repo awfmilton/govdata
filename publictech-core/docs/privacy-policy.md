@@ -34,7 +34,7 @@ This policy explains what personal information govdata.ca collects, why, and wha
 | Browser details | Browser and system name, language, screen and window size, time zone, device memory and processor count, connection type, whether "do not track" is on | Analytics table |
 | IP address (analytics) | Masked before storage: the last part of an IPv4 address is set to 0; for IPv6, everything after the first 48 bits | Analytics table |
 | Rate-limit counters | Number of requests per minute and per day | Keyed by a salted hash of your account and IP address; kept up to a day |
-| Web server logs | Our hosting providers keep standard access logs (IP address, time, page, browser) | [server log retention period] |
+| Web server logs | Our hosting providers keep standard access logs (IP address, time, page, browser) | Kept indefinitely |
 
 ### When you search or ask
 
@@ -101,11 +101,11 @@ Our providers store information outside Quebec and outside Canada, including in 
 | Analytics events | 90 days, then deleted automatically |
 | Page-count and rate-limit counters | Up to 24 hours |
 | Hansard rate-limit hashes | About 5 minutes |
-| AI usage log | [retention period]. Until a period is set, it is kept until deleted. The 30-day raw-row budget uses the last 30 days |
-| Account and your content | While your account is open; deleted within [number] days after you close it, except what we must keep by law |
+| AI usage log | Kept indefinitely. The 30-day raw-row budget uses the last 30 days |
+| Account and your content | Kept indefinitely, including after you close your account, unless you ask us to delete it |
 | Forum posts | While public; you can ask us to remove them |
-| Server logs | [server log retention period] |
-| Backups | Up to [backup retention period] |
+| Server logs | Kept indefinitely |
+| Backups | Kept indefinitely |
 
 ## Cookies and similar storage
 
@@ -143,7 +143,7 @@ govdata.ca is operated from outside Quebec. **If you are in Quebec:** usage trac
 
 ## Children
 
-govdata.ca is not directed at children. You must be at least [minimum age] to create an account.
+govdata.ca is not directed at children. You must be at least 18 to create an account.
 
 ## Security
 
