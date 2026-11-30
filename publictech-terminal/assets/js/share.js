@@ -172,9 +172,9 @@
 
 	/* ------------------------------------------------------------ share icons */
 
-	var ICON = '<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true" focusable="false">' +
-		'<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/>' +
-		'<path d="M8.6 10.5l6.8-4M8.6 13.5l6.8 4" fill="none" stroke="currentColor" stroke-width="2"/></svg>';
+	// A masked span, not an inline <svg>: chart CSS (.chart-host svg{width:100%}) and chart scripts that look for an
+	// <svg> in their box must not touch the icon.
+	var ICON = '<span class="pt-share-ico" aria-hidden="true"></span>';
 
 	/* Tables and pages can be taller than the screen: keep their icon at the visible bottom edge of the frame. */
 	var tall = [], placing = 0;
