@@ -6,13 +6,13 @@ updated: 2026-11-30
 audience: everyone, developers, AI agents
 section: policies
 order: 500
-status: draft
+status: published
 version: 2026-11-30
 ---
 
 # Terms of use
 
-> **Draft for review by a lawyer.** It applies as published until a reviewed version replaces it. Terms version **2026-11-30**. Effective date: [effective date].
+> Terms version **2026-11-30**.
 
 These terms are an agreement between you and tbay.tk LLC, 55 W 14th Street, Helena, MT 59601, United States ("we", "us"), the operator of govdata.ca, including hansard.govdata.ca, the REST API and the MCP server (together, "the service").
 

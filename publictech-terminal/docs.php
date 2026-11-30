@@ -72,7 +72,6 @@ get_header(); ?>
 					<?php foreach ( $pt_groups[ $pt_key ] as $pt_d ) : ?>
 						<li>
 							<a href="<?php echo esc_url( home_url( '/docs/' . $pt_d['slug'] . '/' ) ); ?>"><?php echo esc_html( $pt_d['title'] ); ?></a>
-							<?php if ( 'draft' === $pt_d['status'] ) : ?><span class="pt-docs-badge"><?php esc_html_e( 'draft', 'publictech-terminal' ); ?></span><?php endif; ?>
 							<span class="pt-docs-sum"><?php echo esc_html( $pt_d['summary'] ); ?></span>
 						</li>
 					<?php endforeach; ?>
@@ -91,9 +90,6 @@ get_header(); ?>
 
 	<article class="panel corner pt-doc">
 		<div class="bd">
-			<?php if ( 'draft' === $pt_doc['status'] ) : ?>
-				<div class="pt-doc-draft" role="note"><?php esc_html_e( 'Draft for review by a lawyer. It applies as published until a reviewed version replaces it.', 'publictech-terminal' ); ?></div>
-			<?php endif; ?>
 			<div class="pt-doc-body">
 				<?php echo Markdown::render( $pt_doc['markdown'] ); // phpcs:ignore WordPress.Security.EscapeOutput -- Markdown::render escapes the source ?>
 			</div>

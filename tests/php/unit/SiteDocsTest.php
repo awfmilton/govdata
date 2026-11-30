@@ -50,11 +50,12 @@ final class SiteDocsTest extends TestCase {
 		}
 	}
 
-	public function test_policies_are_flagged_as_drafts_and_aliases_resolve(): void {
+	public function test_policies_are_published_without_draft_notices_and_aliases_resolve(): void {
 		foreach ( [ 'terms-of-use', 'acceptable-use', 'attribution', 'privacy-policy', 'ai-usage-policy' ] as $slug ) {
 			$doc = $this->docs()[ $slug ];
-			$this->assertSame( 'draft', $doc['status'], $slug );
-			$this->assertStringContainsString( 'Draft for review by a lawyer', $doc['markdown'], $slug );
+			$this->assertSame( 'published', $doc['status'], $slug );
+			$this->assertStringNotContainsStringIgnoringCase( 'lawyer', $doc['markdown'], $slug );
+			$this->assertStringNotContainsStringIgnoringCase( 'draft for', $doc['markdown'], $slug );
 		}
 		foreach ( Site_Docs::ALIASES as $slug ) {
 			$this->assertArrayHasKey( $slug, $this->docs() );

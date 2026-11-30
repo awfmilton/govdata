@@ -6,12 +6,10 @@ updated: 2026-11-30
 audience: everyone, AI agents
 section: policies
 order: 510
-status: draft
+status: published
 ---
 
 # Attribution policy
-
-> **Draft for review by a lawyer.** It applies as published until a reviewed version replaces it.
 
 Anyone who uses data from govdata.ca must credit it. This applies to people and AI agents, to free and paid users, and to every format. There are three requirements.
 

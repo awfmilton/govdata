@@ -6,12 +6,10 @@ updated: 2026-11-30
 audience: everyone, developers, AI agents
 section: policies
 order: 520
-status: draft
+status: published
 ---
 
 # Acceptable use policy
-
-> **Draft for review by a lawyer.** It applies as published until a reviewed version replaces it.
 
 govdata.ca is a public-interest service. This policy keeps it open, fast and affordable for everyone. It is part of the [Terms of use](/docs/terms-of-use/).
 
