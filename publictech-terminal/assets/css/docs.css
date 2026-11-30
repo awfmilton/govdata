@@ -1,0 +1,50 @@
+/* /docs/ — documentation and policies. Uses the theme's tokens (--ink-*, --bg-*, --accent, --line, --warn). */
+.pt-docs{min-width:0}
+.pt-docs .panel{margin-bottom:16px;min-width:0}
+.pt-docs-machine .bd{font-size:13px;line-height:1.6;overflow-wrap:anywhere}
+.pt-docs-machine a,.pt-doc-body a,.pt-docs-list a,.pt-docs-crumbs a,.pt-doc-meta a{color:var(--accent)}
+.pt-docs-list{list-style:none;margin:0;padding:0}
+.pt-docs-list li{padding:10px 0;border-top:1px solid var(--line)}
+.pt-docs-list li:first-child{border-top:0;padding-top:0}
+.pt-docs-list a{font-weight:600;font-size:15px}
+.pt-docs-sum{display:block;color:var(--ink-1);font-size:13px;line-height:1.55;margin-top:2px}
+.pt-docs-badge{font-size:10px;text-transform:uppercase;letter-spacing:.1em;border:1px solid var(--warn);color:var(--warn);padding:0 6px;border-radius:99px;margin-left:6px;vertical-align:2px}
+.pt-docs-list-compact{columns:2 260px;column-gap:24px}
+.pt-docs-list-compact li{padding:5px 0;border:0;break-inside:avoid}
+.pt-docs-list-compact a{font-weight:500;font-size:13px}
+.pt-docs-list-compact li[aria-current] a{color:var(--ink-0);font-weight:700}
+.pt-docs-crumbs{font-size:11px;color:var(--ink-2);margin:0 0 10px;display:flex;gap:8px;flex-wrap:wrap;text-transform:uppercase;letter-spacing:.08em}
+
+.pt-doc .bd{padding:20px 24px}
+.pt-doc-draft{border:1px solid var(--warn);background:color-mix(in srgb,var(--warn) 12%,transparent);padding:10px 14px;margin:0 0 18px;font-size:13px;line-height:1.55}
+.pt-doc-body{max-width:820px;font-size:15px;line-height:1.7;color:var(--ink-0);overflow-wrap:anywhere;min-width:0}
+.pt-doc-body h1{font-size:26px;line-height:1.25;margin:0 0 14px;font-weight:700}
+.pt-doc-body h2{font-size:19px;margin:30px 0 10px;padding-top:12px;border-top:1px solid var(--line);font-weight:700}
+.pt-doc-body h3{font-size:16px;margin:22px 0 8px;font-weight:700}
+.pt-doc-body h4{font-size:14px;margin:18px 0 6px;font-weight:700;color:var(--ink-1)}
+.pt-doc-body p,.pt-doc-body ul,.pt-doc-body ol,.pt-doc-body blockquote{margin:0 0 12px}
+.pt-doc-body ul,.pt-doc-body ol{padding-left:22px}
+.pt-doc-body li{margin:3px 0}
+.pt-doc-body li > ul,.pt-doc-body li > ol{margin:4px 0}
+.pt-doc-body blockquote{border-left:3px solid var(--accent);background:var(--accent-soft);padding:10px 14px;color:var(--ink-0)}
+.pt-doc-body blockquote p:last-child{margin-bottom:0}
+.pt-doc-body code{font-family:"JetBrains Mono",monospace;font-size:.86em;background:var(--bg-2);border:1px solid var(--line);border-radius:3px;padding:0 4px;overflow-wrap:anywhere}
+.pt-doc-body pre{background:var(--bg-2);border:1px solid var(--line);border-radius:4px;padding:12px 14px;overflow-x:auto;max-width:100%;margin:0 0 14px}
+.pt-doc-body pre code{background:none;border:0;padding:0;font-size:12.5px;line-height:1.55;white-space:pre;overflow-wrap:normal}
+.pt-doc-body hr{border:0;border-top:1px solid var(--line);margin:22px 0}
+.pt-doc-table{overflow-x:auto;max-width:100%;margin:0 0 16px;border:1px solid var(--line);border-radius:4px;-webkit-overflow-scrolling:touch}
+.pt-doc-table:focus{outline:1px solid var(--accent)}
+.pt-doc-table table{border-collapse:collapse;width:100%;font-size:13px;line-height:1.5}
+.pt-doc-table th,.pt-doc-table td{padding:7px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top;overflow-wrap:normal;min-width:7em}
+.pt-doc-table th{background:var(--bg-2);font-weight:600;color:var(--ink-1);white-space:nowrap}
+.pt-doc-table tr:last-child td{border-bottom:0}
+.pt-doc-meta{font-size:11px;color:var(--ink-2);margin:24px 0 0;overflow-wrap:anywhere}
+
+@media (max-width:480px){
+	.pt-doc .bd{padding:14px 14px}
+	.pt-doc-body{font-size:15px}
+	.pt-doc-body h1{font-size:22px}
+	.pt-doc-body h2{font-size:17px}
+	.pt-docs-list-compact{columns:1}
+}
+

@@ -1,0 +1,160 @@
+---
+title: Privacy policy
+slug: privacy-policy
+summary: What govdata.ca records when you use it (pages, searches, questions, a masked or hashed IP address, account details, API and MCP use), why, who processes it, how long we keep it, and your rights under Canadian law.
+updated: 2026-11-30
+audience: everyone
+section: policies
+order: 530
+status: draft
+---
+
+# Privacy policy
+
+> **Draft for review by a lawyer.** It applies as published until a reviewed version replaces it. Effective date: [effective date].
+
+This policy explains what personal information govdata.ca collects, why, and what you can do about it.
+
+**Who we are.** govdata.ca is operated by [Operator legal name], [address] ("we", "us"). Our privacy officer is [privacy officer name and title], reachable at [contact email].
+
+## The short version
+
+- We record what you do on govdata.ca: the pages you open, your searches and questions, and how you use the API and MCP server.
+- We use it to run the service, apply limits, prevent abuse, and for our own analytics to improve the site.
+- We **never sell or rent** your information to anyone.
+- We share it only with the service providers named below, who process it for us.
+- You can ask to see, correct or delete your information.
+
+## What we collect
+
+### When you visit (with or without an account)
+
+| What | Details | How it is stored |
+|---|---|---|
+| Pages you view | Which data pages you opened, to apply the 5-pages-a-day limit for visitors who are not signed in | A random visitor id in a cookie, and counts keyed by a hash of your IP address; kept 24 hours |
+| Usage events | Pages viewed, searches run, charts drawn, CSV exports, limits reached, end of visit; the page and the page you came from | Analytics table |
+| Browser details | Browser and system name, language, screen and window size, time zone, device memory and processor count, connection type, whether "do not track" is on | Analytics table |
+| IP address (analytics) | Masked before storage: the last part of an IPv4 address is set to 0; for IPv6, everything after the first 48 bits | Analytics table |
+| Rate-limit counters | Number of requests per minute and per day | Keyed by a salted hash of your account and IP address; kept up to a day |
+| Web server logs | Our hosting providers keep standard access logs (IP address, time, page, browser) | [server log retention period] |
+
+### When you search or ask
+
+| What | Details | How it is stored |
+|---|---|---|
+| AI and plain-English search | Your question, the query that was run, the number of rows returned, the main table, time taken, your tier and account (if signed in) | AI usage log |
+| IP address (search) | Stored only as a keyed hash (HMAC-SHA-256), used to apply the one-free-question rule and the 30-day raw-row budget | AI usage log |
+| Hansard search on hansard.govdata.ca | Not stored. A hash of your IP address is kept for a few minutes to apply the 60-searches-a-minute limit | Rate-limit file |
+
+### When you have an account
+
+| What | Details |
+|---|---|
+| Account | User name, email address, password (stored hashed by WordPress), display name, short bio, email preferences |
+| Tier and billing status | Your tier, trial dates, and whether you have used your trial |
+| Your content | Saved queries, charts (public or private), forum posts, preferences such as theme and chart colours |
+| API key | Only a SHA-256 hash of the key; we never keep the key itself |
+| API and MCP use | Requests counted per minute and per day for your tier; the terms version you accepted, when, and through which channel (REST or MCP) |
+| Payments | [payment processor] handles card details; we do not see or store full card numbers. [Confirm when checkout exists.] |
+
+### Advertising
+
+If ads are shown on the site, they are served by our own ad system (GovData Ad Services), not by an outside ad network. For each ad shown or clicked, it records the ad, the page, the page you came from, a session id, your account id (if signed in), your browser name and a masked IP address. Advertiser accounts hold the advertiser's contact and campaign details.
+
+## Why we use it
+
+- To provide the service and the features you ask for.
+- To apply tier limits, the daily page allowance, the AI question allowance and the no-bulk-export rules.
+- To protect the service from scraping, abuse and attacks.
+- For our own analytics: to understand which pages and data are used and to improve them.
+- To manage accounts, trials and subscriptions, and to answer your messages.
+- To meet legal obligations.
+
+We do not use your information for any other purpose without your consent, unless the law allows or requires it.
+
+## We never sell your information
+
+We do not sell, rent or trade personal information, and we do not share it with advertisers or data brokers.
+
+## Service providers (processors)
+
+These companies process information for us, under contract, only to provide their service:
+
+| Provider | What they do | What they receive |
+|---|---|---|
+| DreamHost | Hosts the website and hansard.govdata.ca | Everything the website stores, and server logs |
+| DigitalOcean | Hosts our database server | The public datasets; [confirm whether any personal information is stored there] |
+| Google (Gemini API) | Runs AI search | Your AI search question and a description of our tables. **Never** the query results, and never your account details or IP address |
+| Google Fonts | Supplies the site's fonts | Your browser loads fonts from Google, which sees your IP address and browser |
+| jsDelivr | Supplies some open-source page scripts | Your browser loads them from jsDelivr, which sees your IP address and browser |
+| Google reCAPTCHA (only if switched on) | Checks that a visitor is not a bot in the Data Explorer | Information Google collects about your browser and use of the page, under Google's terms. It is used only when the site owner configures it |
+| APIFlash and a Google Cloud screenshot service | Make preview images of public pages and charts for social media | Addresses of public pages only, no visitor information |
+| [payment processor] | Payments, when online checkout exists | Payment details |
+| [email provider] | Sends account emails | Your email address and the message |
+
+## Where your information is stored
+
+Our providers store information outside Quebec and outside Canada, including in the United States ([DreamHost data centre location]; DigitalOcean [data centre region]; Google, various). Information stored outside Canada is subject to the laws of that country and may be accessed by its authorities.
+
+## How long we keep it
+
+| Information | Kept for |
+|---|---|
+| Analytics events | 90 days, then deleted automatically |
+| Page-count and rate-limit counters | Up to 24 hours |
+| Hansard rate-limit hashes | About 5 minutes |
+| AI usage log | [retention period]. Until a period is set, it is kept until deleted. The 30-day raw-row budget uses the last 30 days |
+| Account and your content | While your account is open; deleted within [number] days after you close it, except what we must keep by law |
+| Forum posts | While public; you can ask us to remove them |
+| Server logs | [server log retention period] |
+| Backups | Up to [backup retention period] |
+
+## Cookies and similar storage
+
+**Stop tracking.** The **Stop tracking** link at the bottom of every page turns off usage tracking for our analytics in that browser (it sets a `pt_no_track` cookie for one year; **Resume tracking** turns it back on). Records needed to run the service still apply: sign-in, the page limit for visitors who are not signed in, AI search limits, and abuse prevention.
+
+| Name | Purpose | Lasts |
+|---|---|---|
+| `pt_vid` | Signed random visitor id, to count data pages for visitors who are not signed in | 30 days |
+| WordPress sign-in cookies (`wordpress_logged_in_*`, `wordpress_sec_*`, `wordpress_test_cookie`) | Keep you signed in | Your session, or 14 days if you choose "remember me" |
+| `pt-theme` (browser storage) | Remembers light or dark theme | Until you clear it |
+| `pt_session_id` (browser session storage) | Groups usage events from one visit | Until you close the tab |
+| reCAPTCHA cookies (only if switched on) | Bot check, set by Google | Google's terms |
+
+We do not use advertising cookies or third-party tracking cookies. Blocking cookies may stop you from signing in, and visitors without the `pt_vid` cookie are counted by IP address instead.
+
+## Your rights
+
+You can ask us to:
+
+- tell you what personal information we hold about you, and give you a copy;
+- correct it if it is wrong;
+- delete it, or close your account;
+- stop using it for analytics (or use **Stop tracking** at the bottom of every page, which stops it at once);
+- explain how we use it and who we share it with.
+
+Write to [contact email]. We will answer within 30 days. We may need to confirm who you are. Some information we must keep by law, or to prevent fraud and abuse.
+
+If you are not satisfied, you can complain to the Office of the Privacy Commissioner of Canada (priv.gc.ca). If you live in Quebec, you can also complain to the Commission d'accès à l'information du Québec (cai.gouv.qc.ca).
+
+## Canadian law
+
+We handle personal information under the *Personal Information Protection and Electronic Documents Act* (PIPEDA).
+
+govdata.ca is operated from outside Quebec. **If you are in Quebec:** usage tracking for our analytics is on by default. You can turn it off at any time with **Stop tracking** at the bottom of every page, or you can stop using the site. You may also ask us for your information in a structured, commonly used format, and complain to the Commission d'accès à l'information du Québec (see below).
+
+## Children
+
+govdata.ca is not directed at children. You must be at least [minimum age] to create an account.
+
+## Security
+
+We protect information with access controls, encryption in transit (HTTPS), hashed passwords and keys, masked or hashed IP addresses, and read-only database access for searches. No system is perfectly secure. If a breach creates a real risk of significant harm, we will tell you and the regulators as the law requires.
+
+## Changes
+
+We will post changes here, with a new date. For significant changes, we will tell account holders by email or on the site.
+
+## Contact
+
+[Operator legal name], [address], [contact email].

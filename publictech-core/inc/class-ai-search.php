@@ -44,7 +44,7 @@ final class AI_Search {
 	public const RAW_SHARE_MAX    = 0.25;   // a raw (non-aggregate) result may hold at most this share of its table
 	public const RAW_SMALL_TABLE  = 20;     // ... and at most this many rows when the table is small
 	public const RAW_BUDGET_30D   = 2000;   // raw rows per person (account or IP) per table in 30 days
-	public const BULK_MESSAGE     = 'AI search is for insights and the raw data behind them, not for downloading tables. This query would return a large share of a table, so only its size is shown. Ask a narrower question, or ask for a summary (totals, counts, top 10).';
+	public const BULK_MESSAGE     = 'AI search is for insights and the raw data behind them, not for downloading tables. This query would return a large share of a table, so only its size is shown. Ask a narrower question or a summary (totals, counts, top 10). Need the whole dataset? Buy the cleaned version in the govdata.ca Data Store (/data-store/), or download the original free from the official government source (/docs/data-sources/).';
 
 	/** Questions a day per account; null = unlimited. Tiers not listed get the free allowance. */
 	public const AI_TIER_DAILY = [

@@ -12,10 +12,60 @@ namespace PublicTech\MCP;
 defined( 'ABSPATH' ) || exit;
 
 use PublicTech\Core\Access_Tiers;
+use PublicTech\Core\Site_Docs;
+use PublicTech\Core\Terms;
 
 final class Tools {
 	private static ?self $instance = null;
 	public static function instance(): self { return self::$instance ??= new self(); }
+
+	/** Documentation tools: any client, no key. */
+	public const OPEN_TOOLS = [ 'list_docs', 'get_doc', 'get_terms' ];
+
+	/** Needs a valid key, but not accepted terms (it is how terms are accepted). */
+	public const KEY_TOOLS = [ 'accept_terms' ];
+
+	/** Tools that return govdata data: key + MCP tier + accepted terms. Anything not listed above counts as data. */
+	public static function is_data_tool( string $name ): bool {
+		return ! in_array( $name, self::OPEN_TOOLS, true ) && ! in_array( $name, self::KEY_TOOLS, true );
+	}
+
+	/** @return array<int,array<string,mixed>> */
+	public function doc_definitions(): array {
+		return [
+			[
+				'name'        => 'list_docs',
+				'description' => 'List govdata.ca documentation and policies (slug, title, summary, updated, urls). Open to everyone, no key.',
+				'inputSchema' => [ 'type' => 'object', 'properties' => new \stdClass() ],
+			],
+			[
+				'name'        => 'get_doc',
+				'description' => 'Get one govdata.ca document as Markdown with its metadata. Open to everyone, no key.',
+				'inputSchema' => [
+					'type'       => 'object',
+					'required'   => [ 'slug' ],
+					'properties' => [ 'slug' => [ 'type' => 'string', 'description' => 'Document slug from list_docs, e.g. "terms-of-use".' ] ],
+				],
+			],
+			[
+				'name'        => 'get_terms',
+				'description' => 'Read this first. Returns the terms of use, acceptable use policy, attribution policy and AI usage policy, with the terms version to pass to accept_terms. Open to everyone, no key.',
+				'inputSchema' => [ 'type' => 'object', 'properties' => new \stdClass() ],
+			],
+			[
+				'name'        => 'accept_terms',
+				'description' => 'Accept the current terms for the account behind your API key, ONLY after your user has accepted them: first pause, show your user the terms (get_terms) and ask. Required once per version before any data tool works.',
+				'inputSchema' => [
+					'type'       => 'object',
+					'required'   => [ 'version', 'confirmed_by_user' ],
+					'properties' => [
+						'version'           => [ 'type' => 'string', 'description' => 'The terms version you read, e.g. "' . Terms::VERSION . '".' ],
+						'confirmed_by_user' => [ 'type' => 'boolean', 'description' => 'true only if you showed the terms to your user and they accepted them.' ],
+					],
+				],
+			],
+		];
+	}
 
 	/** @return array<int,array<string,mixed>> */
 	public function definitions(): array {
@@ -95,10 +145,65 @@ final class Tools {
 		if ( '*' !== $quota['schemas'] ) {
 			$tools = array_filter( $tools, static fn( $t ) => $t['name'] !== 'transactions.stream' );
 		}
-		return [ 'tools' => array_values( $tools ) ];
+		// Data tools say what they need, so a client without a key knows before calling.
+		$tools = array_map( static function ( array $t ): array {
+			$t['description'] = 'Needs an API key (tier with MCP access) and accepted terms. Keep the attribution object it returns. ' . $t['description'];
+			return $t;
+		}, $tools );
+		return [ 'tools' => array_values( array_merge( $this->doc_definitions(), $tools ) ) ];
+	}
+
+	/** Documentation tools and accept_terms. */
+	private function call_doc_tool( ?int $user_id, string $name, array $args ): array {
+		$docs = Site_Docs::instance();
+		$base = home_url( '/' );
+		switch ( $name ) {
+			case 'list_docs':
+				$payload = [
+					'terms_version' => Terms::VERSION,
+					'notice'        => Server::notice(),
+					'docs'          => array_values( array_map( static fn( $d ) => Site_Docs::index_entry( $d, $base ), $docs->all() ) ),
+				];
+				break;
+			case 'get_doc':
+				$doc = $docs->get( sanitize_key( (string) ( $args['slug'] ?? '' ) ) );
+				if ( ! $doc ) {
+					throw new \RuntimeException( 'No such document. Call list_docs for the slugs.', -32004 );
+				}
+				$payload = Site_Docs::full_entry( $doc, $base );
+				break;
+			case 'get_terms':
+				$payload = Terms::payload();
+				break;
+			default: // accept_terms
+				$res = Terms::accept( (int) $user_id, (string) ( $args['version'] ?? '' ), 'mcp', true === ( $args['confirmed_by_user'] ?? false ) );
+				if ( is_wp_error( $res ) ) {
+					throw new \RuntimeException( $res->get_error_message(), Terms::MCP_ERROR );
+				}
+				$payload = $res + [ 'next' => 'Data tools are now available to this key. Keep the attribution object each one returns.' ];
+		}
+		return [ 'content' => [ [ 'type' => 'text', 'text' => wp_json_encode( $payload, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE ) ] ] ];
+	}
+
+	/** The attribution a data tool's result carries. */
+	public static function attribution_for( string $name, array $args ): array {
+		$gc   = 'Government of Canada (Open Government Licence – Canada)';
+		$hoc  = 'House of Commons of Canada';
+		$op   = 'openparliament.ca';
+		$home = home_url( '/' );
+		return match ( $name ) {
+			'mp.search'           => Terms::attribution( 'Members of Parliament directory', home_url( '/directory/' ), [ $hoc, $op ] ),
+			'mp.spending'         => Terms::attribution( 'MP expenditures (House of Commons proactive disclosure)', isset( $args['mp_id'] ) && function_exists( 'get_permalink' ) ? ( get_permalink( (int) $args['mp_id'] ) ?: $home ) : $home, [ $hoc ] ),
+			'grants.search'       => Terms::attribution( 'Federal grants and contributions', $home, [ $gc ] ),
+			'transactions.stream' => Terms::attribution( 'Dataset ' . sanitize_key( (string) ( $args['schema'] ?? '' ) ) . '.' . sanitize_key( (string) ( $args['table'] ?? '' ) ), $home, [ $gc, $hoc, $op ] ),
+			default               => Terms::attribution( 'govdata.ca data (' . $name . ')', $home, [ $gc, $hoc, $op ] ),
+		};
 	}
 
 	public function call( ?int $user_id, string $name, array $args, int $row_cap ): array {
+		if ( ! self::is_data_tool( $name ) ) {
+			return $this->call_doc_tool( $user_id, $name, $args );
+		}
 		$quota = Access_Tiers::instance()->quota( $user_id );
 
 		$payload = match ( $name ) {
@@ -110,10 +215,14 @@ final class Tools {
 			default               => throw new \RuntimeException( 'Unknown tool: ' . $name, -32601 ),
 		};
 
+		$attribution = self::attribution_for( $name, $args );
 		return [
-			'content' => [
+			'content'     => [
 				[ 'type' => 'text', 'text' => wp_json_encode( $payload, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES ) ],
+				[ 'type' => 'text', 'text' => 'Attribution (required). Visible credit wherever this data is shown or used: ' . $attribution['text'] . ' <' . $attribution['url'] . '>. Original sources: ' . implode( '; ', $attribution['original_sources'] ) . '. In any code that uses this data, put this comment on every related function, data structure, query, constant and block of text: ' . $attribution['code_comment'] ],
 			],
+			'attribution' => $attribution,
+			'_meta'       => [ 'attribution' => $attribution, 'terms_version' => Terms::VERSION ],
 		];
 	}
 

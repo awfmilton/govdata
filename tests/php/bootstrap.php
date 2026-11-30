@@ -78,6 +78,31 @@ if ( ! function_exists( 'connection_aborted' ) ) {
 	function connection_aborted(): int { return 0; }
 }
 
+// In-memory user meta and options, for the terms-acceptance tests.
+$GLOBALS['pt_test_user_meta'] = [];
+$GLOBALS['pt_test_options']   = [];
+if ( ! function_exists( 'get_user_meta' ) ) {
+	function get_user_meta( int $uid, string $key = '', bool $single = false ) { return $GLOBALS['pt_test_user_meta'][ $uid ][ $key ] ?? ( $single ? '' : [] ); }
+}
+if ( ! function_exists( 'update_user_meta' ) ) {
+	function update_user_meta( int $uid, string $key, $value ) { $GLOBALS['pt_test_user_meta'][ $uid ][ $key ] = $value; return true; }
+}
+if ( ! function_exists( 'get_option' ) ) {
+	function get_option( string $key, $default = false ) { return $GLOBALS['pt_test_options'][ $key ] ?? $default; }
+}
+if ( ! function_exists( 'update_option' ) ) {
+	function update_option( string $key, $value, $autoload = null ): bool { $GLOBALS['pt_test_options'][ $key ] = $value; return true; }
+}
+if ( ! function_exists( 'delete_option' ) ) {
+	function delete_option( string $key ): bool { unset( $GLOBALS['pt_test_options'][ $key ] ); return true; }
+}
+if ( ! function_exists( 'home_url' ) ) {
+	function home_url( string $path = '' ): string { return 'https://govdata.test' . ( '' === $path ? '/' : '/' . ltrim( $path, '/' ) ); }
+}
+if ( ! function_exists( 'is_wp_error' ) ) {
+	function is_wp_error( $thing ): bool { return $thing instanceof \WP_Error; }
+}
+
 // Minimal WP_Error stand-in. Real WP_Error has a richer API but Chart_Spec
 // only uses get_error_code() / public props.
 if ( ! class_exists( '\WP_Error' ) ) {
