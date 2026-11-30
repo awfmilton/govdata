@@ -15,7 +15,7 @@ status: draft
 
 This policy explains what personal information govdata.ca collects, why, and what you can do about it.
 
-**Who we are.** govdata.ca is operated by tbay.tk LLC, [street address], Helena, Montana [ZIP], United States ("we", "us"). Our privacy officer is [privacy officer name and title], reachable at [contact email].
+**Who we are.** govdata.ca is operated by tbay.tk LLC, 55 W 14th Street, Helena, MT 59601, United States ("we", "us"). Our privacy officer is [privacy officer name and title], reachable at [contact email].
 
 ## The short version
 
@@ -55,7 +55,7 @@ This policy explains what personal information govdata.ca collects, why, and wha
 | Your content | Saved queries, charts (public or private), forum posts, preferences such as theme and chart colours |
 | API key | Only a SHA-256 hash of the key; we never keep the key itself |
 | API and MCP use | Requests counted per minute and per day for your tier; the terms version you accepted, when, and through which channel (REST or MCP) |
-| Payments | [payment processor] handles card details; we do not see or store full card numbers. [Confirm when checkout exists.] |
+| Payments | Bolt handles card details on its own checkout pages; we never see or store card numbers. We receive the subscription status, plan, email address and amounts. |
 
 ### Advertising
 
@@ -89,7 +89,7 @@ These companies process information for us, under contract, only to provide thei
 | jsDelivr | Supplies some open-source page scripts | Your browser loads them from jsDelivr, which sees your IP address and browser |
 | Google reCAPTCHA (only if switched on) | Checks that a visitor is not a bot in the Data Explorer | Information Google collects about your browser and use of the page, under Google's terms. It is used only when the site owner configures it |
 | APIFlash and a Google Cloud screenshot service | Make preview images of public pages and charts for social media | Addresses of public pages only, no visitor information |
-| [payment processor] | Payments, when online checkout exists | Payment details |
+| Bolt (Bolt Financial, Inc.) | Checkout, subscriptions and billing for tbay.tk LLC | Name, email, payment details, purchase history |
 | [email provider] | Sends account emails | Your email address and the message |
 
 ## Where your information is stored
@@ -157,4 +157,4 @@ We will post changes here, with a new date. For significant changes, we will tel
 
 ## Contact
 
-tbay.tk LLC, [street address], Helena, Montana [ZIP], United States, [contact email].
+tbay.tk LLC, 55 W 14th Street, Helena, MT 59601, United States, [contact email].

@@ -14,7 +14,7 @@ version: 2026-11-30
 
 > **Draft for review by a lawyer.** It applies as published until a reviewed version replaces it. Terms version **2026-11-30**. Effective date: [effective date].
 
-These terms are an agreement between you and tbay.tk LLC, [street address], Helena, Montana [ZIP], United States ("we", "us"), the operator of govdata.ca, including hansard.govdata.ca, the REST API and the MCP server (together, "the service").
+These terms are an agreement between you and tbay.tk LLC, 55 W 14th Street, Helena, MT 59601, United States ("we", "us"), the operator of govdata.ca, including hansard.govdata.ca, the REST API and the MCP server (together, "the service").
 
 By using the service, you agree to these terms and to the policies they include:
 
@@ -128,7 +128,7 @@ We may change these terms. We will post the new version here with a new date and
 
 ## 17. Governing law
 
-These terms are governed by the laws of [province] and the federal laws of Canada that apply there. Courts in [city, province] have exclusive jurisdiction, except where consumer law gives you the right to go to court where you live.
+These terms are governed by the laws of the State of Montana, United States, and the federal laws of the United States that apply there. Courts in Lewis and Clark County, Montana, have exclusive jurisdiction, except where consumer law gives you the right to go to court where you live.
 
 ## 18. General
 
@@ -136,4 +136,4 @@ If part of these terms cannot be enforced, the rest still applies. Not enforcing
 
 ## 19. Contact
 
-tbay.tk LLC, [street address], Helena, Montana [ZIP], United States, [contact email].
+tbay.tk LLC, 55 W 14th Street, Helena, MT 59601, United States, [contact email].
