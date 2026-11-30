@@ -15,6 +15,8 @@ final class Company {
 	public const NAME     = 'tbay.tk LLC';
 	public const CITY     = 'Helena, Montana';
 	public const COUNTRY  = 'United States';
+	public const ADDRESS  = '55 W 14th Street, Helena, MT 59601, United States';
+	public const CURRENCY = 'USD';   // all prices (tiers, licences) are in US dollars
 
 	/** "A product made by tbay.tk LLC, Helena, Montana" (under every GOVDATA title). */
 	public static function byline(): string {

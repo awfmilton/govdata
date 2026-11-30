@@ -16,7 +16,7 @@ govdata.ca has five tiers. The first two are free. Hansard text is free on every
 
 | | Not signed in | Free | Analyst | Newsroom | Institutional |
 |---|---|---|---|---|---|
-| Price per month | $0 | $0 | $19 | $79 | $499 |
+| Price per month (USD) | $0 | $0 | $19 | $79 | $499 |
 | Data pages a day | 5 | No limit | No limit | No limit | No limit |
 | Requests a minute | 10 | 20 | 120 | 600 | 3,000 |
 | Requests a day | 200 | 500 | 10,000 | 100,000 | 1,000,000 |
@@ -27,7 +27,7 @@ govdata.ca has five tiers. The first two are free. Hansard text is free on every
 | Build and save charts | No | No | Yes | Yes | Yes |
 | Hansard | Free, always | Free, always | Free, always | Free, always | Free, always |
 
-Prices are [currency; taxes included or not, to be confirmed by the owner].
+Prices are in US dollars (USD). Paid tiers and data licences are sold by tbay.tk LLC, Helena, Montana.
 
 API keys and MCP data access are for the Institutional tier only. The documentation is open to everyone, people and AI agents alike.
 
