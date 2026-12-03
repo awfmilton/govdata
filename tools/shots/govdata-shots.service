@@ -12,7 +12,13 @@ Environment=PUPPETEER_CACHE_DIR=/opt/govdata-shots/.cache/puppeteer
 ExecStart=/usr/bin/node /opt/govdata-shots/server.js
 Restart=always
 RestartSec=3
-MemoryMax=1200M
+# This box's main job is MySQL: the screenshot service yields CPU and disk to it and is capped in memory.
+MemoryHigh=550M
+MemoryMax=750M
+CPUWeight=20
+CPUQuota=90%
+Nice=10
+IOSchedulingClass=idle
 NoNewPrivileges=true
 ProtectSystem=strict
 ProtectHome=true

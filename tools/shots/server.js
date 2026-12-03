@@ -10,7 +10,12 @@
  * addresses, so the service can't be used to look inside this server. One capture at a time (this box also runs
  * MySQL); a short queue absorbs bursts and anything beyond it gets 429.
  *
- * Env: SHOTS_KEY (required), SHOTS_PORT (8090), SHOTS_HOSTS (comma list), SHOTS_QUEUE (6).
+ * Nothing is written to disk: the picture is returned to the caller (the govdata.ca site on DreamHost), which saves
+ * it in its own uploads folder. Chrome runs with no disk cache, each capture gets a throwaway in-memory context, and
+ * the browser is shut down after SHOTS_IDLE_SEC of inactivity so it holds no memory between bursts.
+ * Only govdata.ca, Google Fonts and the script CDNs the site uses are fetched; media, ads and trackers are skipped.
+ *
+ * Env: SHOTS_KEY (required), SHOTS_PORT (8090), SHOTS_HOSTS (comma list), SHOTS_QUEUE (6), SHOTS_IDLE_SEC (120).
  */
 const http = require('http');
 const crypto = require('crypto');
@@ -21,6 +26,10 @@ const KEY = process.env.SHOTS_KEY || '';
 const PORT = parseInt(process.env.SHOTS_PORT || '8090', 10);
 const ALLOWED_HOSTS = (process.env.SHOTS_HOSTS || 'govdata.ca,www.govdata.ca,hansard.govdata.ca').split(',').map(s => s.trim().toLowerCase()).filter(Boolean);
 const QUEUE_MAX = parseInt(process.env.SHOTS_QUEUE || '6', 10);
+const IDLE_MS = parseInt(process.env.SHOTS_IDLE_SEC || '120', 10) * 1000;
+// Third-party hosts a page may load from (fonts, chart libraries). Everything else off-site is skipped.
+const ASSET_HOSTS = ['fonts.googleapis.com', 'fonts.gstatic.com', 'cdnjs.cloudflare.com', 'cdn.jsdelivr.net', 'unpkg.com'];
+const SKIP_TYPES = new Set(['media', 'websocket', 'eventsource', 'manifest', 'ping', 'texttrack', 'prefetch', 'other']);
 if (KEY.length < 32) { console.error('SHOTS_KEY missing or too short'); process.exit(1); }
 
 function keyOk(k) {
@@ -47,15 +56,30 @@ function num(v, def, min, max) {
 }
 const bool = v => v === true || v === '1' || v === 'true';
 
-let browser = null;
+let browser = null, launching = null, idleTimer = null;
 async function getBrowser() {
 	if (browser && browser.connected) return browser;
-	browser = await puppeteer.launch({
-		headless: 'shell',
-		args: ['--no-sandbox', '--disable-dev-shm-usage', '--disable-gpu', '--no-first-run', '--mute-audio', '--hide-scrollbars'],
-	});
-	browser.on('disconnected', () => { browser = null; });
-	return browser;
+	if (!launching) {
+		launching = puppeteer.launch({
+			headless: 'shell',
+			args: [
+				'--no-sandbox', '--disable-dev-shm-usage', '--disable-gpu', '--no-first-run', '--mute-audio', '--hide-scrollbars',
+				'--disk-cache-size=1', '--media-cache-size=1', '--disable-extensions', '--disable-background-networking',
+				'--disable-component-update', '--disable-default-apps', '--disable-sync', '--metrics-recording-only',
+				'--disable-features=Translate,MediaRouter,OptimizationHints', '--renderer-process-limit=2',
+				'--js-flags=--max-old-space-size=256',
+			],
+		}).then(b => { browser = b; b.on('disconnected', () => { browser = null; }); return b; })
+			.finally(() => { launching = null; });
+	}
+	return launching;
+}
+// Close Chrome when idle so it holds no memory next to MySQL; the next capture relaunches it (about 1 s).
+function armIdle() {
+	clearTimeout(idleTimer);
+	idleTimer = setTimeout(() => {
+		if (running === 0 && waiting.length === 0 && browser) { const b = browser; browser = null; b.close().catch(() => {}); }
+	}, IDLE_MS);
 }
 
 async function capture(o) {
@@ -71,14 +95,18 @@ async function capture(o) {
 			try { u = new URL(req.url()); } catch (e) { return req.abort(); }
 			if (u.protocol === 'data:' || u.protocol === 'blob:') return req.continue();
 			if (!/^https?:$/.test(u.protocol) || privateHost(u.hostname)) return req.abort();
+			const host = u.hostname.toLowerCase();
+			const own = ALLOWED_HOSTS.includes(host);
 			// The top document (and any redirect of it) must stay on the allowed hosts.
-			if (req.isNavigationRequest() && req.frame() === page.mainFrame() && !ALLOWED_HOSTS.includes(u.hostname.toLowerCase())) return req.abort();
+			if (req.isNavigationRequest() && req.frame() === page.mainFrame() && !own) return req.abort();
+			if (SKIP_TYPES.has(req.resourceType())) return req.abort();
+			if (!own && !ASSET_HOSTS.includes(host)) return req.abort();
 			req.continue();
 		});
 		await page.goto(o.url, { waitUntil: 'networkidle2', timeout: o.timeout });
 		if (o.hide) await page.addStyleTag({ content: o.hide + '{display:none !important}' }).catch(() => {});
 		if (o.delay) await new Promise(r => setTimeout(r, o.delay));
-		return await page.screenshot({ type: o.type, fullPage: o.full, quality: o.type === 'jpeg' ? 85 : undefined });
+		return await page.screenshot({ type: o.type, fullPage: o.full, quality: o.type === 'jpeg' ? 85 : undefined, optimizeForSpeed: true });
 	} finally {
 		await ctx.close().catch(() => {});
 	}
@@ -90,7 +118,7 @@ function run(job) {
 	return new Promise((resolve, reject) => {
 		const go = () => {
 			running++;
-			job().then(resolve, reject).finally(() => { running--; const next = waiting.shift(); if (next) next(); });
+			job().then(resolve, reject).finally(() => { running--; const next = waiting.shift(); if (next) next(); else armIdle(); });
 		};
 		if (running < 1) go(); else waiting.push(go);
 	});

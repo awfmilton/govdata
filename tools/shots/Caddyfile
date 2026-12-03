@@ -1,4 +1,5 @@
-# HTTPS front for govdata-shots. The hostname needs a DNS A record pointing at govdata-serving.
+# HTTPS front for govdata-shots on govdata-serving. Needs a DNS A record for shots.govdata.ca. Port 80 stays open to all
+# only for the certificate (Let's Encrypt); the firewall limits 443 to the govdata.ca web server.
 shots.govdata.ca {
 	encode gzip
 	reverse_proxy 127.0.0.1:8090
