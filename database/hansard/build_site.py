@@ -248,6 +248,8 @@ def render(lang, d, kind, path, committee, meeting_no, rows, pols):
       f'<link rel="alternate" hreflang="{other}" href="{SITE_URL}/{other}/{path}">'
       f'<link rel="stylesheet" href="/hansard-share.css?v={ASSET_VERSION}">'
       f'<script defer src="/hansard-share.js?v={ASSET_VERSION}"></script>'
+      # Theme before first paint: the visitor's choice on any govdata.ca site (cookie pt-theme), dark by default.
+      '<script>document.documentElement.setAttribute("data-theme",(document.cookie.match(/(?:^|;\\s*)pt-theme=(light|dark)/)||[,"dark"])[1])</script>'
       f'<style>{CSS}</style></head><body>'
       f'<div class="free" role="note">{t["licence"]}</div><div class="w">'
       f'<nav><a href="{MAIN_URL}/">{t["back"]}</a><a href="/{lang}/">{t["search"]}</a><span class="sp"></span>'
