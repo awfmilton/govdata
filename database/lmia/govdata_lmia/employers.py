@@ -44,7 +44,8 @@ def _case_word(w: str, first: bool = False) -> str:
     core = re.sub(r'[^A-Za-z]', '', w)
     if core.upper() in ACRONYMS or (core and len(core) <= 4 and not re.search(r'[AEIOUY]', core.upper())):
         return w                                                       # KFC, DHL, BMO stay as they are
-    out = re.sub(r"[A-Za-z][A-Za-z']*", lambda m: m.group(0).capitalize(), w.lower())
+    out = re.sub(r"[^\W\d_](?:[^\W\d_]|')*", lambda m: m.group(0).capitalize(), w.lower())   # accents: Planète, not PlanèTe
+    out = re.sub(r"^(O')([a-z])", lambda m: m.group(1) + m.group(2).upper(), out)              # O'Neill
     return re.sub(r'^(Mc)([a-z])', lambda m: m.group(1) + m.group(2).upper(), out) if len(core) > 4 else out
 
 

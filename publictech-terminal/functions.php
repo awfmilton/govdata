@@ -15,6 +15,8 @@ define( 'PUBLICTECH_TERMINAL_VERSION', '1.2.1' );
 define( 'PUBLICTECH_TERMINAL_URL',     trailingslashit( get_stylesheet_directory_uri() ) );
 define( 'PUBLICTECH_TERMINAL_DIR',     trailingslashit( get_stylesheet_directory() ) );
 
+require_once PUBLICTECH_TERMINAL_DIR . 'inc/store.php';
+
 add_action( 'after_setup_theme', static function () {
 	// The child theme has its own text domain (~400 strings); load it so they
 	// can be translated. The parent theme loads 'publictech-core' separately —
