@@ -83,7 +83,7 @@ final class NLP_Search {
 
 	/** -> ['mode'=>'nlp','action'=>'search','sections'=>[...],'explanation'=>...] */
 	public function answer( string $question, string $only_table = '' ): array {
-		$catalog = AI_Search::instance()->catalog();
+		$catalog = AI_Search::instance()->catalog( true ); // grantconts only: NLP queries run on govdata-serving
 		if ( ! $catalog ) {
 			return [ 'error' => 'unavailable', 'message' => __( 'Search is temporarily unavailable.', 'publictech-core' ) ];
 		}

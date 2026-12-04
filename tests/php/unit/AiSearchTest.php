@@ -27,7 +27,9 @@ require_once dirname( __DIR__, 3 ) . '/publictech-core/inc/class-ai-search.php';
 final class AiSearchTest extends TestCase {
 
 	private function catalog(): array {
-		return [ 'tables' => [ [ 'name' => 'master_table' ], [ 'name' => 'parl_divisions' ], [ 'name' => 'parl_division_votes' ], [ 'name' => 'mps' ] ] ];
+		return [ 'tables' => [ [ 'name' => 'master_table' ], [ 'name' => 'parl_divisions' ], [ 'name' => 'parl_division_votes' ], [ 'name' => 'mps' ],
+			[ 'name' => 'bills', 'db' => 'bills' ], [ 'name' => 'bill_votes', 'db' => 'bills' ], [ 'name' => 'bill_member_votes', 'db' => 'bills' ],
+			[ 'name' => 'bill_texts', 'db' => 'bills' ], [ 'name' => 'politicians', 'db' => 'bills' ] ] ];
 	}
 
 	private function ok( string $sql ): string {
@@ -90,5 +92,18 @@ final class AiSearchTest extends TestCase {
 		$this->assertTrue( AI_Search::is_blocked( '2001:db8:1::5' ) );
 		$this->assertFalse( AI_Search::is_blocked( '2001:db9::1' ) );
 		$this->assertFalse( AI_Search::is_blocked( 'not-an-ip' ) );
+	}
+
+	public function test_bills_database_queries(): void {
+		// One database per query; bill tables run on govdata_bills.
+		$this->ok( "SELECT COUNT(*) AS n FROM bill_member_votes mv JOIN bill_votes v ON v.id = mv.vote_id JOIN politicians p ON p.politician_id = mv.politician_id WHERE p.name = 'Michelle Rempel Garner' AND v.on_bill = 1 AND mv.vote = 'Y'" );
+		$this->no( 'SELECT b.number, m.agreement_value FROM bills b JOIN master_table m ON m.recipient_legal_name = b.sponsor_name WHERE b.id = 5' );
+		// Full-text search is allowed on bill tables only.
+		$this->ok( "SELECT b.slug, COUNT(*) AS n FROM bill_texts t JOIN bills b ON b.id = t.bill_id WHERE MATCH(t.text_en) AGAINST('+refugee +claimant' IN BOOLEAN MODE) GROUP BY b.slug ORDER BY n DESC LIMIT 10" );
+		$this->no( "SELECT COUNT(*) AS n FROM master_table WHERE MATCH(description_eng) AGAINST('housing')" );
+		// Database prefixes are accepted for the two known databases and removed.
+		$r = $this->ok( 'SELECT COUNT(*) AS n FROM govdata_bills.bills WHERE outcome = \'law\'' );
+		$this->assertStringNotContainsString( 'govdata_bills.', $r );
+		$this->no( 'SELECT COUNT(*) AS n FROM otherdb.bills WHERE id = 1' );
 	}
 }

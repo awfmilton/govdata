@@ -403,7 +403,23 @@ final class AI_Search {
 	/* ---------- the catalog ---------- */
 
 	/** Schema catalog (tables, columns, indexes, category codes), cached 12 hours. */
-	public function catalog(): ?array {
+	/**
+	 * Tables the AI may query: grantconts (govdata-serving) plus, unless $grantconts_only, the bill tables in
+	 * govdata_bills (DreamHost), each marked 'db' => 'bills'. A query may use tables from one database only.
+	 */
+	public function catalog( bool $grantconts_only = false ): ?array {
+		$c = $this->grantconts_catalog();
+		if ( ! $c || $grantconts_only ) {
+			return $c;
+		}
+		$bills = Bills_DB::is_configured() ? Bills_DB::ai_catalog() : [];
+		if ( $bills ) {
+			$c['tables'] = array_merge( $c['tables'], $bills );
+		}
+		return $c;
+	}
+
+	private function grantconts_catalog(): ?array {
 		$c = get_transient( 'pt_ai_catalog' );
 		if ( is_array( $c ) && $c ) {
 			return $c;
@@ -437,7 +453,7 @@ final class AI_Search {
 				}
 				$cols[] = $s;
 			}
-			$out[] = '## ' . $t['name'] . ' (' . $t['kind'] . ', ~' . number_format( (int) $t['rows'] ) . ' rows)'
+			$out[] = '## ' . $t['name'] . ' (database ' . ( 'bills' === ( $t['db'] ?? '' ) ? 'govdata_bills' : 'grantconts' ) . ', ' . $t['kind'] . ', ~' . number_format( (int) $t['rows'] ) . ' rows)'
 				. ( $t['description'] ? "\n" . $t['description'] : '' )
 				. "\ncolumns: " . implode( '; ', $cols )
 				. ( $t['indexes'] ? "\nindexes: " . implode( '; ', $t['indexes'] ) : '' );
@@ -454,7 +470,14 @@ write the explanation from the schema only (what the query selects, how to read 
 never invent figures, names or findings, and never claim what the data shows.
 
 Choose one action:
-- "sql": a single MySQL 8 SELECT (or WITH ... SELECT) over the tables in the catalog below (database grantconts).
+- "sql": a single MySQL 8 SELECT (or WITH ... SELECT) over the tables in the catalog below. The catalog spans two
+  databases on different servers: grantconts (grants, aid, lobbying, MPs, Hansard, raw parliamentary tables) and
+  govdata_bills (bills, their text, House votes with vote_type, how each MP and party voted, debate links, Acts
+  amended, tags and AI notes). One query may use tables from ONE database only; they cannot be joined. For bills
+  and votes prefer govdata_bills (it says what each vote was about: use bill_votes.on_bill = 1 for votes on the
+  bill itself, and bill_tags.tag = 'immigration' for immigration bills). Match a person by surname or
+  partial name with LIKE on both politicians.name and politicians.current_name (people change names). In govdata_bills only, search bill text,
+  titles and AI notes with MATCH(...) AGAINST('...' IN BOOLEAN MODE) on the FULLTEXT indexes listed.
   Rules: read-only; no semicolons or comments; only tables in the catalog; give every output column a unique,
   readable alias in snake_case; end with ORDER BY and LIMIT 100 or less; prefer indexed columns and aggregates
   for large tables; amounts are CAD unless a column says otherwise; for current grant agreements use
@@ -532,6 +555,7 @@ TXT;
 	 * Defence in depth: the database account can only SELECT anyway.
 	 */
 	public static function validate_sql( string $sql, array $catalog ) {
+		self::$sql_db = 'grantconts';
 		$sql = trim( preg_replace( '/;\s*$/', '', trim( $sql ) ) );
 		if ( '' === $sql || strlen( $sql ) > 8000 ) {
 			return new \WP_Error( 'pt_sql', 'empty or too long' );
@@ -552,7 +576,7 @@ TXT;
 		if ( preg_match( '/\b(information_schema|mysql|performance_schema|sys)\s*\./i', $bare ) ) {
 			return new \WP_Error( 'pt_sql', 'system schema' );
 		}
-		if ( preg_match( '/\bcontent_(en|fr)\b\s*(NOT\s+)?(LIKE|RLIKE|REGEXP)\b|\bMATCH\s*\(/i', $bare ) ) {
+		if ( preg_match( '/\bcontent_(en|fr)\b\s*(NOT\s+)?(LIKE|RLIKE|REGEXP)\b/i', $bare ) ) {
 			return new \WP_Error( 'pt_sql', 'Hansard text search belongs to the Hansard action' );
 		}
 		if ( preg_match( '/\bOFFSET\b|\bLIMIT\s+\d+\s*,/i', $bare ) ) {
@@ -570,20 +594,34 @@ TXT;
 		}
 		$known = [];
 		foreach ( $catalog['tables'] as $t ) {
-			$known[ strtolower( $t['name'] ) ] = true;
+			$known[ strtolower( $t['name'] ) ] = 'bills' === ( $t['db'] ?? '' ) ? 'bills' : 'grantconts';
 		}
+		$dbs = [];
 		preg_match_all( '/\bWITH\s+(?:RECURSIVE\s+)?`?(\w+)`?\s+AS\b|,\s*`?(\w+)`?\s+AS\s*\(/i', $bare, $ctes );
 		$cte = array_change_key_case( array_flip( array_filter( array_merge( $ctes[1], $ctes[2] ) ) ) );
 		preg_match_all( '/\b(?:FROM|JOIN)\s+(?!\()`?(\w+)`?(?:\s*\.\s*`?(\w+)`?)?/i', $bare, $refs, PREG_SET_ORDER );
 		foreach ( $refs as $r ) {
 			$name = strtolower( isset( $r[2] ) && '' !== $r[2] ? $r[2] : $r[1] );
-			if ( isset( $r[2] ) && '' !== $r[2] && 'grantconts' !== strtolower( $r[1] ) ) {
+			if ( isset( $r[2] ) && '' !== $r[2] && ! in_array( strtolower( $r[1] ), [ 'grantconts', 'govdata_bills' ], true ) ) {
 				return new \WP_Error( 'pt_sql', 'other database ' . $r[1] );
 			}
 			if ( ! isset( $known[ $name ] ) && ! isset( $cte[ $name ] ) && 'dual' !== $name ) {
 				return new \WP_Error( 'pt_sql', 'unknown table ' . $name );
 			}
+			if ( isset( $known[ $name ] ) && ! isset( $cte[ $name ] ) ) {
+				$dbs[ $known[ $name ] ] = true;
+			}
 		}
+		if ( count( $dbs ) > 1 ) {
+			return new \WP_Error( 'pt_sql', 'tables from grantconts and govdata_bills cannot be joined in one query (different servers): use tables from one database' );
+		}
+		$db = $dbs ? (string) array_key_first( $dbs ) : 'grantconts';
+		if ( 'bills' !== $db && preg_match( '/\bMATCH\s*\(/i', $bare ) ) {
+			return new \WP_Error( 'pt_sql', 'full-text MATCH is only for govdata_bills tables; use the hansard action for what was said' );
+		}
+		self::$sql_db = $db;
+		// Database prefixes are not needed (each query runs on its own server); drop them.
+		$sql = preg_replace( '/\b(?:grantconts|govdata_bills)`?\s*\.\s*`?(?=\w)/i', '', $sql );
 		// Force a LIMIT of at most ROW_LIMIT on the outer query.
 		if ( preg_match( '/\bLIMIT\s+(\d+)\s*$/i', $sql, $lm ) ) {
 			if ( (int) $lm[1] > self::ROW_LIMIT ) {
@@ -648,7 +686,7 @@ TXT;
 
 	/** The first table in FROM (the one a raw result mostly comes from). */
 	public static function main_table( string $sql ): string {
-		return preg_match( '/\bFROM\s+(?!\()`?(?:grantconts`?\.`?)?(\w+)`?/i', $sql, $m ) ? strtolower( $m[1] ) : '';
+		return preg_match( '/\bFROM\s+(?!\()`?(?:(?:grantconts|govdata_bills)`?\.`?)?(\w+)`?/i', $sql, $m ) ? strtolower( $m[1] ) : '';
 	}
 
 	/**
@@ -694,16 +732,20 @@ TXT;
 
 	private static string $last_db_error = '';
 
+	/** Database of the last query validate_sql() accepted: grantconts or bills. */
+	private static string $sql_db = 'grantconts';
+
 	/** The last database error message (schema-level text only), for the model's one repair attempt. */
 	public static function last_db_error(): string {
 		return self::$last_db_error;
 	}
 
 	/** Run a validated query read-only, with a time limit; -> [fields, rows] or WP_Error. */
-	public static function run_sql( string $sql ) {
+	public static function run_sql( string $sql, ?string $db = null ) {
 		self::$last_db_error = '';
 		try {
-			$pdo = Multi_DB::instance()->connection( Riding_Cache_Warmer::source_alias() )->pdo();
+			$alias = 'bills' === ( $db ?? self::$sql_db ) ? Bills_DB::ALIAS : Riding_Cache_Warmer::source_alias();
+			$pdo   = Multi_DB::instance()->connection( $alias )->pdo();
 			$pdo->exec( 'SET SESSION MAX_EXECUTION_TIME = ' . self::QUERY_TIMEOUT_MS );
 			$pdo->exec( 'START TRANSACTION READ ONLY' );
 			try {

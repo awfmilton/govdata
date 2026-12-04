@@ -36,6 +36,7 @@ require_once PUBLICTECH_CORE_DIR . 'inc/class-company.php';
 require_once PUBLICTECH_CORE_DIR . 'inc/class-billing.php';
 require_once PUBLICTECH_CORE_DIR . 'inc/class-bills-db.php';
 require_once PUBLICTECH_CORE_DIR . 'inc/class-bills-sync.php';
+require_once PUBLICTECH_CORE_DIR . 'inc/class-bills-ai.php';
 require_once PUBLICTECH_CORE_DIR . 'inc/class-hansard.php';
 require_once PUBLICTECH_CORE_DIR . 'inc/class-ai-search.php';
 require_once PUBLICTECH_CORE_DIR . 'inc/class-markdown.php';
