@@ -250,3 +250,21 @@
 	.woocommerce-checkout form.checkout #order_review_heading { grid-column: 2; grid-row: 1; margin: 0 0 8px; }
 	.woocommerce-checkout form.checkout #order_review { grid-column: 2; grid-row: 2; }
 }
+
+
+/* Block-based cart and checkout (WooCommerce blocks): buttons match the site; the empty cart shows no "New in store". */
+.wp-block-woocommerce-cart .wp-block-button__link, .wp-block-woocommerce-checkout .wp-block-button__link, .wc-block-components-button:not(.is-link) {
+	background: var(--accent-soft); color: var(--accent); border: 1px solid var(--accent); border-radius: 3px;
+	font: 600 11px "Montserrat", sans-serif; letter-spacing: 0.14em; text-transform: uppercase; padding: 10px 16px; box-shadow: none; text-decoration: none;
+}
+.wp-block-woocommerce-cart .wp-block-button__link:hover, .wc-block-components-button:not(.is-link):hover { background: rgba(0,160,210,0.22); color: var(--accent); }
+.wp-block-woocommerce-empty-cart-block > .wp-block-heading:not(.wc-block-cart__empty-cart__title),
+.wp-block-woocommerce-empty-cart-block > .wp-block-separator,
+.wp-block-woocommerce-empty-cart-block > .wp-block-woocommerce-product-new { display: none; }
+
+/* Store policy page: docs-style text */
+.pt-store-doc .bd { max-width: 760px; font-size: 14px; line-height: 1.7; color: var(--ink-1); }
+.pt-store-doc .bd h2 { font-size: 16px; color: var(--ink-0); margin: 22px 0 8px; }
+.pt-store-doc .bd ul, .pt-store-doc .bd ol { padding-left: 20px; margin: 0 0 12px; }
+.pt-store-doc .bd li { margin: 4px 0; }
+.pt-store-doc .bd a { color: var(--accent); }

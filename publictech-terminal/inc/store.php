@@ -34,7 +34,7 @@ function pt_store_policy_line(): string {
 }
 
 add_action( 'wp_enqueue_scripts', static function () {
-	if ( ! pt_store_is_store_page() ) {
+	if ( ! pt_store_is_store_page() && ! is_page( 'store-policy' ) ) {
 		return;
 	}
 	wp_enqueue_style(
@@ -109,4 +109,13 @@ add_filter( 'woocommerce_get_terms_and_conditions_checkbox_text', static functio
 		__( 'I have read and agree to the %s. I understand that all sales are final.', 'publictech-terminal' ),
 		'<a href="' . esc_url( pt_store_policy_url() ) . '" target="_blank" rel="noopener">' . esc_html__( 'store policy', 'publictech-terminal' ) . '</a>'
 	);
+} );
+
+
+/** The store policy page reads like the site's docs pages. */
+add_filter( 'body_class', static function ( array $classes ): array {
+	if ( is_page( 'store-policy' ) ) {
+		$classes[] = 'pt-store-doc';
+	}
+	return $classes;
 } );
