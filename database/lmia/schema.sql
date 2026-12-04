@@ -34,7 +34,9 @@ CREATE TABLE IF NOT EXISTS lmia_rows (
   employer_raw       VARCHAR(400) NOT NULL,
   address_raw        VARCHAR(400) NULL,
   city               VARCHAR(120) NULL,
-  postal_code        CHAR(6) NULL COMMENT 'no space, upper case, when the address has one',
+  postal_code        CHAR(6) NULL COMMENT 'no space, upper case, when the address has all 6 characters',
+  fsa                CHAR(3) NULL COMMENT 'first 3 characters of the postal code, also when ESDC cut the code short',
+  foreign_address    TINYINT(1) NOT NULL DEFAULT 0 COMMENT '1 = the employer address is outside Canada (ESDC lists these under the last province heading)',
   noc_version        SMALLINT NULL COMMENT '2011 or 2021',
   noc_code           VARCHAR(5) NULL,
   noc_title          VARCHAR(300) NULL,
@@ -102,4 +104,14 @@ CREATE TABLE IF NOT EXISTS lmia_postal_geo (
   PRIMARY KEY (postal_code),
   KEY idx_riding (riding_number),
   KEY idx_place (province, place)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+-- Postal areas (first 3 characters of a postal code): centre and main riding, from GeoNames postal code points and
+-- the 2023 riding boundaries. Used when a row has only the first 3 characters (ESDC cut the code short) and to place
+-- sole proprietors at their neighbourhood rather than their own postal code.
+CREATE TABLE IF NOT EXISTS lmia_fsa_geo (
+  fsa CHAR(3) NOT NULL, lat DECIMAL(8,5) NOT NULL, lng DECIMAL(8,5) NOT NULL, place VARCHAR(120) NULL,
+  riding_number CHAR(5) NULL COMMENT 'riding holding most of the area''s postal code points (2023 order)',
+  riding_share DECIMAL(4,3) NULL COMMENT 'share of the area''s postal code points in that riding',
+  PRIMARY KEY (fsa), KEY idx_riding (riding_number)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;

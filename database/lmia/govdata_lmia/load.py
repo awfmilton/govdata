@@ -6,7 +6,7 @@ import pymysql
 from .config import Config
 
 COLS = ['file_id', 'row_no', 'outcome', 'year', 'quarter', 'span_quarters', 'province', 'stream', 'employer_raw', 'address_raw', 'city',
-        'postal_code', 'noc_version', 'noc_code', 'noc_title', 'incorporate_status', 'lmias', 'positions']
+        'postal_code', 'fsa', 'foreign_address', 'noc_version', 'noc_code', 'noc_title', 'incorporate_status', 'lmias', 'positions']
 
 
 def connect(cfg: Config):
@@ -62,7 +62,7 @@ def replace_file(con, res: dict, period: tuple, sha: str, rows: list[dict], stat
         batch = []
         for r in rows:
             batch.append((fid, r['row_no'], res['outcome'], year, quarter, span, r['province'], r['stream'], r['employer_raw'],
-                          r['address_raw'], r['city'], r['postal_code'], r['noc_version'], r['noc_code'], r['noc_title'],
+                          r['address_raw'], r['city'], r['postal_code'], r['fsa'], r['foreign_address'], r['noc_version'], r['noc_code'], r['noc_title'],
                           r['incorporate_status'], r['lmias'], r['positions']))
             if len(batch) >= 2000:
                 cur.executemany(sql, batch)

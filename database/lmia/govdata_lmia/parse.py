@@ -87,16 +87,41 @@ def to_int(v: str):
         return None
 
 
+FSA_RE = re.compile(r'\b([ABCEGHJ-NPRSTVXY]\d[ABCEGHJ-NPRSTV-Z])(?:\s*\d[ABCEGHJ-NPRSTV-Z]?\d?)?\s*$', re.I)
+PROV_TOKEN_RE = re.compile(r'(?:^|[\s,])(NL|PE|NS|NB|QC|ON|MB|SK|AB|BC|YT|NT|NU)\.?(?=[\s,]|$)')
+FOREIGN_RE = re.compile(r'\b(usa|u\.s\.a|united states|united kingdom|england|scotland|wales|ireland|germany|deutschland|france|'
+                        r'switzerland|netherlands|norway|denmark|sweden|finland|italy|spain|portugal|croatia|poland|singapore|'
+                        r'india|china|japan|korea|philippines|mexico|brazil|australia|new zealand|south africa|uae|dubai|'
+                        r'seattle|london|zurich|zagreb|houston|new york|singapore)\b', re.I)
+
+
 def split_address(addr: str, province: str):
+    """(city, postal_code, fsa, foreign). postal_code only when all 6 characters are there; fsa (first 3) also when
+    ESDC cut the code short ("J0G 1W"). foreign = the address has no Canadian postal area or province and looks foreign."""
+    addr = addr or ''
     m = POSTAL_RE.search(addr)
     postal = (m.group(1) + m.group(2)).upper() if m else None
+    f = FSA_RE.search(addr)
+    fsa = postal[:3] if postal else (f.group(1).upper() if f else None)
     city = None
     c = CITY_RE.search(addr)
     if c:
         city = c.group(1).strip(' ,.')
+    else:
+        # "yamaska, J0G1W0" or "Vimont Laval,, J0G 1W": the part before the postal code
+        rest = addr[:f.start()] if f else addr
+        rest = PROV_TOKEN_RE.sub(' ', rest)
+        parts = [p.strip(' ,.') for p in rest.split(',') if p.strip(' ,.')]
+        # a foreign postal code at the end ("Seattle, 98109", "Bathgate, EH48 2HR") is not the city
+        while parts and re.fullmatch(r'\d{3,6}|[A-Z]{1,2}\d{1,2}[A-Z]?\s*\d[A-Z]{2}', parts[-1], re.I):
+            parts.pop()
+        city = parts[-1] if parts else None
+    if city:
         # drop a street part when the city chunk still holds one ("Suite 511, St. John's")
-        city = re.sub(r'^.*\b(?:box|suite|unit|po box|rr\s*\d+)\b[^,]*,\s*', '', city, flags=re.I)
-    return city, postal
+        city = re.sub(r'^.*\b(?:box|suite|unit|po box|rr\s*\d+)\b[^,]*,\s*', '', city, flags=re.I) or None
+    foreign = bool(addr.strip()) and not fsa and not PROV_TOKEN_RE.search(addr) and (
+        bool(FOREIGN_RE.search(addr)) or bool(re.search(r'\b\d{4,5}\s*$|\b[A-Z]{1,2}\d{1,2}[A-Z]?\s*\d[A-Z]{2}\b', addr)))
+    return city, postal, fsa, foreign
 
 
 def split_noc(occ: str):
@@ -172,11 +197,12 @@ def parse_file(path: str) -> tuple[list[dict], dict]:
         if not employer or not row_prov:
             stats['skipped'] += 1
             continue
-        city, postal = split_address(address, row_prov)
+        city, postal, fsa, foreign = split_address(address, row_prov)
         noc_v, noc_code, noc_title = split_noc(get('occupation')) if 'occupation' in cols else (None, None, None)
         out.append({
             'row_no': i + 1, 'province': row_prov, 'stream': norm_stream(stream), 'employer_raw': employer[:400],
             'address_raw': address[:400] or None, 'city': city[:120] if city else None, 'postal_code': postal,
+            'fsa': fsa, 'foreign_address': int(foreign),
             'noc_version': noc_v, 'noc_code': noc_code, 'noc_title': (noc_title or '')[:300] or None,
             'incorporate_status': (get('incorporate') or None) and get('incorporate')[:60],
             'lmias': to_int(get('lmias')) if 'lmias' in cols else None, 'positions': pos,
