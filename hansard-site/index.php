@@ -60,6 +60,7 @@ header('Cache-Control: public, max-age=300');
 <html lang="<?= $lang ?>"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title><?= $e(($p['q'] !== '' ? $p['q'] . ' · ' : '') . $L['title']) ?> · govdata.ca</title>
 <link rel="alternate" hreflang="<?= $other ?>" href="/<?= $other ?>/<?= $e($qs([])) ?>">
+<link rel="stylesheet" href="/hansard-share.css?v=2"><script defer src="/hansard-share.js?v=2"></script>
 <?php if ($res) : ?><meta name="robots" content="noindex,follow"><?php endif; ?>
 <style>
 :root{--bg:#fff;--fg:#1b1f24;--mut:#5b6470;--line:#e3e6ea;--acc:#0b5cad;--note:#eef6ee;--noteb:#9cc79c;--mark:#fff1a8;--field:#fff}

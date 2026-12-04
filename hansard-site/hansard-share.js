@@ -1,3 +1,76 @@
+/* Site chrome shared with www.govdata.ca: the visitor's theme (cookie pt-theme on .govdata.ca, dark by default like
+ * www) and the main site's header with its menu (GET www.govdata.ca/wp-json/publictech/v1/site-nav, cached for an hour
+ * in sessionStorage). A menu edit in WordPress shows here without rebuilding any page. */
+(function () {
+	'use strict';
+	var D = document, H = D.documentElement;
+	var FR = H.lang === 'fr';
+	function cookieTheme() { var m = D.cookie.match(/(?:^|;\s*)pt-theme=(light|dark)/); return m ? m[1] : null; }
+	function setTheme(mode, remember) {
+		H.setAttribute('data-theme', mode);
+		if (remember) D.cookie = 'pt-theme=' + mode + '; Domain=.govdata.ca; Path=/; Max-Age=31536000; SameSite=Lax; Secure';
+		var b = D.getElementById('gd-theme');
+		if (b) { b.textContent = mode === 'light' ? '◑' : '◐'; b.setAttribute('aria-pressed', mode === 'light' ? 'true' : 'false'); }
+	}
+	setTheme(cookieTheme() || 'dark', false);
+	if (/[?&]pt_share=/.test(location.search)) return;            // the share card layout has no header
+
+	function el(tag, attrs, text) {
+		var e = D.createElement(tag);
+		for (var k in attrs) if (attrs.hasOwnProperty(k)) e.setAttribute(k, attrs[k]);
+		if (text != null) e.textContent = text;
+		return e;
+	}
+	function build(items) {
+		if (D.querySelector('.gd-top')) return;
+		var top = el('header', { 'class': 'gd-top' });
+		var brand = el('a', { 'class': 'gd-brand', href: 'https://www.govdata.ca/' });
+		brand.appendChild(el('span', { 'class': 'gd-mark', 'aria-hidden': 'true' }));
+		brand.appendChild(D.createTextNode('GOVDATA'));
+		top.appendChild(brand);
+		// A div with the navigation role: the page's own nav{} rule (its small link bar) must not style the menu
+		var menu = el('div', { 'class': 'gd-menu', role: 'navigation', 'aria-label': FR ? 'Menu principal' : 'Main menu' });
+		(items || []).forEach(function (it) {
+			if (!it || !it.url || !/^https:\/\/(www\.)?govdata\.ca\//.test(it.url)) return;
+			var li = el('div', { 'class': 'gd-item' });
+			li.appendChild(el('a', { href: it.url }, it.title));
+			if (it.children && it.children.length) {
+				var sub = el('div', { 'class': 'gd-sub' });
+				it.children.forEach(function (c) { if (c && /^https:\/\/(www\.)?govdata\.ca\//.test(c.url)) sub.appendChild(el('a', { href: c.url }, c.title)); });
+				li.appendChild(sub);
+			}
+			menu.appendChild(li);
+		});
+		var tools = el('span', { 'class': 'gd-tools' });
+		var burger = el('button', { 'class': 'gd-btn gd-burger', type: 'button', 'aria-expanded': 'false' }, FR ? 'Menu' : 'Menu');
+		burger.addEventListener('click', function () { var o = top.classList.toggle('open'); burger.setAttribute('aria-expanded', o ? 'true' : 'false'); });
+		var theme = el('button', { 'class': 'gd-btn', id: 'gd-theme', type: 'button', title: FR ? 'Thème clair ou sombre' : 'Light or dark theme' });
+		theme.addEventListener('click', function () { setTheme(H.getAttribute('data-theme') === 'light' ? 'dark' : 'light', true); });
+		tools.appendChild(burger);
+		tools.appendChild(theme);
+		top.appendChild(tools);
+		top.appendChild(menu);
+		D.body.insertBefore(top, D.body.firstChild);
+		setTheme(H.getAttribute('data-theme') || 'dark', false);
+	}
+	function start() {
+		var key = 'gd-site-nav', cached = null;
+		try { cached = JSON.parse(sessionStorage.getItem(key) || 'null'); } catch (e) {}
+		if (cached && cached.t > Date.now() - 3600e3) { build(cached.items); return; }
+		build([]);                                                 // brand and theme at once; the menu fills in
+		fetch('https://www.govdata.ca/wp-json/publictech/v1/site-nav', { credentials: 'omit' })
+			.then(function (r) { return r.ok ? r.json() : null; })
+			.then(function (d) {
+				if (!d || !d.items) return;
+				try { sessionStorage.setItem(key, JSON.stringify({ t: Date.now(), items: d.items })); } catch (e) {}
+				var old = D.querySelector('.gd-top'); if (old) old.remove();
+				build(d.items);
+			})
+			.catch(function () {});
+	}
+	if (D.readyState === 'loading') D.addEventListener('DOMContentLoaded', start); else start();
+})();
+
 /* Share a speech on hansard.govdata.ca: a small share icon inside each speech, a menu (copy link, device share
  * sheet, X, Facebook, LinkedIn, Reddit, Bluesky, email) for a short link https://www.govdata.ca/s/{code}/ whose
  * preview picture is that speech as a govdata card (Share_Cards in publictech-core on www.govdata.ca).
