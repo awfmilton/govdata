@@ -38,6 +38,7 @@ final class Public_Summary {
 		add_action( 'wp_head', [ $this, 'head' ], 4 );
 		if ( defined( 'WP_CLI' ) && WP_CLI ) {
 			\WP_CLI::add_command( 'govdata-summaries generate', [ $this, 'cli' ] );
+			\WP_CLI::add_command( 'govdata-gemini batch', [ Gemini::class, 'cli_batch' ] );
 		}
 	}
 
