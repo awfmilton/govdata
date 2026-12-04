@@ -21,15 +21,65 @@
 		if (/^https:\/\/(hansard\.govdata\.ca|www\.govdata\.ca)\//.test(s)) return '<a href="' + esc(s) + '">' + esc(s.replace(/^https:\/\//, '')) + '</a>';
 		return esc(s.length > 300 ? s.slice(0, 300) + '…' : s);
 	}
+	/*
+	 * Reading format (the CSV keeps the exact values): money columns as $1,234,567, counts with separators, numbers
+	 * right-aligned, and a "Total of these rows" line for money columns only. Averages, rates, shares, years, ids and
+	 * counts are never added up.
+	 */
+	var NO_SUM = /(avg|average|mean|median|rate|pct|percent|share|ratio|per_|_per|min_|max_|^min|^max|year|fiscal|quarter|month|date|_id$|^id$|rank|number_code|code$|riding_number|postal)/i;
+	var MONEY = /(^|_)(cad|usd|dollars?|amount|amt|value|spend|spent|spending|cost|costs|disbursed|disbursement|funding|budget|price|revenue|salary|wage|wages|grants?|contributions?|aid|oda|expenses?|expenditures?|paid|payments?)(_|$)/i;
+	var COUNT = /(^|_)(count|n|num|number|projects|rows|votes|bills|positions|lmias|employers|agreements|recipients|claims|people|persons|admissions|permits|mps|members|speeches|statements|records)(_|$)/i;
+	function isNum(v) { return v != null && v !== '' && /^-?\d+(\.\d+)?$/.test(String(v).trim()); }
+	function kinds(fields, rows) {
+		var k = {};
+		fields.forEach(function (f) {
+			var vals = rows.map(function (r) { return r[f]; }).filter(function (v) { return v != null && v !== ''; });
+			var numeric = vals.length && vals.every(isNum);
+			if (!numeric) { k[f] = 'text'; return; }
+			if (NO_SUM.test(f)) { k[f] = /year|fiscal|quarter|_id$|^id$|code|postal|riding_number/i.test(f) ? 'plain' : 'number'; return; }
+			if (MONEY.test(f)) { k[f] = 'money'; return; }
+			k[f] = COUNT.test(f) && vals.every(function (v) { return /^-?\d+$/.test(String(v)); }) ? 'count' : 'number';
+		});
+		return k;
+	}
+	function fmt(v, kind) {
+		if (v == null || v === '') return null;
+		var n = Number(v);
+		if (kind === 'money') return (n < 0 ? '-$' : '$') + Math.abs(n).toLocaleString('en-CA', { maximumFractionDigits: Math.abs(n) >= 1000 ? 0 : 2, minimumFractionDigits: 0 });
+		if (kind === 'count') return n.toLocaleString('en-CA');
+		if (kind === 'number') return n.toLocaleString('en-CA', { maximumFractionDigits: 4 });
+		return String(v);
+	}
 	function table(fields, rows) {
 		if (!rows || !rows.length) return '<p class="dim">No rows.</p>';
 		fields = fields && fields.length ? fields : Object.keys(rows[0]);
-		var th = 'text-align:left;padding:4px 8px 4px 0;border-bottom:1px solid var(--ink-3);color:var(--ink-2);font-weight:normal;white-space:nowrap';
+		var k = kinds(fields, rows);
+		var num = function (f) { return k[f] === 'money' || k[f] === 'count' || k[f] === 'number'; };
+		var th = 'padding:4px 8px 4px 0;border-bottom:1px solid var(--ink-3);color:var(--ink-2);font-weight:normal;white-space:nowrap';
 		var td = 'padding:4px 8px 4px 0;border-bottom:1px solid var(--ink-3);vertical-align:top';
+		var align = function (f) { return num(f) ? ';text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap' : ';text-align:left'; };
+		var show = function (v, f) { var s = num(f) ? fmt(v, k[f]) : v; return cell(s); };
+		// Only money is added up: counts can overlap between rows (a project active in several years is counted in each).
+		var sums = fields.filter(function (f) { return k[f] === 'money'; });
+		var total = '';
+		// The query already returned a total (a "Total" row, or a ROLLUP row with an empty label): do not add another.
+		var hasTotal = rows.some(function (r) {
+			return fields.some(function (f) { return k[f] === 'text' && /^(grand\s+)?totals?\b|^all\b/i.test(String(r[f] == null ? '' : r[f]).trim()); }) ||
+				fields.filter(function (f) { return !num(f); }).every(function (f) { return r[f] == null; });
+		});
+		if (rows.length > 1 && sums.length && !hasTotal) {
+			var labelAt = fields.findIndex(function (f) { return !num(f); });
+			total = '<tr style="font-weight:600">' + fields.map(function (f, i) {
+				var t = '';
+				if (sums.indexOf(f) >= 0) t = esc(fmt(rows.reduce(function (a, r) { return a + (isNum(r[f]) ? Number(r[f]) : 0); }, 0), k[f]));
+				else if (i === (labelAt < 0 ? 0 : labelAt)) t = 'Total of these rows';
+				return '<td style="' + td + align(f) + ';border-top:1px solid var(--ink-2)">' + t + '</td>';
+			}).join('') + '</tr>';
+		}
 		return '<div style="overflow-x:auto"><table class="pt-data-table" style="width:100%;border-collapse:collapse;font-size:11px"><thead><tr>' +
-			fields.map(function (f) { return '<th style="' + th + '">' + esc(f) + '</th>'; }).join('') + '</tr></thead><tbody>' +
-			rows.map(function (r) { return '<tr>' + fields.map(function (f) { return '<td style="' + td + '">' + cell(r[f]) + '</td>'; }).join('') + '</tr>'; }).join('') +
-			'</tbody></table></div>';
+			fields.map(function (f) { return '<th style="' + th + align(f) + '">' + esc(f) + '</th>'; }).join('') + '</tr></thead><tbody>' +
+			rows.map(function (r) { return '<tr>' + fields.map(function (f) { return '<td style="' + td + align(f) + '">' + show(r[f], f) + '</td>'; }).join('') + '</tr>'; }).join('') +
+			total + '</tbody></table></div>';
 	}
 	function csvLink(fields, rows) {
 		fields = fields && fields.length ? fields : (rows[0] ? Object.keys(rows[0]) : []);
@@ -93,7 +143,7 @@
 			' <span class="dim">(The query matched ' + esc(d.withheld_rows) + '+ rows.)</span></p>';
 		if (d.rows && !d.withheld) {
 			h += '<p class="dim mono" style="font-size:11px;margin:8px 0 4px">' + d.rows.length + ' row' + (d.rows.length === 1 ? '' : 's') +
-				(d.rows.length >= (d.row_limit || 100) ? ' (the limit; the query may have more)' : '') + ' · raw data, as returned by the database' +
+				(d.rows.length >= (d.row_limit || 100) ? ' (the limit; the query may have more)' : '') + ' · amounts formatted for reading; the CSV has the exact values' +
 				(d.rows.length ? ' · ' + csvLink(d.fields, d.rows) : '') + '</p>' + table(d.fields, d.rows);
 		}
 		if (d.search_url) h += '<p style="margin:8px 0 0"><a href="' + esc(d.search_url) + '">Open this search in Hansard →</a></p>';
