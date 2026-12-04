@@ -41,6 +41,7 @@ require_once PUBLICTECH_CORE_DIR . 'inc/class-hansard.php';
 require_once PUBLICTECH_CORE_DIR . 'inc/class-ai-search.php';
 require_once PUBLICTECH_CORE_DIR . 'inc/class-markdown.php';
 require_once PUBLICTECH_CORE_DIR . 'inc/class-site-docs.php';
+require_once PUBLICTECH_CORE_DIR . 'inc/class-agents.php';
 require_once PUBLICTECH_CORE_DIR . 'inc/class-terms.php';
 require_once PUBLICTECH_CORE_DIR . 'inc/class-nlp-search.php';
 require_once PUBLICTECH_CORE_DIR . 'inc/class-map-cache.php';
@@ -119,6 +120,7 @@ add_action( 'after_setup_theme', static function () {
 	\PublicTech\Core\Bills_DB::register();
 	\PublicTech\Core\Bills_Sync::register_cli();
 	\PublicTech\Core\Site_Docs::instance();
+	\PublicTech\Core\Agents::instance();
 	\PublicTech\Core\Terms::instance();
 	\PublicTech\Core\Analytics::instance();
 	\PublicTech\Core\Captcha_Admin::instance();

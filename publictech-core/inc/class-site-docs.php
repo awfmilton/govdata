@@ -174,6 +174,7 @@ final class Site_Docs {
 		$tiers = $mcp_tiers ? implode( ', ', $mcp_tiers ) : 'none';
 		$out   = "# govdata.ca\n\n";
 		$out  .= "> Canadian public data, linked and searchable: federal grants and contributions, Members of Parliament (expenses, votes, bills, lobbying), Hansard (House of Commons debates since 1994, English and French), immigration since 1964, foreign aid and country pages.\n>\n> govdata.ca is a product made by tbay.tk LLC, based in Helena, Montana.\n\n";
+		$out  .= "Agent guide, all in one file: {$base}/agents.md (web page: {$base}/agents/)\n\n";
 		$out  .= "## Rules for AI agents (read before anything else)\n\n";
 		$out  .= "- The documentation below is open to everyone: no key, no account.\n";
 		$out  .= "- Data access by API or MCP needs an API key from a tier with MCP access (as configured today: {$tiers}) AND acceptance of the terms, version {$terms_version}. Read the terms first: MCP tool get_terms, or GET {$base}/wp-json/{$ns}/terms. After your user agrees, accept with MCP tool accept_terms {\"version\":\"{$terms_version}\",\"confirmed_by_user\":true} or POST {$base}/wp-json/{$ns}/terms/accept with the key and the same body.\n";
