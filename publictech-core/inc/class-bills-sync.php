@@ -59,6 +59,31 @@ final class Bills_Sync {
 					$s->run( $only );
 					\WP_CLI::success( 'Sync complete.' );
 				}
+				/**
+				 * Write AI insights (Gemini) for bills.
+				 *
+				 * [--tag=<tag>]
+				 * : Only bills with this tag, e.g. immigration.
+				 * [--ids=<ids>]
+				 * : Comma list of bill ids.
+				 * [--limit=<n>]
+				 * : At most this many bills.
+				 * [--force]
+				 * : Redo bills whose input has not changed.
+				 * [--dry-run]
+				 * : Show what would be sent, call nothing.
+				 */
+				public function summarize( $args, $assoc ): void {
+					$r = ( new Bills_AI( [ \WP_CLI::class, 'log' ] ) )->run( [
+						'tag'     => $assoc['tag'] ?? '',
+						'ids'     => isset( $assoc['ids'] ) ? array_map( 'intval', explode( ',', (string) $assoc['ids'] ) ) : [],
+						'limit'   => (int) ( $assoc['limit'] ?? 0 ),
+						'force'   => isset( $assoc['force'] ),
+						'dry_run' => isset( $assoc['dry-run'] ),
+					] );
+					\WP_CLI::success( sprintf( 'done %d, skipped %d (unchanged), failed %d; dash fixes %d; evidence dropped (not verbatim) %d',
+						$r['done'], $r['skipped'], $r['failed'], $r['dash_fixes'], $r['unverified'] ) );
+				}
 				/** Row counts and last sync times. */
 				public function status(): void {
 					foreach ( ( new Bills_Sync() )->status() as $k => $v ) {
@@ -137,9 +162,11 @@ final class Bills_Sync {
 			'politicians' => "CREATE TABLE IF NOT EXISTS politicians (
 				politician_id INT NOT NULL,
 				name VARCHAR(200) NOT NULL,
+				current_name VARCHAR(200) NULL,
 				slug VARCHAR(120) NULL,
 				PRIMARY KEY (politician_id),
-				KEY idx_name (name)
+				KEY idx_name (name),
+				KEY idx_current_name (current_name)
 			) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci",
 
 			'parties' => "CREATE TABLE IF NOT EXISTS parties (
@@ -254,6 +281,10 @@ final class Bills_Sync {
 		foreach ( $tables as $name => $sql ) {
 			$this->dst->exec( $sql );
 		}
+		$has = (int) $this->dst->query( "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'politicians' AND column_name = 'current_name'" )->fetchColumn();
+		if ( ! $has ) {
+			$this->dst->exec( 'ALTER TABLE politicians ADD COLUMN current_name VARCHAR(200) NULL AFTER name, ADD KEY idx_current_name (current_name)' );
+		}
 		$this->log( 'Schema: ' . count( $tables ) . ' tables present.' );
 	}
 
@@ -352,6 +383,27 @@ final class Bills_Sync {
 		$n += $this->page( 'SELECT id, name_en, short_name_en FROM op_core_party WHERE id > {after} ORDER BY id', 'id', 0, function ( $rows ) {
 			$this->upsert( 'parties', array_map( static fn( $r ) => [ 'party_id' => (int) $r['id'], 'name_en' => $r['name_en'], 'short_en' => $r['short_name_en'] ], $rows ), [ 'party_id' ] );
 		} );
+		return $n + $this->current_names();
+	}
+
+	/**
+	 * openparliament keeps the name an MP was first elected under (e.g. "Michelle Rempel"); govdata's MP pages carry
+	 * the current one ("Michelle Rempel Garner") with op_politician_id. Copy it so searches find either.
+	 */
+	private function current_names(): int {
+		global $wpdb;
+		$rows = $wpdb->get_results( "SELECT p.post_title AS name, m.meta_value AS pid FROM {$wpdb->posts} p
+			JOIN {$wpdb->postmeta} m ON m.post_id = p.ID AND m.meta_key = 'op_politician_id'
+			WHERE p.post_type = 'member-parliament' AND p.post_status = 'publish' AND m.meta_value REGEXP '^[0-9]+$'", ARRAY_A );
+		$st = $this->dst->prepare( 'UPDATE politicians SET current_name = ? WHERE politician_id = ?' );
+		$n  = 0;
+		foreach ( (array) $rows as $r ) {
+			$name = trim( wp_strip_all_tags( html_entity_decode( (string) $r['name'], ENT_QUOTES ) ) );
+			if ( '' !== $name ) {
+				$st->execute( [ $name, (int) $r['pid'] ] );
+				$n += $st->rowCount();
+			}
+		}
 		return $n;
 	}
 
