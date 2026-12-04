@@ -75,6 +75,11 @@ final class Access_Gate {
 	/* ---------- classification ---------- */
 
 	public function is_data_page(): bool {
+		// The Data Store (WooCommerce shop, product, cart, checkout, account) sells files. It is never a data page,
+		// and buyers must never be stopped on it.
+		if ( function_exists( 'is_woocommerce' ) && ( is_woocommerce() || is_cart() || is_checkout() || is_account_page() ) ) {
+			return (bool) apply_filters( 'publictech_gate_is_data_page', false );
+		}
 		$is = is_singular( self::DATA_POST_TYPES );
 		if ( ! $is && is_page() ) {
 			foreach ( self::DATA_TEMPLATES as $tpl ) {

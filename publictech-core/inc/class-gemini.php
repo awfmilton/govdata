@@ -84,4 +84,76 @@ final class Gemini {
 		$text = (string) preg_replace( '/,\s*([,.;:])/u', '$1', $text );
 		return [ strtr( $text, $hold ), (int) $n ];
 	}
+
+	/**
+	 * Batch job for WP-CLI: send items to Gemini in groups and write one JSON line per result.
+	 *
+	 *   wp govdata-gemini batch --system=<file> --schema=<file> --in=<items.jsonl> --out=<results.jsonl> [--size=150]
+	 *
+	 * Each input line is a JSON object with an "id". A group is sent as {"items":[...]} after the prompt; the model must
+	 * answer {"results":[{"id":...,...}]} matching --schema (the schema of ONE result object). Results whose id was not
+	 * in the group are dropped; ids the model skipped are retried once, then reported. Resumable: ids already in --out
+	 * are skipped.
+	 */
+	public static function cli_batch( $args, $assoc ): void {
+		foreach ( [ 'system', 'schema', 'in', 'out' ] as $k ) {
+			if ( empty( $assoc[ $k ] ) ) {
+				\WP_CLI::error( "--$k is required" );
+			}
+		}
+		$prompt = (string) file_get_contents( $assoc['system'] );
+		$one    = json_decode( (string) file_get_contents( $assoc['schema'] ), true );
+		if ( ! $prompt || ! is_array( $one ) ) {
+			\WP_CLI::error( 'prompt or schema file unreadable' );
+		}
+		$schema = [ 'type' => 'OBJECT', 'properties' => [ 'results' => [ 'type' => 'ARRAY', 'items' => $one ] ], 'required' => [ 'results' ] ];
+		$done   = [];
+		if ( is_readable( $assoc['out'] ) ) {
+			foreach ( file( $assoc['out'], FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES ) as $l ) {
+				$r = json_decode( $l, true );
+				if ( isset( $r['id'] ) ) {
+					$done[ (string) $r['id'] ] = true;
+				}
+			}
+		}
+		$items = [];
+		foreach ( file( $assoc['in'], FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES ) as $l ) {
+			$r = json_decode( $l, true );
+			if ( isset( $r['id'] ) && ! isset( $done[ (string) $r['id'] ] ) ) {
+				$items[] = $r;
+			}
+		}
+		$size = max( 1, min( 400, (int) ( $assoc['size'] ?? 150 ) ) );
+		$out  = fopen( $assoc['out'], 'a' );
+		$miss = [];
+		$n    = 0;
+		foreach ( array_chunk( $items, $size ) as $g => $group ) {
+			foreach ( [ $group, null ] as $attempt => $send ) {
+				if ( null === $send ) {
+					$send = array_values( array_filter( $group, static fn( $it ) => isset( $miss[ (string) $it['id'] ] ) ) );
+					if ( ! $send ) {
+						break;
+					}
+				}
+				$res = self::json( $prompt, wp_json_encode( [ 'items' => $send ], JSON_UNESCAPED_UNICODE ), $schema, 32768, 1024 );
+				$want = array_flip( array_map( static fn( $it ) => (string) $it['id'], $send ) );
+				if ( ! is_wp_error( $res ) ) {
+					foreach ( (array) ( $res['results'] ?? [] ) as $r ) {
+						$id = (string) ( $r['id'] ?? '' );
+						if ( isset( $want[ $id ] ) ) {
+							fwrite( $out, wp_json_encode( $r, JSON_UNESCAPED_UNICODE ) . "\n" );
+							unset( $want[ $id ], $miss[ $id ] );
+							++$n;
+						}
+					}
+				}
+				foreach ( array_keys( $want ) as $id ) {
+					$miss[ (string) $id ] = true;
+				}
+			}
+			\WP_CLI::log( sprintf( 'group %d: %d results so far, %d missing', $g + 1, $n, count( $miss ) ) );
+		}
+		fclose( $out );
+		\WP_CLI::success( "$n results written; " . count( $miss ) . ' ids without a result' . ( $miss ? ': ' . implode( ',', array_slice( array_keys( $miss ), 0, 20 ) ) : '' ) );
+	}
 }

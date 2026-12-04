@@ -83,3 +83,23 @@ CREATE TABLE IF NOT EXISTS lmia_locations (
   KEY idx_postal (postal_code),
   KEY idx_city (province, city)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+-- One row per postal code that appears in the LMIA lists. Built by database/lmia/geo (see README there):
+-- coordinates and community from GeoNames postal codes (CC BY 4.0), riding from Statistics Canada's postal code to
+-- 2023 federal riding file (pcbfr), or point-in-polygon on the 2023 boundaries when the code is not in it.
+CREATE TABLE IF NOT EXISTS lmia_postal_geo (
+  postal_code    CHAR(6) NOT NULL,
+  province       CHAR(2) NOT NULL,
+  lat            DECIMAL(8,5) NULL,
+  lng            DECIMAL(8,5) NULL,
+  place          VARCHAR(120) NULL COMMENT 'community name (GeoNames)',
+  geo_precision  ENUM('postal','fsa','none') NOT NULL COMMENT 'postal = postal code point; fsa = centre of the first 3 characters only',
+  riding_number  CHAR(5) NULL COMMENT '2023 representation order',
+  riding_shares  VARCHAR(400) NULL COMMENT 'JSON [[riding, population weight]...] when the code spans ridings',
+  riding_method  ENUM('pcbfr','point','') NOT NULL DEFAULT '',
+  fsa_lat        DECIMAL(8,5) NULL COMMENT 'centre of the postal area (first 3 characters): used for sole proprietors',
+  fsa_lng        DECIMAL(8,5) NULL,
+  PRIMARY KEY (postal_code),
+  KEY idx_riding (riding_number),
+  KEY idx_place (province, place)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
