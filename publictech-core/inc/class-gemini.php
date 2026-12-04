@@ -156,4 +156,67 @@ final class Gemini {
 		fclose( $out );
 		\WP_CLI::success( "$n results written; " . count( $miss ) . ' ids without a result' . ( $miss ? ': ' . implode( ',', array_slice( array_keys( $miss ), 0, 20 ) ) : '' ) );
 	}
+
+	/**
+	 * Video with Gemini Omni (Interactions API), for WP-CLI:
+	 *
+	 *   wp govdata-gemini video --prompt-file=<txt> --out=<mp4> [--images=a.png,b.jpg] [--video=in.mp4]
+	 *       [--duration=4] [--aspect=9:16] [--resolution=1080p] [--model=gemini-omni-1.2-flash]
+	 *
+	 * --images are reference images (up to 6); --video is a clip to edit (15 seconds or less). The prompt is plain text.
+	 */
+	public static function cli_video( $args, $assoc ): void {
+		foreach ( [ 'prompt-file', 'out' ] as $k ) {
+			if ( empty( $assoc[ $k ] ) ) {
+				\WP_CLI::error( "--$k is required" );
+			}
+		}
+		$key = defined( 'PUBLICTECH_GEMINI_API_KEY' ) ? (string) PUBLICTECH_GEMINI_API_KEY : '';
+		if ( '' === $key ) {
+			\WP_CLI::error( 'Gemini key not configured' );
+		}
+		$model  = preg_match( '/^[a-z0-9.\-]+$/', (string) ( $assoc['model'] ?? '' ) ) ? (string) $assoc['model'] : 'gemini-omni-1.2-flash';
+		$input  = [];
+		$mime   = [ 'png' => 'image/png', 'jpg' => 'image/jpeg', 'jpeg' => 'image/jpeg', 'webp' => 'image/webp', 'mp4' => 'video/mp4' ];
+		$add    = static function ( string $path, string $type ) use ( &$input, $mime ) {
+			$ext = strtolower( pathinfo( $path, PATHINFO_EXTENSION ) );
+			if ( ! is_readable( $path ) || ! isset( $mime[ $ext ] ) ) {
+				\WP_CLI::error( "unreadable or unsupported file: $path" );
+			}
+			$input[] = [ 'type' => $type, 'mime_type' => $mime[ $ext ], 'data' => base64_encode( (string) file_get_contents( $path ) ) ];
+		};
+		if ( ! empty( $assoc['video'] ) ) {
+			$add( (string) $assoc['video'], 'video' );
+		}
+		foreach ( array_filter( explode( ',', (string) ( $assoc['images'] ?? '' ) ) ) as $img ) {
+			$add( trim( $img ), 'image' );
+		}
+		$input[] = [ 'type' => 'text', 'text' => (string) file_get_contents( (string) $assoc['prompt-file'] ) ];
+		$format  = [ 'type' => 'video', 'aspect_ratio' => (string) ( $assoc['aspect'] ?? '9:16' ), 'resolution' => (string) ( $assoc['resolution'] ?? '1080p' ) ];
+		if ( empty( $assoc['video'] ) ) {
+			$format['duration'] = max( 3, min( 15, (int) ( $assoc['duration'] ?? 6 ) ) ) . 's';
+		}
+		$body = [ 'model' => $model, 'input' => [ [ 'type' => 'user_input', 'content' => $input ] ], 'response_format' => $format ];
+		$t    = microtime( true );
+		$res  = wp_remote_post( 'https://generativelanguage.googleapis.com/v1beta/interactions', [
+			'timeout' => 900,
+			'headers' => [ 'Content-Type' => 'application/json', 'x-goog-api-key' => $key ],
+			'body'    => wp_json_encode( $body ),
+		] );
+		$code = is_wp_error( $res ) ? 0 : (int) wp_remote_retrieve_response_code( $res );
+		if ( 200 !== $code ) {
+			\WP_CLI::error( 'HTTP ' . $code . ': ' . ( is_wp_error( $res ) ? $res->get_error_message() : substr( (string) wp_remote_retrieve_body( $res ), 0, 600 ) ) );
+		}
+		$j = json_decode( (string) wp_remote_retrieve_body( $res ), true );
+		foreach ( (array) ( $j['steps'] ?? [] ) as $step ) {
+			foreach ( (array) ( $step['content'] ?? [] ) as $c ) {
+				if ( 'video' === ( $c['type'] ?? '' ) && ! empty( $c['data'] ) ) {
+					file_put_contents( (string) $assoc['out'], base64_decode( (string) $c['data'] ) );
+					\WP_CLI::success( sprintf( 'saved %s (%d bytes) in %ds, status %s', $assoc['out'], filesize( (string) $assoc['out'] ), microtime( true ) - $t, $j['status'] ?? '?' ) );
+					return;
+				}
+			}
+		}
+		\WP_CLI::error( 'no video in the response (status ' . ( $j['status'] ?? '?' ) . ')' );
+	}
 }
