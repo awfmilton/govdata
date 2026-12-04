@@ -48,3 +48,38 @@ CREATE TABLE IF NOT EXISTS lmia_rows (
   KEY idx_noc (noc_version, noc_code),
   FULLTEXT KEY ft_employer (employer_raw)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+CREATE TABLE IF NOT EXISTS lmia_employers (
+  employer_id        INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  name_key           VARCHAR(300) NOT NULL COMMENT 'normalised legal name: lower case, no accents, punctuation or legal suffix',
+  name_display       VARCHAR(300) NOT NULL COMMENT 'most common cleaned spelling',
+  operating_names    VARCHAR(1000) NULL COMMENT 'names after o/a, dba or a bilingual slash, separated by " | "',
+  is_numbered        TINYINT(1) NOT NULL DEFAULT 0 COMMENT 'numbered company, e.g. 1234567 Ontario Inc.',
+  person_name        TINYINT(1) NULL COMMENT '1 = the business name is a person''s name (sole proprietor): location shown by postal area only',
+  provinces          VARCHAR(60) NOT NULL,
+  first_period       VARCHAR(10) NOT NULL,
+  last_period        VARCHAR(10) NOT NULL,
+  approved_positions INT UNSIGNED NOT NULL DEFAULT 0,
+  approved_lmias     INT UNSIGNED NULL,
+  refused_positions  INT UNSIGNED NOT NULL DEFAULT 0,
+  source_rows        INT UNSIGNED NOT NULL DEFAULT 0,
+  updated_at         DATETIME NOT NULL,
+  PRIMARY KEY (employer_id),
+  UNIQUE KEY uq_key (name_key),
+  KEY idx_positions (approved_positions),
+  FULLTEXT KEY ft_names (name_display, operating_names)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+CREATE TABLE IF NOT EXISTS lmia_locations (
+  employer_id        INT UNSIGNED NOT NULL,
+  province           CHAR(2) NOT NULL,
+  city               VARCHAR(120) NOT NULL DEFAULT '',
+  postal_code        CHAR(6) NOT NULL DEFAULT '',
+  approved_positions INT UNSIGNED NOT NULL DEFAULT 0,
+  refused_positions  INT UNSIGNED NOT NULL DEFAULT 0,
+  first_period       VARCHAR(10) NOT NULL,
+  last_period        VARCHAR(10) NOT NULL,
+  PRIMARY KEY (employer_id, province, city, postal_code),
+  KEY idx_postal (postal_code),
+  KEY idx_city (province, city)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;

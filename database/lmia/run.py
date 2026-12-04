@@ -2,12 +2,13 @@
 """govdata.ca LMIA pipeline.
 
   run.sh fetch [--all]    download new or changed ESDC employer-list files and load them (--all: reload everything)
+  run.sh employers        clean employer names, assign employer ids, rebuild employer totals and locations
   run.sh status           files and row counts by outcome and period
 """
 import sys
 import traceback
 
-from govdata_lmia import fetch, load, parse
+from govdata_lmia import employers, fetch, load, parse
 from govdata_lmia.config import load_config
 
 
@@ -60,6 +61,9 @@ def main(argv):
         return cmd_fetch(cfg, '--all' in argv)
     if cmd == 'status':
         return cmd_status(cfg)
+    if cmd == 'employers':
+        print(employers.build(load.connect(cfg)))
+        return 0
     print(__doc__)
     return 2
 
