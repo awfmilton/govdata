@@ -34,6 +34,7 @@ require_once PUBLICTECH_CORE_DIR . 'inc/class-country-reports.php';
 require_once PUBLICTECH_CORE_DIR . 'inc/class-immigration-pages.php';
 require_once PUBLICTECH_CORE_DIR . 'inc/class-company.php';
 require_once PUBLICTECH_CORE_DIR . 'inc/class-billing.php';
+require_once PUBLICTECH_CORE_DIR . 'inc/class-bills-db.php';
 require_once PUBLICTECH_CORE_DIR . 'inc/class-hansard.php';
 require_once PUBLICTECH_CORE_DIR . 'inc/class-ai-search.php';
 require_once PUBLICTECH_CORE_DIR . 'inc/class-markdown.php';
@@ -113,6 +114,7 @@ add_action( 'after_setup_theme', static function () {
 	\PublicTech\Core\Hansard::instance();
 	\PublicTech\Core\AI_Search::instance();
 	\PublicTech\Core\Billing::instance();
+	\PublicTech\Core\Bills_DB::register();
 	\PublicTech\Core\Site_Docs::instance();
 	\PublicTech\Core\Terms::instance();
 	\PublicTech\Core\Analytics::instance();
