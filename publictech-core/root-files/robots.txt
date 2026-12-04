@@ -1,0 +1,25 @@
+# govdata.ca robots.txt (source: publictech-core/root-files/robots.txt in the theme repo; copied to the site root on deploy)
+# AI agents: read https://www.govdata.ca/agents.md (human page: https://www.govdata.ca/agents/). The rules there apply to all automated access.
+
+User-agent: *
+# Bulk data endpoints are not for crawling (pages are indexable).
+Disallow: /wp-json/publictech/v1/stream/
+Disallow: /wp-json/publictech/v1/export/
+Disallow: /wp-json/publictech/v1/queries
+Disallow: /wp-json/publictech/v1/nlp/
+Disallow: /wp-json/publictech/v1/ai/
+Disallow: /wp-json/publictech/v1/schema/
+# Account and admin areas
+Disallow: /wp-admin/
+Allow: /wp-admin/admin-ajax.php
+Disallow: /wp-includes/
+Disallow: /profile/
+Disallow: /checkout/
+Disallow: /admin/
+Disallow: /includes/
+Disallow: /config/
+Disallow: /logs/
+Disallow: /backup/
+Disallow: /.env
+
+Sitemap: https://www.govdata.ca/wp-sitemap.xml

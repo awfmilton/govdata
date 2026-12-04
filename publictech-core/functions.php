@@ -37,6 +37,8 @@ require_once PUBLICTECH_CORE_DIR . 'inc/class-billing.php';
 require_once PUBLICTECH_CORE_DIR . 'inc/class-bills-db.php';
 require_once PUBLICTECH_CORE_DIR . 'inc/class-bills-sync.php';
 require_once PUBLICTECH_CORE_DIR . 'inc/class-bills-ai.php';
+require_once PUBLICTECH_CORE_DIR . 'inc/class-gemini.php';
+require_once PUBLICTECH_CORE_DIR . 'inc/class-public-summary.php';
 require_once PUBLICTECH_CORE_DIR . 'inc/class-hansard.php';
 require_once PUBLICTECH_CORE_DIR . 'inc/class-ai-search.php';
 require_once PUBLICTECH_CORE_DIR . 'inc/class-markdown.php';
@@ -119,6 +121,7 @@ add_action( 'after_setup_theme', static function () {
 	\PublicTech\Core\Billing::instance();
 	\PublicTech\Core\Bills_DB::register();
 	\PublicTech\Core\Bills_Sync::register_cli();
+	\PublicTech\Core\Public_Summary::instance();
 	\PublicTech\Core\Site_Docs::instance();
 	\PublicTech\Core\Agents::instance();
 	\PublicTech\Core\Terms::instance();

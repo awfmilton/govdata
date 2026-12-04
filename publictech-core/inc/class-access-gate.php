@@ -199,12 +199,13 @@ final class Access_Gate {
 		$here     = home_url( (string) ( $_SERVER['REQUEST_URI'] ?? '/' ) );
 		$login    = wp_login_url( $here );
 		$register = get_option( 'users_can_register' ) ? wp_registration_url() : $login;
-		$title    = __( 'Sign in to keep exploring — it’s free', 'publictech-core' );
-		$body     = __( 'You’ve viewed %d data pages today. Signing up is free. We ask everyone to sign in after a few pages to prevent automated scraping and abuse of this public-interest data — not to charge you.', 'publictech-core' );
+		$title    = __( 'Sign in to keep exploring: it’s free', 'publictech-core' );
+		$body     = __( 'You’ve viewed %d data pages today. Signing up is free. We ask everyone to sign in after a few pages to prevent automated scraping and abuse of this public-interest data, not to charge you.', 'publictech-core' );
 		add_filter( 'wp_robots', 'wp_robots_no_robots' );
 		add_filter( 'pre_get_document_title', static fn() => $title );
 		get_header();
 		echo '<main class="pt-gate panel corner" style="max-width:640px;margin:48px auto;padding:32px;">';
+		echo Public_Summary::prompt_block(); // phpcs:ignore WordPress.Security.EscapeOutput -- escaped inside
 		echo '<h1>' . esc_html( $title ) . '</h1>';
 		echo '<p>' . esc_html( sprintf( $body, self::FREE_PAGES ) ) . '</p>';
 		echo '<p class="pt-gate-actions"><a class="btn btn-primary" href="' . esc_url( $register ) . '">' . esc_html__( 'Sign up free', 'publictech-core' ) . '</a> ';

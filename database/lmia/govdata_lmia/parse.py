@@ -154,6 +154,11 @@ def parse_file(path: str) -> tuple[list[dict], dict]:
         if pos is None:
             stats['skipped'] += 1
             continue
+        # Summary rows ESDC puts inside some lists ("Total", "Other employers", "Grand total"): not employers
+        if re.match(r'^(grand\s+)?totals?\b|^other employers?\b|^sub-?total\b', (emp or '').strip(), re.I):
+            stats['skipped'] += 1
+            employer = ''
+            continue
         if emp:
             employer = emp
             address = get('address')
