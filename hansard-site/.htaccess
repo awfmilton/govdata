@@ -32,7 +32,7 @@ RewriteRule ^((?:en|fr)/.+?)/?$ $1.html.gz [L]
 
 # Share icon assets (cache-busted by ?v= in the pages).
 <FilesMatch "^hansard-share\.(js|css)$">
-  Header set Cache-Control "public, max-age=86400"
+  Header set Cache-Control "public, max-age=3600"
 </FilesMatch>
 
 ErrorDocument 404 /404.html
