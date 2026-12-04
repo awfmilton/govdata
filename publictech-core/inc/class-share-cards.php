@@ -14,6 +14,11 @@
  * Only paths on this site are accepted, the picture is taken of our own page as an anonymous visitor sees it, and
  * renders are rate-limited per visitor and per day so the screenshot quota cannot be run down.
  *
+ * One more site is accepted: speeches on https://hansard.govdata.ca (static pages, public, no login), shared by
+ * hansard-site/share.js. Those rows carry the host; the picture is taken of the Hansard page opened with
+ * ?pt_share=s{statement id} (no capture signature: the page is public), and the link sends people back to
+ * hansard.govdata.ca#s{id}. The REST calls are cross-origin from exactly https://hansard.govdata.ca (see cors()).
+ *
  * @package PublicTech\Core
  */
 
@@ -30,13 +35,16 @@ final class Share_Cards {
 	public const QV     = 'pt_share_code';
 	public const CAPTURE_QUERY = 'pt_share';
 	public const KINDS  = [ 'chart', 'table', 'page' ];
+	/** The one other site whose pages can be shared, and what can be shared from it. */
+	public const HANSARD_HOST  = 'hansard.govdata.ca';
+	public const HANSARD_KINDS = [ 'speech' ];
 	public const REFRESH_DAYS  = 7;
 	public const MAX_BYTES     = 5242880;
 	/** Renders allowed per visitor per hour, and in total per day. Link creation is cheaper: per visitor per hour. */
 	public const RENDERS_PER_HOUR = 15;
 	public const RENDERS_PER_DAY  = 400;
 	public const CREATES_PER_HOUR = 60;
-	private const DB_VERSION      = '1';
+	private const DB_VERSION      = '2';
 	private const REWRITE_VERSION = '1';
 
 	private static ?self $instance = null;
@@ -49,6 +57,7 @@ final class Share_Cards {
 		add_filter( 'query_vars', [ $this, 'add_query_vars' ] );
 		add_action( 'template_redirect', [ $this, 'maybe_serve_share_page' ], 1 );
 		add_action( 'rest_api_init', [ $this, 'register_routes' ] );
+		add_filter( 'rest_pre_serve_request', [ $this, 'cors' ], 20, 4 );
 	}
 
 	public static function table(): string {
@@ -67,6 +76,7 @@ final class Share_Cards {
 			id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
 			code char(8) NOT NULL,
 			ukey char(40) NOT NULL,
+			host varchar(40) NOT NULL DEFAULT '',
 			path varchar(300) NOT NULL,
 			skey varchar(120) NOT NULL,
 			kind varchar(10) NOT NULL,
@@ -113,6 +123,55 @@ final class Share_Cards {
 		return $path;
 	}
 
+	/**
+	 * A page on hansard.govdata.ca, as the static site serves it: /en/house/2024-03-21 or
+	 * /fr/committee/<slug>/<session>-<number> (a trailing slash is dropped). Nothing else: no query, fragment,
+	 * extension, "..", or other directory.
+	 */
+	public static function clean_hansard_path( string $path ): ?string {
+		$path = (string) preg_replace( '/[?#].*\z/s', '', $path );   // no trim: whitespace is not a path
+		if ( strlen( $path ) > 200 ) {
+			return null;
+		}
+		$path = (string) preg_replace( '#/\z#', '', $path );
+		if ( preg_match( '#^/(?:en|fr)/house/\d{4}-\d{2}-\d{2}\z#', $path )
+			|| preg_match( '#^/(?:en|fr)/committee/[a-z0-9]+(?:-[a-z0-9]+)*/(?:\d{1,3}-\d{1,2}|x)-\d{1,9}\z#', $path ) ) {
+			return $path;
+		}
+		return null;
+	}
+
+	/** The host a share request names: '' (this site) or exactly hansard.govdata.ca; anything else is refused. */
+	public static function clean_host( string $host ): ?string {
+		if ( '' === $host ) {
+			return '';
+		}
+		return self::HANSARD_HOST === $host ? $host : null;
+	}
+
+	/**
+	 * Validate one share request: host, path, key and kind cleaned, or null. This site: any page path, key and kind
+	 * as before. hansard.govdata.ca: a transcript page path, the key s{statement id}, kind "speech".
+	 *
+	 * @return array{host:string,path:string,key:string,kind:string}|null
+	 */
+	public static function clean_request( string $host, string $path, string $key, string $kind ): ?array {
+		$host = self::clean_host( $host );
+		if ( null === $host ) {
+			return null;
+		}
+		if ( '' === $host ) {
+			$path = self::clean_path( $path );
+			$key  = self::clean_key( $key );
+			$kind = self::clean_kind( $kind );
+		} else {
+			$path = self::clean_hansard_path( $path );
+			$key  = preg_match( '/^s[0-9]{1,10}\z/', $key ) ? $key : null;
+			$kind = in_array( $kind, self::HANSARD_KINDS, true ) ? $kind : null;
+		}
+		return null === $path || null === $key || null === $kind ? null : [ 'host' => $host, 'path' => $path, 'key' => $key, 'kind' => $kind ];
+	}
+
 	public static function clean_key( string $key ): ?string {
 		return preg_match( '/^[a-z0-9][a-z0-9_-]{0,119}\z/', $key ) ? $key : null;
 	}
@@ -145,8 +204,19 @@ final class Share_Cards {
 	}
 
 	/** Where people land: the page, scrolled to the element. */
-	public static function target_url( string $path, string $key ): string {
+	public static function target_url( string $path, string $key, string $host = '' ): string {
+		if ( self::HANSARD_HOST === $host ) {
+			return 'https://' . self::HANSARD_HOST . $path . '#' . $key;   // the speech's own anchor
+		}
 		return home_url( $path ) . '#share-' . $key;
+	}
+
+	/** The page the picture is taken of: ours with a capture signature, or the public Hansard page as it is. */
+	public static function capture_url( array $row ): string {
+		if ( self::HANSARD_HOST === ( $row['host'] ?? '' ) ) {
+			return 'https://' . self::HANSARD_HOST . $row['path'] . '?' . self::CAPTURE_QUERY . '=' . rawurlencode( (string) $row['skey'] );   // public page: no capture signature
+		}
+		return Access_Gate::instance()->sign_capture_url( add_query_arg( self::CAPTURE_QUERY, $row['skey'], home_url( $row['path'] ) ) );
 	}
 
 	/** Is this request the picture surface (?pt_share=key)? */
@@ -212,15 +282,39 @@ final class Share_Cards {
 		] );
 	}
 
+	/**
+	 * CORS for the share endpoints, for exactly https://hansard.govdata.ca (the Hansard pages call them from the
+	 * browser). Replaces WordPress's default headers on these two routes only: one named origin, POST only, no
+	 * credentials (the calls send no cookies; abuse is held back by the rate limits below, not a nonce, which an
+	 * anonymous cross-origin page cannot have).
+	 */
+	public function cors( $served, $result, $request, $server ) {
+		$ns = preg_quote( PUBLICTECH_CORE_REST_NS, '#' );
+		if ( ! $request instanceof \WP_REST_Request || ! preg_match( '#^/' . $ns . '/share(?:/[A-Za-z0-9]{8}/render)?\z#', $request->get_route() ) ) {
+			return $served;
+		}
+		foreach ( [ 'Access-Control-Allow-Origin', 'Access-Control-Allow-Methods', 'Access-Control-Allow-Headers', 'Access-Control-Allow-Credentials', 'Access-Control-Max-Age' ] as $h ) {
+			header_remove( $h );
+		}
+		header( 'Vary: Origin', false );
+		$origin = isset( $_SERVER['HTTP_ORIGIN'] ) ? (string) wp_unslash( $_SERVER['HTTP_ORIGIN'] ) : '';
+		if ( 'https://' . self::HANSARD_HOST === $origin ) {
+			header( 'Access-Control-Allow-Origin: ' . $origin );
+			header( 'Access-Control-Allow-Methods: POST, OPTIONS' );
+			header( 'Access-Control-Allow-Headers: Content-Type' );
+			header( 'Access-Control-Max-Age: 86400' );
+		}
+		return $served;
+	}
+
 	public function create( \WP_REST_Request $req ): \WP_REST_Response|\WP_Error {
-		$path  = self::clean_path( (string) $req->get_param( 'path' ) );
-		$key   = self::clean_key( (string) $req->get_param( 'key' ) );
-		$kind  = self::clean_kind( (string) $req->get_param( 'kind' ) );
-		if ( null === $path || null === $key || null === $kind ) {
+		$clean = self::clean_request( (string) $req->get_param( 'site' ), (string) $req->get_param( 'path' ), (string) $req->get_param( 'key' ), (string) $req->get_param( 'kind' ) );
+		if ( null === $clean ) {
 			return new \WP_Error( 'pt_share_invalid', __( 'This cannot be shared.', 'publictech-core' ), [ 'status' => 400 ] );
 		}
+		[ 'host' => $host, 'path' => $path, 'key' => $key, 'kind' => $kind ] = $clean;
 		global $wpdb;
-		$ukey = sha1( $path . '|' . $key );
+		$ukey = sha1( ( '' === $host ? '' : $host . '|' ) . $path . '|' . $key );
 		$row  = $wpdb->get_row( $wpdb->prepare( 'SELECT * FROM ' . self::table() . ' WHERE ukey = %s', $ukey ), ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
 		if ( ! $row ) {
 			if ( ! self::allow( 'c|' . self::visitor(), self::CREATES_PER_HOUR, HOUR_IN_SECONDS ) ) {
@@ -229,7 +323,7 @@ final class Share_Cards {
 			for ( $try = 0; $try < 5; $try++ ) {
 				$code = self::new_code();
 				$ok   = $wpdb->insert( self::table(), [
-					'code' => $code, 'ukey' => $ukey, 'path' => $path, 'skey' => $key, 'kind' => $kind,
+					'code' => $code, 'ukey' => $ukey, 'host' => $host, 'path' => $path, 'skey' => $key, 'kind' => $kind,
 					'title' => self::clean_title( (string) $req->get_param( 'title' ) ),
 					'page_title' => self::clean_title( (string) $req->get_param( 'page_title' ) ),
 					'created_at' => gmdate( 'Y-m-d H:i:s' ),
@@ -282,7 +376,7 @@ final class Share_Cards {
 		if ( ! wp_mkdir_p( $dir ) ) {
 			return new \WP_Error( 'pt_share_dir', 'uploads directory unavailable' );
 		}
-		$url = Access_Gate::instance()->sign_capture_url( add_query_arg( self::CAPTURE_QUERY, $row['skey'], home_url( $row['path'] ) ) );
+		$url = self::capture_url( $row );
 		$res = External_Screenshots::capture( $url, [
 			'format'       => 'png',
 			'width'        => self::WIDTH,
@@ -336,17 +430,23 @@ final class Share_Cards {
 		}
 		global $wpdb;
 		$wpdb->query( $wpdb->prepare( 'UPDATE ' . self::table() . ' SET hits = hits + 1 WHERE id = %d', (int) $row['id'] ) ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
-		$target = self::target_url( $row['path'], $row['skey'] );
+		$target = self::target_url( $row['path'], $row['skey'], (string) ( $row['host'] ?? '' ) );
 		$image  = $this->image_url( $row );
 		$title  = ( '' !== $row['title'] ? $row['title'] : ( '' !== $row['page_title'] ? $row['page_title'] : 'govdata.ca' ) );
 		// A section title alone ("By country", "Immigrants to Canada from this country") needs its page beside it.
-		if ( '' !== $row['page_title'] && false === mb_stripos( $title, $row['page_title'] ) ) {
+		if ( '' !== $row['page_title'] && self::HANSARD_HOST !== ( $row['host'] ?? '' ) && false === mb_stripos( $title, $row['page_title'] ) ) {
 			$title .= ' — ' . $row['page_title'];
 		}
 		$desc   = '' !== $row['page_title'] && $row['page_title'] !== $row['title']
 			/* translators: %s: page title */
 			? sprintf( __( 'From %s on govdata.ca: Canadian public data, in one place.', 'publictech-core' ), $row['page_title'] )
 			: __( 'On govdata.ca: Canadian public data, in one place.', 'publictech-core' );
+		if ( self::HANSARD_HOST === ( $row['host'] ?? '' ) ) {
+			$desc = '' !== $row['page_title']
+				/* translators: %s: sitting or meeting title */
+				? sprintf( __( 'From %s. Source: House of Commons Hansard, via govdata.ca.', 'publictech-core' ), $row['page_title'] )
+				: __( 'Source: House of Commons Hansard, via govdata.ca.', 'publictech-core' );
+		}
 		status_header( 200 );
 		nocache_headers();
 		header( 'Content-Type: text/html; charset=utf-8' );
