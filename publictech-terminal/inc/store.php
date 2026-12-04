@@ -119,3 +119,9 @@ add_filter( 'body_class', static function ( array $classes ): array {
 	}
 	return $classes;
 } );
+
+/** House style (no en dashes): "From $19.00" instead of "$19.00 – $39.00" for products with several prices. */
+add_filter( 'woocommerce_format_price_range', static function ( $price, $from, $to ) {
+	/* translators: %s: lowest price */
+	return sprintf( esc_html__( 'From %s', 'publictech-terminal' ), is_numeric( $from ) ? wc_price( $from ) : $from );
+}, 10, 3 );
