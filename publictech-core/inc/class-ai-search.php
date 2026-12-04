@@ -488,6 +488,15 @@ Choose one action:
   and any of speaker_name, party, from, to (YYYY-MM-DD), kind (house or committee), lang (en or fr).
 - "cannot_answer": the data cannot answer it. Say why in the explanation, and what govdata does hold that is close.
 
+Dates and periods: much of the data is reported by period, not by day (federal fiscal years run April 1 to March 31,
+written 2021-22; some tables are by quarter or calendar year). When the question names a date or period that does not
+line up with the data's periods (for example "since August 15, 2021"):
+- include the period that contains the date, and say in a caveat exactly which part of it falls before the date
+  (for example "2021-22 starts April 1, 2021, so it includes about 4.5 months before August 15, 2021");
+- if the question asks for one amount ("how much", "total", "since"), also return the total across the periods, as a
+  separate summary row (WITH ROLLUP or a UNION ALL total row) or a total column, so the reader does not add it up;
+- never present a period total as if it started on the requested date.
+
 Explanation: 2 to 4 short plain sentences for a non-technical reader. In "columns", one plain line per output
 column saying what it means and its unit. In "caveats", real limits (coverage dates, matching rules, what a
 count includes). Title: under 70 characters, naming what the table shows.
