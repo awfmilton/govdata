@@ -17,7 +17,8 @@ Run on govdata-serving as root (unix socket, read-only queries):
     python3 build_site.py --out /var/lib/govdata-hansard/build --part archive   # once per Parliament
     python3 build_site.py --out /var/lib/govdata-hansard/build --part current   # weekly
     python3 build_site.py --out ... --part current --limit-docs 20             # smoke test
-    --no-pages builds the index only.
+    --no-pages builds the index only; --pages-only builds the transcript pages only (the index files are not touched:
+    for a template change such as the share icons, then rsync site/ to the host).
 
 Owner rule: Hansard text is free for personal use, always. Every page says so at the top (LICENCE_NOTE).
 """
@@ -41,6 +42,8 @@ import pymysql.cursors
 LANGS = ('en', 'fr')
 SITE_URL = 'https://hansard.govdata.ca'
 MAIN_URL = 'https://www.govdata.ca'
+# Share icons on speeches (hansard-site/share.js and share.css, served from the site root; bump on a change).
+ASSET_VERSION = '1'
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS meta(k TEXT PRIMARY KEY, v TEXT);
@@ -243,6 +246,8 @@ def render(lang, d, kind, path, committee, meeting_no, rows, pols):
       f'<title>{esc(title)} · Hansard · govdata.ca</title>'
       f'<link rel="canonical" href="{SITE_URL}/{lang}/{path}">'
       f'<link rel="alternate" hreflang="{other}" href="{SITE_URL}/{other}/{path}">'
+      f'<link rel="stylesheet" href="/hansard-share.css?v={ASSET_VERSION}">'
+      f'<script defer src="/hansard-share.js?v={ASSET_VERSION}"></script>'
       f'<style>{CSS}</style></head><body>'
       f'<div class="free" role="note">{t["licence"]}</div><div class="w">'
       f'<nav><a href="{MAIN_URL}/">{t["back"]}</a><a href="/{lang}/">{t["search"]}</a><span class="sp"></span>'
@@ -257,7 +262,8 @@ def render(lang, d, kind, path, committee, meeting_no, rows, pols):
             h2 = r['h2']
             w(f'<h3>{esc(h2)}</h3>')
         cls = ' class="proc"' if r['procedural'] and not r['who'] else ''
-        w(f'<article id="s{r["id"]}"{cls}>')
+        party = f' data-party="{esc(r["party"])}"' if r.get('party') else ''
+        w(f'<article id="s{r["id"]}"{cls}{party}>')
         if r['who']:
             name = esc(r['who'])
             pol = pols.get(r['politician_id']) if r['politician_id'] else None
@@ -296,6 +302,7 @@ def main():
     ap.add_argument('--part', choices=('archive', 'current'), required=True)
     ap.add_argument('--cutoff', help='first date of the current part (default: start of the latest Parliament)')
     ap.add_argument('--no-pages', action='store_true', help='build the index only')
+    ap.add_argument('--pages-only', action='store_true', help='build the pages only (leave the index files alone)')
     ap.add_argument('--limit-docs', type=int)
     ap.add_argument('--langs', default='en,fr')
     a = ap.parse_args()
@@ -314,10 +321,11 @@ def main():
 
     os.makedirs(os.path.join(a.out, 'index'), exist_ok=True)
     paths = {l: os.path.join(a.out, 'index', f'hansard-{l}-{a.part}.sqlite') for l in langs}
-    for p in paths.values():                       # always a fresh file: built as .tmp, renamed when complete
-        if os.path.exists(p + '.tmp'):
-            os.remove(p + '.tmp')
-    idx = {l: open_index(p + '.tmp') for l, p in paths.items()}
+    if not a.pages_only:
+        for p in paths.values():                   # always a fresh file: built as .tmp, renamed when complete
+            if os.path.exists(p + '.tmp'):
+                os.remove(p + '.tmp')
+    idx = {} if a.pages_only else {l: open_index(p + '.tmp') for l, p in paths.items()}
     for con in idx.values():
         con.execute('BEGIN')
 
@@ -334,7 +342,7 @@ def main():
         stmts = cur.fetchall()
         n_st += len(stmts)
         for l in langs:
-            con = idx[l]
+            con = idx.get(l)
             rows = []
             n = n_day
             for s in stmts:
@@ -348,7 +356,10 @@ def main():
                 who = s[f'who_{l}'] or s['who_en']
                 rows.append({'id': s['id'], 'time': s['time'], 'politician_id': s['politician_id'], 'who': who,
                              'ctx': s[f'who_context_{l}'] or s['who_context_en'], 'procedural': s['procedural'],
+                             'party': party,
                              'h1': s[f'h1_{l}'] or s['h1_en'], 'h2': s[f'h2_{l}'] or s['h2_en'], 'html': body_html})
+                if con is None:
+                    continue
                 con.execute('INSERT INTO st(rid, id, doc, kind, date, pol, party, bill, who, topic) '
                             'VALUES (?,?,?,?,?,?,?,?,?,?)',
                             (rid, s['id'], d['id'], kind, d['date'].isoformat(), s['politician_id'], party,
@@ -364,8 +375,9 @@ def main():
             if l == langs[-1]:
                 n_day += len(stmts)
             title, page = render(l, d, kind, path, committee, meeting_no, rows, pols)
-            con.execute('INSERT OR REPLACE INTO doc(id, kind, date, path, title) VALUES (?,?,?,?,?)',
-                        (d['id'], kind, d['date'].isoformat(), path, title))
+            if con is not None:
+                con.execute('INSERT OR REPLACE INTO doc(id, kind, date, path, title) VALUES (?,?,?,?,?)',
+                            (d['id'], kind, d['date'].isoformat(), path, title))
             if not a.no_pages:
                 write_gz(os.path.join(a.out, 'site', l, path + '.html.gz'), page)
         if i % 200 == 0:
