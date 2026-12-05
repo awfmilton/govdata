@@ -271,8 +271,9 @@
 				else { prompt('Copy this link', u); }
 			});
 			items.appendChild(copy);
+			var nat = null;
 			if (navigator.share) {
-				var nat = D.createElement('button');
+				nat = D.createElement('button');
 				nat.type = 'button';
 				nat.textContent = 'Share…';
 				nat.addEventListener('click', function () { navigator.share({ title: title, url: u }).catch(function () {}); });
@@ -288,11 +289,26 @@
 			var first = items.querySelector('button, a');
 			if (first) first.focus();
 			if (d.image) { status.textContent = 'Preview picture ready.'; return; }
+			// Social apps read the link's card once, when the post is written, and keep it: wait for the picture
+			// before offering them (Copy link stays available).
+			var social = [].slice.call(items.querySelectorAll('a[target="_blank"]'));
+			if (nat) social.push(nat);
+			var block = function (ev) { ev.preventDefault(); ev.stopPropagation(); status.textContent = 'One moment: preparing the preview picture…'; };
+			var hold = function (on) {
+				social.forEach(function (x) {
+					x.classList.toggle('pt-share-wait', on);
+					x.setAttribute('aria-disabled', on ? 'true' : 'false');
+					if (on) x.addEventListener('click', block, true); else x.removeEventListener('click', block, true);
+				});
+			};
+			hold(true);
 			status.textContent = 'Preparing the preview picture…';
 			rest('/share/' + d.code + '/render', {}).then(function (r) {
-				if (open && open.menu === menu) status.textContent = r.ready ? 'Preview picture ready.' : 'The link works; its preview picture will follow.';
+				hold(false);
+				if (open && open.menu === menu) status.textContent = r.ready ? 'Preview picture ready.' : 'Ready to share.';
 			}, function () {
-				if (open && open.menu === menu) status.textContent = 'The link works; its preview picture will follow.';
+				hold(false);
+				if (open && open.menu === menu) status.textContent = 'Ready to share.';
 			});
 		}, function (e) {
 			status.textContent = (e && e.message) || 'Sharing is not available right now.';

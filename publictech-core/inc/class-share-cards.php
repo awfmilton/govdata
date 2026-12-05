@@ -414,6 +414,47 @@ final class Share_Cards {
 		return $this->dir_url() . $file;
 	}
 
+	/** The site's default card picture (2400x1260), used when an element's own picture cannot be made in time. */
+	public static function default_image(): string {
+		return PUBLICTECH_TERMINAL_URL . 'assets/img/share-default.png';
+	}
+
+	/** Link-preview crawlers (X, Facebook, LinkedIn, Slack, Discord, Bluesky, WhatsApp, Telegram, Apple and others). */
+	public static function is_preview_bot(): bool {
+		$ua = (string) ( $_SERVER['HTTP_USER_AGENT'] ?? '' ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput
+		return (bool) preg_match( '/twitterbot|facebookexternalhit|facebot|linkedinbot|slackbot|slack-imgproxy|discordbot|telegrambot|whatsapp|bluesky|cardyb|applebot|redditbot|skypeuripreview|embedly|pinterest|mastodon|iframely|googlebot|bingbot|vkshare|xing-contenttabreceiver/i', $ua );
+	}
+
+	/**
+	 * The element's picture, made now if missing: waits up to 20 s for a picture another request is already making,
+	 * otherwise makes it (within the daily render cap). '' when it still could not be made.
+	 */
+	private function ensure_image( array $row ): string {
+		$lock = 'pt_share_lock_' . $row['code'];
+		$wait = time() + 20;
+		while ( get_transient( $lock ) && time() < $wait ) {
+			sleep( 1 );
+			$fresh = $this->row_by_code( $row['code'] );
+			if ( $fresh && '' !== $this->image_url( $fresh ) ) {
+				return $this->image_url( $fresh );
+			}
+		}
+		$fresh = $this->row_by_code( $row['code'] );
+		if ( $fresh && '' !== $this->image_url( $fresh ) ) {
+			return $this->image_url( $fresh );
+		}
+		if ( ! External_Screenshots::is_configured() || ! self::allow( 'r|all', self::RENDERS_PER_DAY, DAY_IN_SECONDS ) ) {
+			return '';
+		}
+		if ( function_exists( 'set_time_limit' ) ) {
+			@set_time_limit( 90 ); // phpcs:ignore WordPress.PHP.NoSilencedErrors
+		}
+		set_transient( $lock, 1, 120 );
+		$res = $this->capture( $row );
+		delete_transient( $lock );
+		return is_wp_error( $res ) ? '' : $res;
+	}
+
 	/* ---------- /s/{code}/ ---------- */
 
 	public function maybe_serve_share_page(): void {
@@ -432,6 +473,19 @@ final class Share_Cards {
 		$wpdb->query( $wpdb->prepare( 'UPDATE ' . self::table() . ' SET hits = hits + 1 WHERE id = %d', (int) $row['id'] ) ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
 		$target = self::target_url( $row['path'], $row['skey'], (string) ( $row['host'] ?? '' ) );
 		$image  = $this->image_url( $row );
+		$w      = self::WIDTH * self::SCALE;
+		$h      = self::HEIGHT * self::SCALE;
+		// A link-preview crawler builds the post's card from this one fetch and caches it for days, so it must never
+		// get a card without a picture: make the picture now (or wait for the one being made), and if that still fails
+		// use the site's default card picture. People who open the link are sent on at once, without waiting.
+		if ( '' === $image && self::is_preview_bot() ) {
+			$image = $this->ensure_image( $row );
+		}
+		if ( '' === $image ) {
+			$image = self::default_image();
+			$w     = 2400;
+			$h     = 1260;
+		}
 		$title  = ( '' !== $row['title'] ? $row['title'] : ( '' !== $row['page_title'] ? $row['page_title'] : 'govdata.ca' ) );
 		// A section title alone ("By country", "Immigrants to Canada from this country") needs its page beside it.
 		if ( '' !== $row['page_title'] && self::HANSARD_HOST !== ( $row['host'] ?? '' ) && false === mb_stripos( $title, $row['page_title'] ) ) {
@@ -457,12 +511,8 @@ final class Share_Cards {
 		echo '<link rel="canonical" href="' . esc_url( $target ) . '">' . "\n";
 		echo $m( 'og:type', 'website' ) . $m( 'og:site_name', 'govdata.ca' ) . $m( 'og:title', $title ) . $m( 'og:description', $desc ) . $m( 'og:url', self::share_url( $row['code'] ) ); // phpcs:ignore WordPress.Security.EscapeOutput -- escaped in $m
 		echo $m( 'description', $desc, 'name' ) . $m( 'twitter:title', $title, 'name' ) . $m( 'twitter:description', $desc, 'name' ); // phpcs:ignore WordPress.Security.EscapeOutput
-		if ( '' !== $image ) {
-			echo $m( 'og:image', $image ) . $m( 'og:image:width', (string) ( self::WIDTH * self::SCALE ) ) . $m( 'og:image:height', (string) ( self::HEIGHT * self::SCALE ) ) . $m( 'og:image:type', 'image/png' ) . $m( 'og:image:alt', $title ); // phpcs:ignore WordPress.Security.EscapeOutput
-			echo $m( 'twitter:card', 'summary_large_image', 'name' ) . $m( 'twitter:image', $image, 'name' ); // phpcs:ignore WordPress.Security.EscapeOutput
-		} else {
-			echo $m( 'twitter:card', 'summary', 'name' ); // phpcs:ignore WordPress.Security.EscapeOutput
-		}
+		echo $m( 'og:image', $image ) . $m( 'og:image:width', (string) $w ) . $m( 'og:image:height', (string) $h ) . $m( 'og:image:type', 'image/png' ) . $m( 'og:image:alt', $title ); // phpcs:ignore WordPress.Security.EscapeOutput
+		echo $m( 'twitter:card', 'summary_large_image', 'name' ) . $m( 'twitter:image', $image, 'name' ); // phpcs:ignore WordPress.Security.EscapeOutput
 		echo '<meta http-equiv="refresh" content="0;url=' . esc_attr( $target ) . '">' . "\n";
 		echo '<script>location.replace(' . wp_json_encode( $target ) . ');</script>' . "\n";
 		echo '</head><body><p><a href="' . esc_url( $target ) . '">' . esc_html( $title ) . '</a> — govdata.ca</p></body></html>';
