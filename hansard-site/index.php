@@ -60,6 +60,7 @@ header('Cache-Control: public, max-age=300');
 <html lang="<?= $lang ?>"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title><?= $e(($p['q'] !== '' ? $p['q'] . ' · ' : '') . $L['title']) ?> · govdata.ca</title>
 <link rel="alternate" hreflang="<?= $other ?>" href="/<?= $other ?>/<?= $e($qs([])) ?>">
+<meta property="og:type" content="website"><meta property="og:site_name" content="govdata.ca"><meta property="og:title" content="<?= $e($L['title']) ?> · govdata.ca"><meta property="og:image" content="https://www.govdata.ca/wp-content/themes/govdata/publictech-terminal/assets/img/share-default.png"><meta name="twitter:card" content="summary_large_image"><meta name="twitter:image" content="https://www.govdata.ca/wp-content/themes/govdata/publictech-terminal/assets/img/share-default.png">
 <link rel="stylesheet" href="/hansard-share.css?v=2"><script defer src="/hansard-share.js?v=2"></script>
 <?php if ($res) : ?><meta name="robots" content="noindex,follow"><?php endif; ?>
 <style>

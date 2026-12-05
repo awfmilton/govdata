@@ -245,6 +245,13 @@ def render(lang, d, kind, path, committee, meeting_no, rows, pols):
       f'<meta name="viewport" content="width=device-width,initial-scale=1">'
       f'<title>{esc(title)} · Hansard · govdata.ca</title>'
       f'<link rel="canonical" href="{SITE_URL}/{lang}/{path}">'
+      # Social card (a shared transcript link shows a picture on X, Facebook, LinkedIn and the like)
+      f'<meta property="og:type" content="article"><meta property="og:site_name" content="govdata.ca">'
+      f'<meta property="og:title" content="{esc(title)}"><meta property="og:url" content="{SITE_URL}/{lang}/{path}">'
+      '<meta property="og:description" content="House of Commons Hansard on govdata.ca: free for personal use, always.">'
+      f'<meta property="og:image" content="{MAIN_URL}/wp-content/themes/govdata/publictech-terminal/assets/img/share-default.png">'
+      f'<meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="{esc(title)}">'
+      f'<meta name="twitter:image" content="{MAIN_URL}/wp-content/themes/govdata/publictech-terminal/assets/img/share-default.png">'
       f'<link rel="alternate" hreflang="{other}" href="{SITE_URL}/{other}/{path}">'
       f'<link rel="stylesheet" href="/hansard-share.css?v={ASSET_VERSION}">'
       f'<script defer src="/hansard-share.js?v={ASSET_VERSION}"></script>'
