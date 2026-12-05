@@ -40,6 +40,7 @@ final class Public_Summary {
 			\WP_CLI::add_command( 'govdata-summaries generate', [ $this, 'cli' ] );
 			\WP_CLI::add_command( 'govdata-gemini batch', [ Gemini::class, 'cli_batch' ] );
 			\WP_CLI::add_command( 'govdata-gemini video', [ Gemini::class, 'cli_video' ] );
+			\WP_CLI::add_command( 'govdata-gemini ask', [ Gemini::class, 'cli_ask' ] );
 		}
 	}
 
