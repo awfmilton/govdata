@@ -2,17 +2,17 @@
 title: Advertising policy
 slug: advertising-policy
 summary: Rules for ads on govdata.ca: no political or issue ads, where ads can and cannot appear, creative standards, reader privacy and how impressions are counted.
-updated: 2026-12-05
+updated: 2026-12-06
 audience: advertisers, everyone
 section: policies
 order: 540
 status: published
-version: 2026-12-05
+version: 2026-12-06
 ---
 
 # Advertising policy
 
-> Policy version **2026-12-05**.
+> Policy version **2026-12-06**.
 
 This policy sets out the rules for advertising on govdata.ca.
 
@@ -54,7 +54,7 @@ Ads may appear only in these placements:
 ## Creative rules
 
 - **Image ads only.** We currently accept image banners only. HTML5 creatives and scripts are not accepted.
-- **Standard sizes.** Creatives must fit the standard IAB dimensions supported by our placements.
+- **Upload the image to us.** We do not load ad images from other sites. Images must be PNG, JPG or WebP, at most 300 KB, at the exact size of the placement (or double). We remove hidden data such as location from every image.
 - **Clear separation.** Ads must not imitate govdata.ca panels, charts, alerts or government branding.
 - **Truthful claims.** Ads must not be false or misleading, including under the *Competition Act*. We may ask for proof of any claim.
 - **Matching landing page.** The destination page must match what the ad promotes.
@@ -93,7 +93,13 @@ We do not accept ads for:
 
 ## Prices and payment
 
-Current placements and prices are listed on [/advertise/](/advertise/). Paid plans are coming. Until then we may contact you directly.
+Current placements and prices are listed on [/advertise/](/advertise/).
+
+- Plans are one-time purchases in Canadian dollars for a fixed run (30 days), not subscriptions. You buy a plan in the advertiser dashboard after a person approves your first ad.
+- Taxes are added at checkout where they apply.
+- A plan's impressions are spread evenly over the run. The run ends when the impressions are delivered or the dates end, whichever comes first.
+- All sales are final. If an ad does not run as promised, tell us and we will fix it, for example by extending the run.
+- Ads that break this policy can be paused or removed.
 
 ## Contact
 

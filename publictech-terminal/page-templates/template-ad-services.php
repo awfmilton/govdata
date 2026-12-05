@@ -280,12 +280,15 @@ get_header(); ?>
 					</label>
 				</div>
 
-				<div class="ads-form-row" id="rowImageUrl">
+				<div class="ads-form-row" id="rowImageUpload">
 					<label class="full">
-						<?php esc_html_e( 'Image URL', 'publictech-terminal' ); ?>
-						<input type="url" id="adImageUrl" placeholder="https://example.com/banner-300x250.png">
-						<span class="ads-help"><?php esc_html_e( 'Use a PNG, JPG or WebP at the size you picked.', 'publictech-terminal' ); ?></span>
+						<?php esc_html_e( 'Ad image', 'publictech-terminal' ); ?> *
+						<input type="file" id="adImageFile" accept="image/png,image/jpeg,image/webp">
+						<input type="hidden" id="adImageId" value="">
+						<span class="ads-help"><?php esc_html_e( 'PNG, JPG or WebP, at most 300 KB, exactly the size you picked (or double it for sharp screens). We remove hidden data such as location from the file.', 'publictech-terminal' ); ?></span>
 					</label>
+					<div id="adImageStatus" class="ads-help full" aria-live="polite"></div>
+					<img id="adImagePreview" class="ads-upload-preview" src="" alt="" style="display:none">
 				</div>
 
 				<div class="ads-form-row">
@@ -313,11 +316,31 @@ get_header(); ?>
 				</div>
 
 				<div class="ads-form-row">
+					<label class="ads-check full">
+						<input type="checkbox" id="adUtmEnable">
+						<span><?php esc_html_e( 'Add tracking tags to my link (UTM)', 'publictech-terminal' ); ?></span>
+					</label>
+				</div>
+
+				<div class="ads-form-row" id="rowUtm" style="display:none">
+					<label class="full">
+						<?php esc_html_e( 'Campaign name for tags', 'publictech-terminal' ); ?>
+						<input type="text" id="adUtmCampaign" placeholder="<?php esc_attr_e( 'summer-2026', 'publictech-terminal' ); ?>">
+						<span class="ads-help mono" id="adFinalUrlPreview"></span>
+					</label>
+				</div>
+
+				<div class="ads-notice info" id="adsNoCampaignNotice" style="display:none">
+					<span><?php esc_html_e( 'Create a campaign first.', 'publictech-terminal' ); ?></span>
+					<button type="button" class="cta ghost" id="adsGoCreateCampaign" style="margin-left:10px;font-size:10px;padding:4px 10px">
+						<?php esc_html_e( 'Create Campaign', 'publictech-terminal' ); ?>
+					</button>
+				</div>
+
+				<div class="ads-form-row">
 					<label>
-						<?php esc_html_e( 'Campaign', 'publictech-terminal' ); ?>
-						<select id="adCampaign">
-							<option value="0"><?php esc_html_e( 'No campaign', 'publictech-terminal' ); ?></option>
-						</select>
+						<?php esc_html_e( 'Campaign', 'publictech-terminal' ); ?> *
+						<select id="adCampaign" required></select>
 					</label>
 					<label>
 						<?php esc_html_e( 'Start Date', 'publictech-terminal' ); ?>
@@ -400,6 +423,7 @@ get_header(); ?>
 						<input type="date" id="campEnd">
 					</label>
 				</div>
+				<p class="ads-help" style="margin:0"><?php esc_html_e( 'Your plan runs 30 days from the day you pay, or from your start date if that is later.', 'publictech-terminal' ); ?></p>
 				<div class="ads-notice" id="adsCampMsg" style="display:none"></div>
 				<div class="ads-form-actions">
 					<button type="submit" class="cta"><?php esc_html_e( 'Create Campaign', 'publictech-terminal' ); ?></button>
@@ -427,6 +451,7 @@ get_header(); ?>
 					<option value="30" selected>30 <?php esc_html_e( 'days', 'publictech-terminal' ); ?></option>
 					<option value="90">90 <?php esc_html_e( 'days', 'publictech-terminal' ); ?></option>
 				</select>
+				<a href="#" class="ads-btn" id="adsDownloadCsv"><?php esc_html_e( 'Download CSV', 'publictech-terminal' ); ?></a>
 			</div>
 		</div>
 		<div class="bd" id="adsStatsBody">

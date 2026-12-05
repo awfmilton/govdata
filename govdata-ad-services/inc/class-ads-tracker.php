@@ -25,10 +25,65 @@ defined( 'ABSPATH' ) || exit;
 
 final class Tracker {
 
+	/** Default case-insensitive substrings identifying bots and automated clients. */
+	private const DEFAULT_BOT_PATTERNS = [
+		'bot',
+		'crawl',
+		'spider',
+		'slurp',
+		'headless',
+		'lighthouse',
+		'pagespeed',
+		'preview',
+		'facebookexternalhit',
+		'embedly',
+		'quora link preview',
+		'whatsapp',
+		'telegrambot',
+		'discordbot',
+		'slackbot',
+		'linkedinbot',
+		'twitterbot',
+		'bingpreview',
+		'curl',
+		'wget',
+		'python-requests',
+		'python-urllib',
+		'go-http-client',
+		'java/',
+		'okhttp',
+		'axios',
+		'node-fetch',
+		'phantomjs',
+		'puppeteer',
+		'playwright',
+		'selenium',
+	];
+
 	private static ?self $instance = null;
 	public static function instance(): self { return self::$instance ??= new self(); }
 
 	private function __construct() {}
+
+	/**
+	 * Whether a User-Agent string belongs to a bot, crawler, previewer, or HTTP library.
+	 * Pure helper: returns true for an empty UA or any case-insensitive match in govads_bot_patterns.
+	 */
+	public static function is_bot( string $user_agent ): bool {
+		$ua = trim( $user_agent );
+		if ( '' === $ua ) {
+			return true;
+		}
+		$lower    = strtolower( $ua );
+		$patterns = (array) apply_filters( 'govads_bot_patterns', self::DEFAULT_BOT_PATTERNS );
+		foreach ( $patterns as $pattern ) {
+			$needle = strtolower( trim( (string) $pattern ) );
+			if ( '' !== $needle && str_contains( $lower, $needle ) ) {
+				return true;
+			}
+		}
+		return false;
+	}
 
 	public function record_impression( int $ad_id, int $zone_id, array $ctx ): bool {
 		// Deduplicate: one impression per own-site token (D20), and one per ad per visitor per hour.
@@ -37,11 +92,16 @@ final class Tracker {
 			return false;
 		}
 		global $wpdb;
-		return (bool) $wpdb->insert( // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+		$row = $this->build_row( $ad_id, $zone_id, $ctx );
+		$ok  = (bool) $wpdb->insert( // phpcs:ignore WordPress.DB.DirectDatabaseQuery
 			DB::table( 'impressions' ),
-			$this->build_row( $ad_id, $zone_id, $ctx ),
+			$row,
 			$this->row_formats()
 		);
+		if ( $ok && (int) $row['campaign_id'] > 0 ) {
+			Delivery::record( (int) $row['campaign_id'], 'impression' );
+		}
+		return $ok;
 	}
 
 	public function record_click( int $ad_id, int $zone_id, array $ctx ): bool {
@@ -53,11 +113,15 @@ final class Tracker {
 		global $wpdb;
 		$row               = $this->build_row( $ad_id, $zone_id, $ctx );
 		$row['target_url'] = esc_url_raw( substr( (string) ( $ctx['target_url'] ?? '' ), 0, 1000 ) );
-		return (bool) $wpdb->insert( // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+		$ok                = (bool) $wpdb->insert( // phpcs:ignore WordPress.DB.DirectDatabaseQuery
 			DB::table( 'clicks' ),
 			$row,
 			array_merge( $this->row_formats(), [ '%s' ] )
 		);
+		if ( $ok && (int) $row['campaign_id'] > 0 ) {
+			Delivery::record( (int) $row['campaign_id'], 'click' );
+		}
+		return $ok;
 	}
 
 	public function rate_limit_ok( string $ip ): bool {

@@ -1,6 +1,6 @@
 <?php
 /**
- * Template Name: PT — Advertise (Pricing)
+ * Template Name: PT - Advertise (Pricing)
  *
  * Public marketing and pricing landing page for GovData Ad Services.
  * CTAs route to /advertiser-register (or /ad-services if already logged in).
@@ -23,67 +23,149 @@ wp_enqueue_style(
 $pt_cta_url   = is_user_logged_in() ? home_url( '/ad-services/' ) : home_url( '/advertiser-register/' );
 $pt_cta_label = is_user_logged_in()
 	? __( 'Go to Your Dashboard', 'publictech-terminal' )
-	: __( 'Start Advertising', 'publictech-terminal' );
+	: __( 'Start with a free account', 'publictech-terminal' );
 
 $pt_policy_url = class_exists( 'GovAds\\Policy' )
 	? GovAds\Policy::policy_url()
 	: home_url( '/docs/advertising-policy/' );
 
+$pt_zone_names = [
+	'global_footer'         => __( 'Site footer', 'publictech-terminal' ),
+	'dashboard_below_hero'  => __( 'Home page banner', 'publictech-terminal' ),
+	'riding_report_sidebar' => __( 'Riding reports', 'publictech-terminal' ),
+	'entity_report_sidebar' => __( 'Organisation reports', 'publictech-terminal' ),
+];
+
+$pt_format_cad = static function ( float $price ): string {
+	// Plain "CAD 199": independent of the store's currency symbol settings.
+	return 'CAD ' . number_format( $price, floor( $price ) === $price ? 0 : 2 );
+};
+
+$pt_checkout_plans = class_exists( 'GovAds\\Checkout' ) ? GovAds\Checkout::plans() : [];
+$pt_default_plans  = [];
+
+if ( ! empty( $pt_checkout_plans ) ) {
+	foreach ( $pt_checkout_plans as $cp ) {
+		$slug        = (string) ( $cp['slug'] ?? '' );
+		$days        = max( 1, (int) ( $cp['days'] ?? 30 ) );
+		$impressions = max( 0, (int) ( $cp['impressions'] ?? 0 ) );
+		$max_ads     = max( 0, (int) ( $cp['max_ads'] ?? 0 ) );
+		$zones       = is_array( $cp['zones'] ?? null ) ? $cp['zones'] : [];
+
+		$zone_labels = [];
+		foreach ( $zones as $z ) {
+			$zone_labels[] = $pt_zone_names[ $z ] ?? $z;
+		}
+		$placements_line = empty( $zone_labels )
+			? __( 'All ad placements', 'publictech-terminal' )
+			: sprintf(
+				/* translators: %s: comma-separated list of placement names */
+				__( 'Placements: %s', 'publictech-terminal' ),
+				implode( ', ', $zone_labels )
+			);
+
+		$features = [
+			$impressions > 0
+				? sprintf(
+					/* translators: %s: formatted impression count */
+					__( 'Up to %s impressions', 'publictech-terminal' ),
+					number_format_i18n( $impressions )
+				)
+				: __( 'Unlimited impressions', 'publictech-terminal' ),
+			$max_ads > 0
+				? sprintf(
+					/* translators: %d: number of active ads */
+					_n( '%d active ad', '%d active ads', $max_ads, 'publictech-terminal' ),
+					$max_ads
+				)
+				: __( 'Unlimited active ads', 'publictech-terminal' ),
+			$placements_line,
+			__( 'Self-serve dashboard', 'publictech-terminal' ),
+			__( 'Impression and click tracking', 'publictech-terminal' ),
+		];
+
+		$pt_default_plans[] = [
+			'name'      => (string) ( $cp['name'] ?? '' ),
+			'price'     => $pt_format_cad( (float) ( $cp['price'] ?? 0 ) ),
+			'period'    => sprintf(
+				/* translators: %d: number of days in the plan run */
+				__( ' for %d days', 'publictech-terminal' ),
+				$days
+			),
+			'tagline'   => 'growth' === $slug
+				? __( 'For brands that want placement across all ad zones.', 'publictech-terminal' )
+				: __( 'For small businesses and organisations testing a fixed run.', 'publictech-terminal' ),
+			'featured'  => 'growth' === $slug,
+			'features'  => $features,
+			'cta_url'   => $pt_cta_url,
+			'cta_label' => $pt_cta_label,
+		];
+	}
+} else {
+	$pt_default_plans = [
+		[
+			'name'      => __( 'Starter', 'publictech-terminal' ),
+			'price'     => $pt_format_cad( 199.0 ),
+			'period'    => __( ' for 30 days', 'publictech-terminal' ),
+			'tagline'   => __( 'For small businesses and organisations testing a fixed run.', 'publictech-terminal' ),
+			'featured'  => false,
+			'features'  => [
+				__( 'Up to 25,000 impressions', 'publictech-terminal' ),
+				__( '1 active ad', 'publictech-terminal' ),
+				__( 'Placements: Site footer', 'publictech-terminal' ),
+				__( 'Self-serve dashboard', 'publictech-terminal' ),
+				__( 'Impression and click tracking', 'publictech-terminal' ),
+			],
+			'cta_url'   => $pt_cta_url,
+			'cta_label' => $pt_cta_label,
+		],
+		[
+			'name'      => __( 'Growth', 'publictech-terminal' ),
+			'price'     => $pt_format_cad( 549.0 ),
+			'period'    => __( ' for 30 days', 'publictech-terminal' ),
+			'tagline'   => __( 'For brands that want placement across all ad zones.', 'publictech-terminal' ),
+			'featured'  => true,
+			'features'  => [
+				__( 'Up to 100,000 impressions', 'publictech-terminal' ),
+				__( '5 active ads', 'publictech-terminal' ),
+				__( 'All ad placements', 'publictech-terminal' ),
+				__( 'Self-serve dashboard', 'publictech-terminal' ),
+				__( 'Impression and click tracking', 'publictech-terminal' ),
+			],
+			'cta_url'   => $pt_cta_url,
+			'cta_label' => $pt_cta_label,
+		],
+	];
+}
+
+$pt_default_plans[] = [
+	'name'      => __( 'Enterprise', 'publictech-terminal' ),
+	'price'     => __( 'Custom', 'publictech-terminal' ),
+	'period'    => '',
+	'tagline'   => __( 'For agencies and high-volume campaigns.', 'publictech-terminal' ),
+	'featured'  => false,
+	'features'  => [
+		__( 'Custom impression volume', 'publictech-terminal' ),
+		__( 'Custom active ad limits', 'publictech-terminal' ),
+		__( 'Network-wide placement', 'publictech-terminal' ),
+		__( 'Dedicated support', 'publictech-terminal' ),
+		__( 'Custom reporting', 'publictech-terminal' ),
+	],
+	'cta_url'   => 'mailto:alex@tbay.tk',
+	'cta_label' => __( 'Contact us', 'publictech-terminal' ),
+];
+
 /*
  * Rate card. Filterable so pricing can be tuned without a code edit:
  *   add_filter( 'govads_rate_card', fn() => [ ... ] );
  */
-$pt_plans = (array) apply_filters( 'govads_rate_card', [
-	[
-		'name'     => __( 'Starter', 'publictech-terminal' ),
-		'price'    => '$199',
-		'period'   => __( '/ month', 'publictech-terminal' ),
-		'tagline'  => __( 'For small businesses testing the waters.', 'publictech-terminal' ),
-		'featured' => false,
-		'features' => [
-			__( 'Up to 25,000 impressions / mo', 'publictech-terminal' ),
-			__( '1 active ad', 'publictech-terminal' ),
-			__( 'Footer zone', 'publictech-terminal' ),
-			__( 'Self-serve dashboard', 'publictech-terminal' ),
-			__( 'Impression and click tracking', 'publictech-terminal' ),
-		],
-	],
-	[
-		'name'     => __( 'Growth', 'publictech-terminal' ),
-		'price'    => '$549',
-		'period'   => __( '/ month', 'publictech-terminal' ),
-		'tagline'  => __( 'For brands that want premium placement.', 'publictech-terminal' ),
-		'featured' => true,
-		'features' => [
-			__( 'Up to 100,000 impressions / mo', 'publictech-terminal' ),
-			__( '5 active ads', 'publictech-terminal' ),
-			__( 'All zones', 'publictech-terminal' ),
-			__( 'Campaign scheduling', 'publictech-terminal' ),
-			__( 'Priority approval', 'publictech-terminal' ),
-			__( 'Full performance analytics', 'publictech-terminal' ),
-		],
-	],
-	[
-		'name'     => __( 'Enterprise', 'publictech-terminal' ),
-		'price'    => __( 'Custom', 'publictech-terminal' ),
-		'period'   => '',
-		'tagline'  => __( 'For agencies and high-volume campaigns.', 'publictech-terminal' ),
-		'featured' => false,
-		'features' => [
-			__( 'Unlimited impressions', 'publictech-terminal' ),
-			__( 'Unlimited ads and campaigns', 'publictech-terminal' ),
-			__( 'Network-wide placement', 'publictech-terminal' ),
-			__( 'Dedicated account manager', 'publictech-terminal' ),
-			__( 'Custom reporting and API access', 'publictech-terminal' ),
-		],
-	],
-] );
+$pt_plans = (array) apply_filters( 'govads_rate_card', $pt_default_plans );
 
 $pt_zones = [
-	[ 'Dashboard Leaderboard', '970×90',  __( 'Top of the home page, below the hero.', 'publictech-terminal' ) ],
-	[ 'Riding Report Sidebar', '300×250', __( 'On every federal riding spending report.', 'publictech-terminal' ) ],
-	[ 'Entity Report Sidebar', '300×250', __( 'On every organisation funding page.', 'publictech-terminal' ) ],
-	[ 'Global Footer',         '728×90',  __( 'At the bottom of most pages. Never on pages that show House of Commons, IRB or CBSA data.', 'publictech-terminal' ) ],
+	[ 'Dashboard Leaderboard', '970x90',  __( 'Top of the home page, below the hero.', 'publictech-terminal' ) ],
+	[ 'Riding Report Sidebar', '300x250', __( 'On every federal riding spending report.', 'publictech-terminal' ) ],
+	[ 'Entity Report Sidebar', '300x250', __( 'On every organisation funding page.', 'publictech-terminal' ) ],
+	[ 'Global Footer',         '728x90',  __( 'At the bottom of most pages. Never on pages that show House of Commons, IRB or CBSA data.', 'publictech-terminal' ) ],
 ];
 $pt_zone_count = count( $pt_zones );
 
@@ -92,7 +174,7 @@ get_header(); ?>
 <main id="pt-main" tabindex="-1">
 <section class="view active" data-pt-view="advertise">
 
-	<!-- ── HERO ──────────────────────────────────────────── -->
+	<!-- HERO -->
 	<div class="hero corner" style="margin-bottom:18px">
 		<div class="hero-grid">
 			<div>
@@ -113,7 +195,7 @@ get_header(); ?>
 		</div>
 	</div>
 
-	<!-- ── WHY ───────────────────────────────────────────── -->
+	<!-- WHY -->
 	<div class="kpis" style="margin-bottom:18px">
 		<div class="panel corner"><div class="bd">
 			<div class="mono" style="color:var(--accent);font-size:18px;margin-bottom:6px">◎</div>
@@ -137,37 +219,50 @@ get_header(); ?>
 		</div></div>
 	</div>
 
-	<!-- ── PRICING ───────────────────────────────────────── -->
+	<!-- PRICING -->
 	<div id="ads-pricing" style="margin-bottom:8px">
 		<div class="mono uc" style="color:var(--accent);font-size:10px;letter-spacing:0.2em;margin-bottom:6px;text-align:center">◇ <?php esc_html_e( 'Pricing', 'publictech-terminal' ); ?></div>
-		<h2 style="text-align:center;font-size:22px;margin:0 0 4px;color:var(--ink-0)"><?php esc_html_e( 'Simple, transparent plans', 'publictech-terminal' ); ?></h2>
-		<p style="text-align:center;color:var(--ink-2);font-size:13px;margin:0 0 20px"><?php esc_html_e( 'Cancel anytime. All plans include the self-serve dashboard and full tracking.', 'publictech-terminal' ); ?></p>
+		<h2 style="text-align:center;font-size:22px;margin:0 0 8px;color:var(--ink-0)"><?php esc_html_e( 'Simple, transparent plans', 'publictech-terminal' ); ?></h2>
+		<p style="text-align:center;color:var(--ink-2);font-size:13px;line-height:1.6;max-width:720px;margin:0 auto 20px">
+			<?php
+			printf(
+				/* translators: %s: advertising policy link */
+				esc_html__( 'Prices in Canadian dollars. Taxes are added at checkout where they apply. You pay only after a person approves your first ad. Each plan is a one-time purchase for a fixed run, not a subscription. All sales are final; if your ad does not run as promised, tell us and we will fix it, for example by extending your run. Read the %s.', 'publictech-terminal' ),
+				'<a href="' . esc_url( $pt_policy_url ) . '" style="color:var(--accent);text-decoration:underline">'
+				. esc_html__( 'advertising policy', 'publictech-terminal' ) . '</a>'
+			);
+			?>
+		</p>
 	</div>
 
 	<div class="ads-pricing-grid">
 		<?php foreach ( $pt_plans as $plan ) : ?>
-			<div class="ads-plan panel corner<?php echo $plan['featured'] ? ' featured' : ''; ?>">
-				<?php if ( $plan['featured'] ) : ?>
+			<?php
+			$plan_cta_url   = ! empty( $plan['cta_url'] ) ? (string) $plan['cta_url'] : $pt_cta_url;
+			$plan_cta_label = ! empty( $plan['cta_label'] ) ? (string) $plan['cta_label'] : $pt_cta_label;
+			?>
+			<div class="ads-plan panel corner<?php echo ! empty( $plan['featured'] ) ? ' featured' : ''; ?>">
+				<?php if ( ! empty( $plan['featured'] ) ) : ?>
 					<div class="ads-plan-badge"><?php esc_html_e( 'Most Popular', 'publictech-terminal' ); ?></div>
 				<?php endif; ?>
 				<div class="bd">
-					<div class="ads-plan-name"><?php echo esc_html( $plan['name'] ); ?></div>
-					<div class="ads-plan-price"><?php echo esc_html( $plan['price'] ); ?><span><?php echo esc_html( $plan['period'] ); ?></span></div>
-					<div class="ads-plan-tagline"><?php echo esc_html( $plan['tagline'] ); ?></div>
+					<div class="ads-plan-name"><?php echo esc_html( (string) $plan['name'] ); ?></div>
+					<div class="ads-plan-price"><?php echo esc_html( (string) $plan['price'] ); ?><span><?php echo esc_html( (string) $plan['period'] ); ?></span></div>
+					<div class="ads-plan-tagline"><?php echo esc_html( (string) $plan['tagline'] ); ?></div>
 					<ul class="ads-plan-features">
-						<?php foreach ( $plan['features'] as $feat ) : ?>
-							<li><?php echo esc_html( $feat ); ?></li>
+						<?php foreach ( (array) $plan['features'] as $feat ) : ?>
+							<li><?php echo esc_html( (string) $feat ); ?></li>
 						<?php endforeach; ?>
 					</ul>
-					<a class="cta<?php echo $plan['featured'] ? '' : ' ghost'; ?>" style="width:100%;justify-content:center" href="<?php echo esc_url( $pt_cta_url ); ?>">
-						<?php echo esc_html( $pt_cta_label ); ?>
+					<a class="cta<?php echo ! empty( $plan['featured'] ) ? '' : ' ghost'; ?>" style="width:100%;justify-content:center" href="<?php echo esc_url( $plan_cta_url ); ?>">
+						<?php echo esc_html( $plan_cta_label ); ?>
 					</a>
 				</div>
 			</div>
 		<?php endforeach; ?>
 	</div>
 
-	<!-- ── ZONES ─────────────────────────────────────────── -->
+	<!-- ZONES -->
 	<div class="panel corner" style="margin:18px 0">
 		<div class="hd">
 			<h3>◇ <?php esc_html_e( 'Available Ad Placements', 'publictech-terminal' ); ?></h3>
@@ -201,7 +296,7 @@ get_header(); ?>
 		</div>
 	</div>
 
-	<!-- ── HOW ADS WORK HERE ─────────────────────────────── -->
+	<!-- HOW ADS WORK HERE -->
 	<div class="panel corner" style="margin:18px 0">
 		<div class="hd">
 			<h3>◇ <?php esc_html_e( 'How ads work here', 'publictech-terminal' ); ?></h3>
@@ -210,6 +305,7 @@ get_header(); ?>
 		<div class="bd">
 			<ul style="margin:0;padding-left:20px;color:var(--ink-1);font-size:13px;line-height:1.8">
 				<li><?php esc_html_e( 'Every ad is labelled "Sponsored" and reviewed by a person before it runs.', 'publictech-terminal' ); ?></li>
+				<li><?php esc_html_e( 'You pay after your first ad is approved.', 'publictech-terminal' ); ?></li>
 				<li>
 					<?php
 					printf(
@@ -226,7 +322,7 @@ get_header(); ?>
 		</div>
 	</div>
 
-	<!-- ── FINAL CTA ─────────────────────────────────────── -->
+	<!-- FINAL CTA -->
 	<div class="panel corner" style="text-align:center;margin-bottom:8px">
 		<div class="bd" style="padding:32px">
 			<h2 style="margin:0 0 8px;color:var(--ink-0);font-size:20px"><?php esc_html_e( 'Ready to reach an engaged audience?', 'publictech-terminal' ); ?></h2>
