@@ -12,6 +12,10 @@
                                       laws and bills naming a country; then rebuild the page payloads (report)
   run.py report                       rebuild only the page payloads (cty_report, imm_report) from what is loaded
   run.py imm-pages                    rebuild only the Immigration pages' payloads (imm_report)
+  run.py lfs                          Labour Force Survey by immigrant status (imm_lfs), then imm-pages
+  run.py asylum                       the asylum system tables that are not IRCC open-data files (imm_asylum: RCMP
+                                      interceptions, IRB volumes, appeals and irregular-crosser outcomes, CBSA
+                                      removals, Public Accounts and GC InfoBase spending), then imm-pages
 
 Exit status is 1 if any source failed, so a systemd timer surfaces it. Every check is written to imm_refresh_log.
 """
@@ -218,7 +222,8 @@ def run_steps(conn, steps) -> int:
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument('command', choices=['init', 'relink', 'refresh', 'status', 'parl', 'countries', 'report', 'imm-pages', 'lfs'])
+    ap.add_argument('command', choices=['init', 'relink', 'refresh', 'status', 'parl', 'countries', 'report', 'imm-pages', 'lfs',
+                                        'asylum'])
     ap.add_argument('--all', action='store_true')
     ap.add_argument('--source', action='append')
     ap.add_argument('--force', action='store_true')
@@ -264,6 +269,18 @@ def main():
         info = lfs.load(conn, cfg.user_agent)
         print(f"imm_lfs: {info['rows']:,} rows, {info['series']} series, to {info['end']} (released {info['release']})", flush=True)
         return run_steps(conn, [('imm_report', lambda: imm_pages.build_all(conn.cursor()))])
+    if a.command == 'asylum':
+        from govdata_imm import asylum
+        info = asylum.load(conn, cfg.user_agent, cfg.raw_dir)
+        for k, v in info['loaded'].items():
+            print(f'{k}: loaded {v}', flush=True)
+        for k, v in info['failed'].items():
+            print(f'{k}: failed {v}', flush=True)
+        with conn.cursor() as cur:
+            rid = run_id()
+            log(cur, rid, 'imm_asylum', 'failed' if info['failed'] else 'loaded', None, str(info))
+        conn.commit()
+        return run_steps(conn, [('imm_report', lambda: imm_pages.build_all(conn.cursor()))]) or (1 if info['failed'] else 0)
     if a.command == 'imm-pages':
         return run_steps(conn, [('imm_report', lambda: imm_pages.build_all(conn.cursor()))])
 

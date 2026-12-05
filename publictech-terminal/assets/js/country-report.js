@@ -65,7 +65,7 @@
 		f.svg.selectAll('.domain').attr('stroke', t.line);
 	}
 
-	/** series: [{name, color, values: [[x, y], ...]}]; opts: {yfmt, tipfmt, xfmt (axis), xtip (tooltip x), markers: [x], gap} */
+	/** series: [{name, color, values: [[x, y], ...]}]; opts: {yfmt, tipfmt, xfmt (axis), xtip (tooltip x), markers: [x], gap, nolegend} */
 	function lineChart(host, series, opts) {
 		opts = opts || {};
 		var t = theme(), f = frame(host, { t: 12, r: 14, b: 26, l: 54 });
@@ -110,7 +110,7 @@
 				.attr('r', 6).attr('fill', 'transparent')
 				.append('title').text(function (p) { return s.name + ' ' + (opts.xtip ? opts.xtip(p[0]) : p[0]) + ': ' + (opts.tipfmt || fmtInt)(p[1]); });
 		});
-		if (series.length > 1) {
+		if (series.length > 1 && !opts.nolegend) {
 			var lg = f.svg.append('g').attr('transform', 'translate(' + (f.m.l + 6) + ',' + (f.m.t + 4) + ')');
 			var lx = 0, ly = 0, room = f.W - f.m.l - f.m.r - 12;
 			series.forEach(function (s) {

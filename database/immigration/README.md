@@ -57,6 +57,7 @@ On govdata-serving, as root:
 /opt/govdata-imm/run.sh refresh --source ircc_pr_citz --force
 /opt/govdata-imm/run.sh status
 /opt/govdata-imm/run.sh imm-pages              # rebuild the Immigration pages' payloads (grantconts.imm_report)
+/opt/govdata-imm/run.sh asylum                 # asylum tables that are not IRCC open data (imm_asylum; see govdata_imm/asylum.py)
 ```
 
 `run.sh` loads `/etc/govdata-imm/env` (root-only: `IMM_DB_USER`, `IMM_DB_PASS`; the password is also in the
@@ -117,3 +118,14 @@ rebuilds the page payloads; `run.sh report` rebuilds only the payloads.
 - **Caveats shown on the pages:** this measures association, not cause; MPs are counted by birthplace, not by
   community; the 1964-1979 tables list only the larger source countries each year; new states (Croatia 1993) and
   refugee crises (Syria 2015) produce very large changes that the medians are reported beside.
+
+## Asylum seekers page
+
+`ircc_asylum_pt_office` (sources.json) loads IRCC's asylum claimants by office type and province into `imm_fact`
+(population `asylum_claimants`, office type in `cat_main`). `run.sh asylum` (weekly, in `govdata-imm-refresh`) loads the
+rest into `imm_asylum`, keeping every changed value in `imm_asylum_revisions`: RCMP interceptions between ports of entry
+(IRCC pages), IRB monthly volumes, Refugee Appeal Division outcomes and irregular-border-crosser outcomes (IRB pages), CBSA
+removals, IRCC's asylum-related Public Accounts transfer payments, and GC InfoBase program spending. Both tables were
+created by root (`asylum.SCHEMA`); `imm_load` has SELECT, INSERT, UPDATE on `imm_asylum` and SELECT, INSERT on
+`imm_asylum_revisions`. The IRB, CBSA and IRCC web pages are under the Government of Canada web terms (non-commercial
+reproduction), not the Open Government Licence.

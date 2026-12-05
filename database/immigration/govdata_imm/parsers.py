@@ -21,6 +21,9 @@ IRCC_COLUMNS = {
     'EN_IMMIGRATION_CATEGORY-MAIN_CATEGORY': 'cat_main', 'EN_IMMIGRATION_CATEGORY-GROUP': 'cat_group',
     'EN_IMMIGRATION_CATEGORY-COMPONENT': 'cat_component',
     'EN_OCCUPATION': 'occupation', 'EN_GENDER': 'gender', 'EN_AGE': 'age_group',
+    # Asylum claimants (ODP-Asylum-*): the type of office where the claim was made (Airport, Border, Inland, Other
+    # Offices). imm_fact has no office column, so it is stored as the claim's category (cat_main).
+    'EN_CLAIM_OFFICE_TYPE': 'cat_main',
 }
 # IRCC's "Country of Citizenship and Immigration Category" file publishes FRENCH labels in its EN_ component column
 # (checked 2026-11-26: all 24 values). The English labels below are IRCC's own, from the same component in
