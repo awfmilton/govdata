@@ -35,3 +35,13 @@
 	.pt-imm .pt-cty-table td, .pt-imm .pt-cty-table th { padding: 5px 6px; }
 	.pt-imm-nav { gap: 4px; }
 }
+
+/* Jobs by immigrant status (template-immigration-jobs.php) */
+.pt-imm-ctl { display: inline-flex; align-items: center; gap: 6px; margin: 0; }
+.pt-imm-controls .pt-imm-select { margin: 0; }
+.pt-imm-srcline { color: var(--ink-3); border-top: 1px solid var(--line); padding-top: 6px; }
+.pt-imm-csv { cursor: pointer; background: transparent; font: inherit; font-size: 11px; color: var(--accent); }
+.pt-jobs .chart-host { max-width: 100%; }
+.pt-imm-tip { position: absolute; z-index: 3; pointer-events: none; background: var(--bg-2); color: var(--ink-1); border: 1px solid var(--line-2); padding: 6px 8px; font-size: 11px; line-height: 1.5; max-width: 240px; }
+.pt-imm-tip i { display: inline-block; width: 10px; height: 3px; margin-right: 6px; vertical-align: 3px; }
+@media (max-width: 600px) { .pt-jobs .hd .meta { display: none; } }

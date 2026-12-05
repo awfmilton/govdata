@@ -19,6 +19,7 @@ $pt_imm_nav = [
 	'refugee_claims' => __( 'Refugee claims', 'publictech-terminal' ),
 	'express_entry'  => __( 'Express Entry', 'publictech-terminal' ),
 	'law_parliament' => __( 'Law and Parliament', 'publictech-terminal' ),
+	'jobs'           => __( 'Jobs by immigrant status', 'publictech-terminal' ),
 ];
 $pt_imm_ip = Immigration_Pages::instance();
 ?>
