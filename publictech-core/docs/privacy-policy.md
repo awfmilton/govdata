@@ -2,7 +2,7 @@
 title: Privacy policy
 slug: privacy-policy
 summary: What govdata.ca records when you use it (pages, searches, questions, a masked or hashed IP address, account details, API and MCP use), why, who processes it, how long we keep it, and your rights under Canadian law.
-updated: 2026-11-30
+updated: 2026-12-05
 audience: everyone
 section: policies
 order: 530
@@ -57,7 +57,7 @@ This policy explains what personal information govdata.ca collects, why, and wha
 
 ### Advertising
 
-If ads are shown on the site, they are served by our own ad system (GovData Ad Services), not by an outside ad network. For each ad shown or clicked, it records the ad, the page, the page you came from, a session id, your account id (if signed in), your browser name and a masked IP address. Advertiser accounts hold the advertiser's contact and campaign details.
+If ads are shown on the site, they are served by our own ad system (GovData Ad Services), not by an outside ad network. When an ad is shown or clicked, it records the ad, the placement, the page, the page you came from, the link clicked (for clicks), your browser name and a masked IP address (using the same masking as analytics). It does not record your account or a visitor id, and it sets no cookie. To count each ad at most once per visitor per hour, it keeps for up to an hour a short-lived key made from a keyed hash of your IP address, browser and the date; this key is never stored with the ad records. If you use **Stop tracking**, or your browser sends Global Privacy Control or Do Not Track, ads may still appear but nothing is recorded. Ads never appear on pages with non-commercial government data. Advertiser accounts hold the advertiser's name, email, company, ads, campaigns and policy confirmations. See our [Advertising policy](/docs/advertising-policy/) for full rules.
 
 ## Why we use it
 
@@ -99,6 +99,8 @@ Our providers store information outside Quebec and outside Canada, including in 
 | Information | Kept for |
 |---|---|
 | Analytics events | 90 days, then deleted automatically |
+| Ad impression and click records | 90 days, then deleted automatically; daily totals per ad are kept for advertiser reports |
+| Ad dedup keys | Up to 1 hour |
 | Page-count and rate-limit counters | Up to 24 hours |
 | Hansard rate-limit hashes | About 5 minutes |
 | AI usage log | Kept indefinitely. The 30-day raw-row budget uses the last 30 days |
@@ -109,17 +111,18 @@ Our providers store information outside Quebec and outside Canada, including in 
 
 ## Cookies and similar storage
 
-**Stop tracking.** The **Stop tracking** link at the bottom of every page turns off usage tracking for our analytics in that browser (it sets a `pt_no_track` cookie for one year; **Resume tracking** turns it back on). Records needed to run the service still apply: sign-in, the page limit for visitors who are not signed in, AI search limits, and abuse prevention.
+**Stop tracking.** The **Stop tracking** link at the bottom of every page turns off usage tracking for our analytics and ad measurement in that browser (it sets a `pt_no_track` cookie for one year; **Resume tracking** turns it back on). Records needed to run the service still apply: sign-in, the page limit for visitors who are not signed in, AI search limits, and abuse prevention.
 
 | Name | Purpose | Lasts |
 |---|---|---|
 | `pt_vid` | Signed random visitor id, to count data pages for visitors who are not signed in | 30 days |
+| `pt_no_track` | Remembers that you turned tracking off | 1 year |
 | WordPress sign-in cookies (`wordpress_logged_in_*`, `wordpress_sec_*`, `wordpress_test_cookie`) | Keep you signed in | Your session, or 14 days if you choose "remember me" |
 | `pt-theme` (browser storage) | Remembers light or dark theme | Until you clear it |
 | `pt_session_id` (browser session storage) | Groups usage events from one visit | Until you close the tab |
 | reCAPTCHA cookies (only if switched on) | Bot check, set by Google | Google's terms |
 
-We do not use advertising cookies or third-party tracking cookies. Blocking cookies may stop you from signing in, and visitors without the `pt_vid` cookie are counted by IP address instead.
+Our ads set no cookies, and we do not use third-party tracking cookies. Blocking cookies may stop you from signing in, and visitors without the `pt_vid` cookie are counted by IP address instead.
 
 ## Your rights
 

@@ -16,34 +16,43 @@ $pt_can_ads = $pt_logged && (
 	current_user_can( 'govads_submit_ads' ) ||
 	current_user_can( 'edit_others_posts' )
 );
-$pt_is_admin    = $pt_logged && current_user_can( 'edit_others_posts' );
-$pt_requested   = $pt_logged && (bool) get_user_meta( $pt_user->ID, 'govads_access_requested', true );
-$pt_ad_sizes    = class_exists( 'GovAds\\Renderer' ) ? array_keys( GovAds\Renderer::SIZES ) : [ '300x250', '728x90', '160x600', '300x600', '970x90', '320x50' ];
+$pt_is_admin      = $pt_logged && current_user_can( 'edit_others_posts' );
+$pt_requested     = $pt_logged && (bool) get_user_meta( $pt_user->ID, 'govads_access_requested', true );
+$pt_ad_sizes      = class_exists( 'GovAds\\Renderer' ) ? array_keys( GovAds\Renderer::SIZES ) : [ '300x250', '728x90', '160x600', '300x600', '970x90', '320x50' ];
+$pt_html5_enabled = class_exists( 'GovAds\\Policy' ) ? GovAds\Policy::html5_enabled() : false;
+$pt_policy_url    = class_exists( 'GovAds\\Policy' ) ? GovAds\Policy::policy_url() : home_url( '/docs/advertising-policy/' );
+
+$pt_ads_css_path = get_stylesheet_directory() . '/assets/css/ad-services.css';
+$pt_ads_css_ver  = PUBLICTECH_TERMINAL_VERSION . ( file_exists( $pt_ads_css_path ) ? '.' . filemtime( $pt_ads_css_path ) : '' );
+$pt_ads_js_path  = get_stylesheet_directory() . '/assets/js/ad-services.js';
+$pt_ads_js_ver   = PUBLICTECH_TERMINAL_VERSION . ( file_exists( $pt_ads_js_path ) ? '.' . filemtime( $pt_ads_js_path ) : '' );
 
 wp_enqueue_style(
 	'govads-ad-services',
 	get_stylesheet_directory_uri() . '/assets/css/ad-services.css',
 	[],
-	PUBLICTECH_TERMINAL_VERSION
+	$pt_ads_css_ver
 );
 
 wp_enqueue_script(
 	'govads-portal',
 	get_stylesheet_directory_uri() . '/assets/js/ad-services.js',
 	[],
-	PUBLICTECH_TERMINAL_VERSION,
+	$pt_ads_js_ver,
 	[ 'strategy' => 'defer', 'in_footer' => true ]
 );
 
 wp_localize_script( 'govads-portal', 'GOVADS_PORTAL', [
-	'rest'        => esc_url_raw( rest_url( 'govads/v1' ) ),
-	'nonce'       => wp_create_nonce( 'wp_rest' ),
-	'loggedIn'    => $pt_logged,
-	'canAds'      => $pt_can_ads,
-	'isAdmin'     => $pt_is_admin,
-	'sizes'       => $pt_ad_sizes,
-	'loginUrl'    => wp_login_url( get_permalink() ),
-	'siteUrl'     => esc_url( home_url() ),
+	'rest'      => esc_url_raw( rest_url( 'govads/v1' ) ),
+	'nonce'     => wp_create_nonce( 'wp_rest' ),
+	'loggedIn'  => $pt_logged,
+	'canAds'    => $pt_can_ads,
+	'isAdmin'   => $pt_is_admin,
+	'sizes'     => $pt_ad_sizes,
+	'loginUrl'  => wp_login_url( get_permalink() ),
+	'siteUrl'   => esc_url( home_url() ),
+	'policyUrl' => esc_url_raw( $pt_policy_url ),
+	'html5'     => $pt_html5_enabled,
 ] );
 
 get_header(); ?>
@@ -60,6 +69,14 @@ get_header(); ?>
 			<span class="meta">ADVERTISER PORTAL</span>
 		</div>
 		<div class="bd">
+			<?php
+			// phpcs:ignore WordPress.Security.NonceVerification.Recommended
+			if ( isset( $_GET['verified'] ) && '1' === sanitize_text_field( wp_unslash( (string) $_GET['verified'] ) ) ) :
+				?>
+				<div class="ads-notice ok" style="margin-bottom:16px">
+					<?php esc_html_e( 'Your email is confirmed. Sign in to open your advertiser dashboard.', 'publictech-terminal' ); ?>
+				</div>
+			<?php endif; ?>
 			<p style="margin:0 0 20px;color:var(--ink-1);font-size:13px;line-height:1.6">
 				<?php esc_html_e( 'Reach engaged Canadians researching government data. Sign in to create and track your campaigns.', 'publictech-terminal' ); ?>
 			</p>
@@ -69,7 +86,12 @@ get_header(); ?>
 				'label_log_in'  => __( 'Sign In', 'publictech-terminal' ),
 			] );
 			?>
-			<p style="margin:16px 0 0;font-size:11px;color:var(--ink-2)">
+			<p style="margin:10px 0 0;font-size:11px;color:var(--ink-2)">
+				<a href="<?php echo esc_url( wp_lostpassword_url( get_permalink() ) ); ?>" style="color:var(--accent)">
+					<?php esc_html_e( 'Forgot your password?', 'publictech-terminal' ); ?>
+				</a>
+			</p>
+			<p style="margin:12px 0 0;font-size:11px;color:var(--ink-2)">
 				<?php
 				printf(
 					/* translators: %s: registration link */
@@ -234,13 +256,17 @@ get_header(); ?>
 				</div>
 
 				<div class="ads-form-row">
-					<label>
-						<?php esc_html_e( 'Ad Type', 'publictech-terminal' ); ?>
-						<select id="adType">
-							<option value="image"><?php esc_html_e( 'Image Banner', 'publictech-terminal' ); ?></option>
-							<option value="html5"><?php esc_html_e( 'HTML5 / Rich Media', 'publictech-terminal' ); ?></option>
-						</select>
-					</label>
+					<?php if ( $pt_html5_enabled ) : ?>
+						<label>
+							<?php esc_html_e( 'Ad Type', 'publictech-terminal' ); ?>
+							<select id="adType">
+								<option value="image"><?php esc_html_e( 'Image Banner', 'publictech-terminal' ); ?></option>
+								<option value="html5"><?php esc_html_e( 'HTML5 / Rich Media', 'publictech-terminal' ); ?></option>
+							</select>
+						</label>
+					<?php else : ?>
+						<input type="hidden" id="adType" value="image">
+					<?php endif; ?>
 					<label>
 						<?php esc_html_e( 'IAB Size', 'publictech-terminal' ); ?>
 						<select id="adSize">
@@ -248,6 +274,9 @@ get_header(); ?>
 								<option value="<?php echo esc_attr( $sz ); ?>"><?php echo esc_html( $sz ); ?></option>
 							<?php endforeach; ?>
 						</select>
+						<?php if ( ! $pt_html5_enabled ) : ?>
+							<span class="ads-help"><?php esc_html_e( 'Image ads only for now.', 'publictech-terminal' ); ?></span>
+						<?php endif; ?>
 					</label>
 				</div>
 
@@ -255,15 +284,26 @@ get_header(); ?>
 					<label class="full">
 						<?php esc_html_e( 'Image URL', 'publictech-terminal' ); ?>
 						<input type="url" id="adImageUrl" placeholder="https://example.com/banner-300x250.png">
+						<span class="ads-help"><?php esc_html_e( 'Use a PNG, JPG or WebP at the size you picked.', 'publictech-terminal' ); ?></span>
 					</label>
 				</div>
 
+				<div class="ads-form-row">
+					<label class="full">
+						<?php esc_html_e( 'Alt text', 'publictech-terminal' ); ?>
+						<input type="text" id="adAlt" maxlength="150" placeholder="<?php esc_attr_e( 'Acme Insurance, home and auto quotes', 'publictech-terminal' ); ?>">
+						<span class="ads-help"><?php esc_html_e( 'Describe the ad for screen reader users, for example: Acme Insurance, home and auto quotes.', 'publictech-terminal' ); ?></span>
+					</label>
+				</div>
+
+				<?php if ( $pt_html5_enabled ) : ?>
 				<div class="ads-form-row" id="rowHtml" style="display:none">
 					<label class="full">
 						<?php esc_html_e( 'HTML Content', 'publictech-terminal' ); ?>
 						<textarea id="adHtml" rows="6" placeholder="<?php esc_attr_e( 'Paste your HTML5 ad code here…', 'publictech-terminal' ); ?>"></textarea>
 					</label>
 				</div>
+				<?php endif; ?>
 
 				<div class="ads-form-row">
 					<label class="full">
@@ -276,7 +316,7 @@ get_header(); ?>
 					<label>
 						<?php esc_html_e( 'Campaign', 'publictech-terminal' ); ?>
 						<select id="adCampaign">
-							<option value="0"><?php esc_html_e( '— No campaign —', 'publictech-terminal' ); ?></option>
+							<option value="0"><?php esc_html_e( 'No campaign', 'publictech-terminal' ); ?></option>
 						</select>
 					</label>
 					<label>
@@ -286,6 +326,22 @@ get_header(); ?>
 					<label>
 						<?php esc_html_e( 'End Date', 'publictech-terminal' ); ?>
 						<input type="date" id="adEndDate">
+					</label>
+				</div>
+
+				<div class="ads-form-row">
+					<label class="ads-check full">
+						<input type="checkbox" id="adAttest" required>
+						<span>
+							<?php
+							printf(
+								/* translators: %s: advertising policy link */
+								esc_html__( 'This ad follows the %s. It is not a political or issue ad.', 'publictech-terminal' ),
+								'<a href="' . esc_url( $pt_policy_url ) . '" target="_blank" rel="noopener">'
+								. esc_html__( 'advertising policy', 'publictech-terminal' ) . '</a>'
+							);
+							?>
+						</span>
 					</label>
 				</div>
 
@@ -324,7 +380,7 @@ get_header(); ?>
 	<div class="panel corner" id="adsCampaignFormPanel" style="display:none">
 		<div class="hd">
 			<h3>◇ <?php esc_html_e( 'New Campaign', 'publictech-terminal' ); ?></h3>
-			<button class="ads-close-btn" id="adsCloseCampaignForm">✕</button>
+			<button type="button" class="ads-close-btn" id="adsCloseCampaignForm" aria-label="<?php esc_attr_e( 'Close form', 'publictech-terminal' ); ?>">✕</button>
 		</div>
 		<div class="bd">
 			<form id="adsNewCampaignForm" class="ads-form" novalidate>

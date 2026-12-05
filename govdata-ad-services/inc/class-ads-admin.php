@@ -113,7 +113,7 @@ final class Admin {
 		$end         = sanitize_text_field( (string) ( $_POST['campaign_end_date']   ?? '' ) ); // phpcs:ignore WordPress.Security
 
 		if ( ! $title ) {
-			wp_redirect( admin_url( 'admin.php?page=govads-campaigns&error=missing_title' ) );
+			wp_safe_redirect( admin_url( 'admin.php?page=govads-campaigns&error=missing_title' ) );
 			exit;
 		}
 
@@ -146,7 +146,7 @@ final class Admin {
 			update_post_meta( $campaign_id, 'govads_campaign_status', 'active' );
 		}
 
-		wp_redirect( admin_url( 'admin.php?page=govads-campaigns&saved=1' ) );
+		wp_safe_redirect( admin_url( 'admin.php?page=govads-campaigns&saved=1' ) );
 		exit;
 	}
 
@@ -158,19 +158,39 @@ final class Admin {
 
 		// phpcs:disable WordPress.Security.NonceVerification, WordPress.Security.ValidatedSanitizedInput
 		$ad_id       = (int) ( $_POST['ad_id'] ?? 0 );
-		$title       = sanitize_text_field( (string) ( $_POST['ad_title']       ?? '' ) );
-		$type        = sanitize_key( (string) ( $_POST['ad_type']               ?? 'image' ) );
-		$image_url   = esc_url_raw( (string) ( $_POST['ad_image_url']           ?? '' ) );
-		$html        = wp_kses_post( (string) ( $_POST['ad_html']               ?? '' ) );
-		$target_url  = esc_url_raw( (string) ( $_POST['ad_target_url']          ?? '' ) );
-		$size        = sanitize_text_field( (string) ( $_POST['ad_size']        ?? '300x250' ) );
-		$campaign_id = (int) ( $_POST['ad_campaign_id']                         ?? 0 );
-		$start_date  = sanitize_text_field( (string) ( $_POST['ad_start_date']  ?? '' ) );
-		$end_date    = sanitize_text_field( (string) ( $_POST['ad_end_date']    ?? '' ) );
+		$title       = sanitize_text_field( wp_unslash( (string) ( $_POST['ad_title'] ?? '' ) ) );
+		$type        = sanitize_key( (string) ( $_POST['ad_type'] ?? 'image' ) );
+		$image_url   = esc_url_raw( (string) ( $_POST['ad_image_url'] ?? '' ) );
+		$alt         = sanitize_text_field( wp_unslash( (string) ( $_POST['ad_alt'] ?? '' ) ) );
+		$html        = wp_kses_post( wp_unslash( (string) ( $_POST['ad_html'] ?? '' ) ) );
+		$target_url  = esc_url_raw( (string) ( $_POST['ad_target_url'] ?? '' ) );
+		$size        = sanitize_text_field( (string) ( $_POST['ad_size'] ?? '300x250' ) );
+		$campaign_id = (int) ( $_POST['ad_campaign_id'] ?? 0 );
+		$start_date  = sanitize_text_field( (string) ( $_POST['ad_start_date'] ?? '' ) );
+		$end_date    = sanitize_text_field( (string) ( $_POST['ad_end_date'] ?? '' ) );
+		$attest      = ! empty( $_POST['ad_attest_policy'] );
 		// phpcs:enable
 
+		$alt    = function_exists( 'mb_substr' ) ? mb_substr( $alt, 0, 150, 'UTF-8' ) : substr( $alt, 0, 150 );
+		$edit_q = $ad_id ? '&edit=' . $ad_id : '';
+
+		if ( 'html5' === $type && ! Policy::html5_enabled() ) {
+			wp_safe_redirect( admin_url( 'admin.php?page=govads-submit&error=html5_disabled' . $edit_q ) );
+			exit;
+		}
+		$allowed_types = Policy::html5_enabled() ? [ 'image', 'html5' ] : [ 'image' ];
+		if ( ! in_array( $type, $allowed_types, true ) ) {
+			wp_safe_redirect( admin_url( 'admin.php?page=govads-submit&error=html5_disabled' . $edit_q ) );
+			exit;
+		}
+
+		if ( ! $attest ) {
+			wp_safe_redirect( admin_url( 'admin.php?page=govads-submit&error=attestation_required' . $edit_q ) );
+			exit;
+		}
+
 		if ( ! $title || ! $target_url ) {
-			wp_redirect( admin_url( 'admin.php?page=govads-submit&error=missing_fields' ) );
+			wp_safe_redirect( admin_url( 'admin.php?page=govads-submit&error=missing_fields' . $edit_q ) );
 			exit;
 		}
 
@@ -179,6 +199,7 @@ final class Admin {
 			$size = '300x250';
 		}
 
+		$uid  = get_current_user_id();
 		$data = [
 			'post_title'  => $title,
 			'post_type'   => 'govads_ad',
@@ -186,40 +207,45 @@ final class Admin {
 		];
 
 		$is_edit = $ad_id && 'govads_ad' === get_post_type( $ad_id )
-			&& ( (int) get_post_field( 'post_author', $ad_id ) === get_current_user_id()
+			&& ( (int) get_post_field( 'post_author', $ad_id ) === $uid
 				|| current_user_can( 'edit_others_posts' ) );
 
 		if ( $is_edit ) {
 			$data['ID'] = $ad_id;
 			wp_update_post( $data );
 		} else {
-			$data['post_author'] = get_current_user_id();
+			$data['post_author'] = $uid;
 			$ad_id               = wp_insert_post( $data );
 			if ( $ad_id && ! is_wp_error( $ad_id ) ) {
-				update_post_meta( $ad_id, 'govads_advertiser_id', get_current_user_id() );
+				update_post_meta( $ad_id, 'govads_advertiser_id', $uid );
 			}
 		}
 
 		if ( $ad_id && ! is_wp_error( $ad_id ) ) {
 			update_post_meta( $ad_id, 'govads_ad_type',        $type );
 			update_post_meta( $ad_id, 'govads_ad_image_url',   $image_url );
-			update_post_meta( $ad_id, 'govads_ad_html',        $html );
+			update_post_meta( $ad_id, 'govads_ad_alt',         $alt );
+			if ( Policy::html5_enabled() ) {
+				update_post_meta( $ad_id, 'govads_ad_html', $html );
+			}
 			update_post_meta( $ad_id, 'govads_ad_target_url',  $target_url );
 			update_post_meta( $ad_id, 'govads_ad_size',        $size );
 			update_post_meta( $ad_id, 'govads_ad_campaign_id', $campaign_id );
 			update_post_meta( $ad_id, 'govads_ad_start_date',  $start_date );
 			update_post_meta( $ad_id, 'govads_ad_end_date',    $end_date );
 			update_post_meta( $ad_id, 'govads_ad_status',      'pending' );
+			update_post_meta( $ad_id, 'govads_ad_attested_at', current_time( 'mysql', true ) );
+			update_post_meta( $ad_id, 'govads_ad_attested_by', $uid );
 			if ( ! get_post_meta( $ad_id, 'govads_ad_weight', true ) ) {
 				update_post_meta( $ad_id, 'govads_ad_weight', 10 );
 			}
-			// An edited ad goes back to pending — make sure it stops serving now.
+			// An edited ad goes back to pending; make sure it stops serving now.
 			if ( $is_edit ) {
 				Renderer::instance()->flush_pools();
 			}
 		}
 
-		wp_redirect( admin_url( 'admin.php?page=govads-submit&saved=1' ) );
+		wp_safe_redirect( admin_url( 'admin.php?page=govads-submit&saved=1' ) );
 		exit;
 	}
 

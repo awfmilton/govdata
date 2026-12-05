@@ -16,6 +16,9 @@ defined( 'ABSPATH' ) || exit;
 
 final class Renderer {
 
+	/** Height in pixels reserved above the creative for the external Sponsored bar. */
+	public const LABEL_H = 22;
+
 	/** Standard IAB sizes [width, height]. */
 	public const SIZES = [
 		'300x250' => [ 300, 250 ],
@@ -36,9 +39,14 @@ final class Renderer {
 
 	/**
 	 * Echo the layout-reserved placeholder div for a zone.
-	 * Called by do_action('govads_zone', $slug). No-op if zone doesn't exist.
+	 * Called by do_action('govads_zone', $slug). No-op if zone doesn't exist
+	 * or is retired for non-commercial pages.
 	 */
 	public function render_zone( string $zone_slug ): void {
+		if ( Policy::is_nc_zone( $zone_slug ) ) {
+			return;
+		}
+
 		$zone = $this->get_zone( $zone_slug );
 		if ( ! $zone ) {
 			return;
@@ -46,26 +54,34 @@ final class Renderer {
 
 		$primary_size = $zone['sizes'][0] ?? '300x250';
 		$dims         = self::SIZES[ $primary_size ] ?? [ 300, 250 ];
+		$w            = (int) $dims[0];
+		$h            = (int) $dims[1];
+		$total_h      = $h + self::LABEL_H;
 
 		printf(
-			'<div class="govads-slot" data-zone="%s" data-zone-id="%d" style="width:%dpx;height:%dpx;min-height:%dpx;" aria-label="%s">%s</div>' . "\n",
+			'<div class="govads-slot" role="region" aria-label="%s" data-zone="%s" data-zone-id="%d" data-w="%d" data-h="%d" style="width:%dpx;max-width:100%%;height:%dpx;">%s</div>' . "\n",
+			esc_attr__( 'Advertisement', 'govdata-ad-services' ),
 			esc_attr( $zone_slug ),
 			(int) $zone['id'],
-			(int) $dims[0],
-			(int) $dims[1],
-			(int) $dims[1],
-			esc_attr__( 'Advertisement', 'govdata-ad-services' ),
+			$w,
+			$h,
+			$w,
+			$total_h,
 			$this->noscript_fallback( $zone_slug )
 		);
 	}
 
 	/**
 	 * Select an ad for the given zone and return its REST payload.
-	 * Returns null if the zone is unknown or no eligible ads exist.
+	 * Returns null if the zone is unknown, retired, or no eligible ads exist.
 	 *
 	 * @return array<string,mixed>|null
 	 */
 	public function select_for_zone( string $zone_slug, string $site_key = '' ): array|null {
+		if ( Policy::is_nc_zone( $zone_slug ) ) {
+			return null;
+		}
+
 		$zone = $this->get_zone( $zone_slug );
 		if ( ! $zone ) {
 			return null;
@@ -88,6 +104,10 @@ final class Renderer {
 		$ad_type     = (string) ( $meta['govads_ad_type'][0] ?? 'image' );
 		$campaign_id = (int) ( $meta['govads_ad_campaign_id'][0] ?? 0 );
 
+		if ( 'html5' === $ad_type && ! Policy::html5_enabled() ) {
+			return null;
+		}
+
 		return [
 			'ad_id'            => $ad_id,
 			'zone_id'          => $zone['id'],
@@ -95,12 +115,15 @@ final class Renderer {
 			'size'             => $size,
 			'width'            => $dims[0],
 			'height'           => $dims[1],
+			'label_h'          => self::LABEL_H,
 			'type'             => $ad_type,
-			'image_url'        => esc_url( (string) ( $meta['govads_ad_image_url'][0] ?? '' ) ),
-			'html'             => 'html5' === $ad_type
+			// Raw values: JSON is not HTML. The loader escapes every value it inserts.
+			'image_url'        => esc_url_raw( (string) ( $meta['govads_ad_image_url'][0] ?? '' ) ),
+			'alt'              => sanitize_text_field( (string) ( $meta['govads_ad_alt'][0] ?? '' ) ),
+			'html'             => ( 'html5' === $ad_type && Policy::html5_enabled() )
 				? wp_kses_post( (string) ( $meta['govads_ad_html'][0] ?? '' ) )
 				: null,
-			'target_url'       => esc_url( (string) ( $meta['govads_ad_target_url'][0] ?? '' ) ),
+			'target_url'       => esc_url_raw( (string) ( $meta['govads_ad_target_url'][0] ?? '' ) ),
 			'impression_token' => $this->generate_token( $ad_id, $zone['id'], $site_key ),
 		];
 	}
@@ -164,6 +187,7 @@ final class Renderer {
 		);
 		foreach ( $zone_ids as $zid ) {
 			delete_transient( 'govads_pool_' . $zid );
+			delete_transient( 'govads_pool_' . $zid . '_h5' );
 		}
 	}
 
@@ -196,12 +220,12 @@ final class Renderer {
 		}
 
 		$zone_id = $posts[0]->ID;
-		$sizes   = get_post_meta( $zone_id, 'govads_zone_sizes', true );
+		$sizes   = Policy::normalize_sizes( get_post_meta( $zone_id, 'govads_zone_sizes', true ) );
 		$result  = [
 			'id'        => $zone_id,
 			'slug'      => $slug,
 			'label'     => (string) ( get_post_meta( $zone_id, 'govads_zone_label', true ) ?: $slug ),
-			'sizes'     => is_array( $sizes ) && ! empty( $sizes ) ? $sizes : [ '300x250' ],
+			'sizes'     => $sizes,
 			'placement' => (string) ( get_post_meta( $zone_id, 'govads_zone_placement', true ) ?: 'sidebar' ),
 		];
 
@@ -213,6 +237,7 @@ final class Renderer {
 	 * Build a weighted pool of ad IDs for a zone.
 	 * Only ads whose IAB size is allowed by the zone are eligible, so a
 	 * leaderboard creative can never be squeezed into a sidebar slot.
+	 * HTML5 ads are skipped while HTML5 creatives are disabled.
 	 * Each ad appears in the array once per unit of weight.
 	 * Cached 60 seconds so active ad sets rotate quickly but DB isn't hit every request.
 	 *
@@ -220,8 +245,9 @@ final class Renderer {
 	 * @return int[]
 	 */
 	private function get_ad_pool( int $zone_id, array $sizes ): array {
-		$cache_key = 'govads_pool_' . $zone_id;
-		$cached    = get_transient( $cache_key );
+		$allow_html5 = Policy::html5_enabled();
+		$cache_key   = 'govads_pool_' . $zone_id . ( $allow_html5 ? '_h5' : '' );
+		$cached      = get_transient( $cache_key );
 		if ( false !== $cached ) {
 			return (array) $cached;
 		}
@@ -266,6 +292,12 @@ final class Renderer {
 
 		$pool = [];
 		foreach ( $ads as $ad ) {
+			if ( ! $allow_html5 ) {
+				$type = (string) ( get_post_meta( $ad->ID, 'govads_ad_type', true ) ?: 'image' );
+				if ( 'html5' === $type ) {
+					continue;
+				}
+			}
 			$weight = max( 1, (int) get_post_meta( $ad->ID, 'govads_ad_weight', true ) );
 			for ( $i = 0; $i < $weight; $i++ ) {
 				$pool[] = $ad->ID;

@@ -72,7 +72,10 @@ final class REST {
 				'methods'             => \WP_REST_Server::CREATABLE,
 				'permission_callback' => static fn() => current_user_can( 'edit_others_posts' ),
 				'callback'            => [ $this, 'approve_ad' ],
-				'args'                => [ 'ad_id' => [ 'type' => 'integer', 'required' => true ] ],
+				'args'                => [
+					'ad_id'          => [ 'type' => 'integer', 'required' => true ],
+					'override_flags' => [ 'type' => 'boolean', 'default' => false ],
+				],
 			]
 		);
 
@@ -119,6 +122,10 @@ final class REST {
 	// ── Route handlers ────────────────────────────────────────────────────────
 
 	public function serve( \WP_REST_Request $req ): \WP_REST_Response {
+		if ( '' === GOVADS_HMAC_KEY ) {
+			return new \WP_REST_Response( [ 'error' => 'not_configured' ], 503 );
+		}
+
 		if ( ! Tracker::instance()->rate_limit_ok( $this->client_ip() ) ) {
 			return new \WP_REST_Response( [ 'error' => 'rate_limited' ], 429 );
 		}
@@ -135,6 +142,14 @@ final class REST {
 	}
 
 	public function track( \WP_REST_Request $req ): \WP_REST_Response {
+		if ( '' === GOVADS_HMAC_KEY ) {
+			return new \WP_REST_Response( [ 'error' => 'not_configured' ], 503 );
+		}
+
+		if ( Policy::tracking_opted_out() ) {
+			return new \WP_REST_Response( null, 204 );
+		}
+
 		if ( ! Tracker::instance()->rate_limit_ok( $this->client_ip() ) ) {
 			return new \WP_REST_Response( [ 'error' => 'rate_limited' ], 429 );
 		}
@@ -229,6 +244,25 @@ final class REST {
 		if ( ! $ad_id || 'govads_ad' !== get_post_type( $ad_id ) ) {
 			return new \WP_REST_Response( [ 'error' => 'not_found' ], 404 );
 		}
+
+		$override = (bool) $req->get_param( 'override_flags' );
+		$block    = Policy::approval_block( $ad_id, $override );
+		if ( '' !== $block['code'] ) {
+			$body = [
+				'error'   => $block['code'],
+				'message' => $block['message'],
+			];
+			if ( 'flagged' === $block['code'] ) {
+				$body['flags'] = $block['flags'];
+			}
+			return new \WP_REST_Response( $body, 409 );
+		}
+
+		if ( $override && ! empty( $block['flags'] ) ) {
+			update_post_meta( $ad_id, 'govads_ad_flags_overridden_by', get_current_user_id() );
+			update_post_meta( $ad_id, 'govads_ad_flags_overridden_at', current_time( 'mysql', true ) );
+		}
+
 		update_post_meta( $ad_id, 'govads_ad_status', 'approved' );
 		wp_update_post( [ 'ID' => $ad_id, 'post_status' => 'publish' ] );
 		$this->notify_advertiser( $ad_id, 'approved' );

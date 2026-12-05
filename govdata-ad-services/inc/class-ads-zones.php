@@ -1,11 +1,12 @@
 <?php
 /**
  * Wires the govads_zone action hook to the Renderer and conditionally enqueues
- * the JS loader and CSS on pages that contain ad zones.
+ * the JS loader and CSS on front-end pages that allow commercial ads.
  *
  * Templates call: do_action( 'govads_zone', 'zone_slug' )
- * This class listens for that action and renders the placeholder div.
- * If the plugin is deactivated the do_action calls are no-ops — no broken layout.
+ * This class listens for that action and renders the placeholder div only
+ * when the current page allows ads, the zone is active, and the loader is
+ * enqueued. If the plugin is deactivated the do_action calls are no-ops.
  *
  * @package GovAds
  */
@@ -25,6 +26,12 @@ final class Zones {
 	}
 
 	public function render( string $zone_slug ): void {
+		if ( Policy::is_nc_request() || Policy::is_nc_zone( $zone_slug ) ) {
+			return;
+		}
+		if ( ! wp_script_is( 'govads-loader', 'enqueued' ) ) {
+			return;
+		}
 		Renderer::instance()->render_zone( $zone_slug );
 	}
 
@@ -52,16 +59,20 @@ final class Zones {
 			'govads-loader',
 			'GOVADS',
 			[
-				'rest'  => esc_url_raw( rest_url( GOVADS_REST_NS ) ),
-				'nonce' => wp_create_nonce( 'wp_rest' ),
+				'rest'   => esc_url_raw( rest_url( GOVADS_REST_NS ) ),
+				'nonce'  => wp_create_nonce( 'wp_rest' ),
+				'policy' => esc_url_raw( Policy::policy_url() ),
 			]
 		);
 	}
 
 	private function should_load(): bool {
-		return is_singular( 'member-parliament' )
-			|| is_post_type_archive( 'member-parliament' )
-			|| is_page()
-			|| (bool) apply_filters( 'govads_force_assets', false );
+		if ( Policy::is_nc_request() ) {
+			return false;
+		}
+		if ( ! is_admin() && ! is_feed() && ! is_embed() ) {
+			return true;
+		}
+		return (bool) apply_filters( 'govads_force_assets', false );
 	}
 }

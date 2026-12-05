@@ -3,8 +3,10 @@
  * Scaffold the nine GovData Ad Services zones the theme templates reference.
  *
  * Each zone is a govads_zone post whose govads_zone_slug meta matches a
- * do_action( 'govads_zone', '…' ) call in publictech-terminal. Idempotent —
+ * do_action( 'govads_zone', '...' ) call in publictech-terminal. Idempotent:
  * existing zones are updated, not duplicated (matched on govads_zone_slug).
+ * Zones listed in GovAds\Policy::NC_ZONES are retired as draft posts and kept
+ * for history with normalised sizes; active zones are published.
  *
  *   wp eval-file database/create-ad-zones.php
  *
@@ -26,7 +28,7 @@ $gov_log = static function ( string $msg, string $level = 'log' ): void {
 };
 
 if ( ! post_type_exists( 'govads_zone' ) ) {
-	$gov_log( 'govads_zone post type is not registered — activate the govdata-ad-services plugin first.', 'error' );
+	$gov_log( 'govads_zone post type is not registered: activate the govdata-ad-services plugin first.', 'error' );
 	return;
 }
 
@@ -46,10 +48,16 @@ $gov_zones = [
 	'global_footer'             => [ 'Global Footer',           'footer',  [ '728x90' ] ],
 ];
 
-$gov_created = 0;
-$gov_updated = 0;
+$gov_nc_zones = class_exists( 'GovAds\Policy' ) ? \GovAds\Policy::NC_ZONES : [];
+$gov_created  = 0;
+$gov_updated  = 0;
+$gov_retired  = 0;
 
 foreach ( $gov_zones as $gov_slug => [ $gov_label, $gov_placement, $gov_sizes ] ) {
+	$gov_is_nc       = in_array( $gov_slug, $gov_nc_zones, true );
+	$gov_post_status = $gov_is_nc ? 'draft' : 'publish';
+	$gov_norm_sizes  = class_exists( 'GovAds\Policy' ) ? \GovAds\Policy::normalize_sizes( $gov_sizes ) : $gov_sizes;
+
 	$gov_existing = get_posts(
 		[
 			'post_type'      => 'govads_zone',
@@ -66,32 +74,51 @@ foreach ( $gov_zones as $gov_slug => [ $gov_label, $gov_placement, $gov_sizes ] 
 
 	if ( $gov_existing ) {
 		$gov_zone_id = (int) $gov_existing[0];
-		wp_update_post( [ 'ID' => $gov_zone_id, 'post_title' => $gov_label, 'post_status' => 'publish' ] );
-		$gov_updated++;
+		wp_update_post(
+			[
+				'ID'          => $gov_zone_id,
+				'post_title'  => $gov_label,
+				'post_status' => $gov_post_status,
+			]
+		);
+		if ( $gov_is_nc ) {
+			$gov_retired++;
+		} else {
+			$gov_updated++;
+		}
 	} else {
 		$gov_zone_id = wp_insert_post(
 			[
 				'post_title'  => $gov_label,
 				'post_type'   => 'govads_zone',
-				'post_status' => 'publish',
+				'post_status' => $gov_post_status,
 			]
 		);
 		if ( ! $gov_zone_id || is_wp_error( $gov_zone_id ) ) {
 			$gov_log( sprintf( 'Failed to create zone %s.', $gov_slug ), 'error' );
 			continue;
 		}
-		$gov_created++;
+		if ( $gov_is_nc ) {
+			$gov_retired++;
+		} else {
+			$gov_created++;
+		}
 	}
 
 	update_post_meta( $gov_zone_id, 'govads_zone_slug',      $gov_slug );
 	update_post_meta( $gov_zone_id, 'govads_zone_label',     $gov_label );
 	update_post_meta( $gov_zone_id, 'govads_zone_placement', $gov_placement );
-	update_post_meta( $gov_zone_id, 'govads_zone_sizes',     $gov_sizes );
+	update_post_meta( $gov_zone_id, 'govads_zone_sizes',     $gov_norm_sizes );
 
 	delete_transient( 'govads_zone_' . $gov_slug );
 	delete_transient( 'govads_pool_' . $gov_zone_id );
+	delete_transient( 'govads_pool_' . $gov_zone_id . '_h5' );
 
-	$gov_log( sprintf( '  ✓ %-28s %-9s %s', $gov_slug, implode( ',', $gov_sizes ), $gov_label ) );
+	if ( $gov_is_nc ) {
+		$gov_log( sprintf( '  - %-28s %-9s %s: retired (non-commercial page)', $gov_slug, implode( ',', $gov_norm_sizes ), $gov_label ) );
+	} else {
+		$gov_log( sprintf( '  ✓ %-28s %-9s %s', $gov_slug, implode( ',', $gov_norm_sizes ), $gov_label ) );
+	}
 }
 
-$gov_log( sprintf( 'Done. %d zone(s) created, %d updated.', $gov_created, $gov_updated ), 'success' );
+$gov_log( sprintf( 'Done. %d zone(s) created, %d updated, %d retired.', $gov_created, $gov_updated, $gov_retired ), 'success' );
