@@ -99,9 +99,120 @@ final class Access_Tiers {
 		return apply_filters( 'publictech_tiers', $defaults );
 	}
 
-	/** The sentence every tier carries: access to Hansard text is always free. */
+	/**
+	 * The sentence every tier carries: Hansard and other data whose terms allow non-commercial use only is always free.
+	 * Hansard needs no account (hansard.govdata.ca and /hansard/ are never gated).
+	 */
 	public static function hansard_note(): string {
-		return __( 'Hansard text is always free for personal use, on every tier, with no account needed.', 'publictech-core' );
+		return __( 'Hansard, votes, bills and other data whose terms allow non-commercial use only are always free, on every plan, and never behind a paywall. Hansard needs no account.', 'publictech-core' );
+	}
+
+	/* ---------- non-commercial sources: the notice on every page that shows them ---------- */
+
+	/**
+	 * Publishers whose terms allow non-commercial reproduction only: key => [name as used in a sentence, terms page].
+	 * Verified 2026-12-05 (see docs/data-sources.md). OGL, Statistics Canada, OECD and Wikidata data allow commercial
+	 * use and are not listed. Add a publisher here, then add its key to NC_PAGES.
+	 */
+	public const NC_SOURCES = [
+		'commons'  => [ 'the House of Commons', 'https://www.ourcommons.ca/en/important-notices' ],
+		'parl'     => [ 'LEGISinfo (Parliament of Canada)', 'https://www.parl.ca/ImportantNotices-e.html' ],
+		'irb'      => [ 'the Immigration and Refugee Board', 'https://irb-cisr.gc.ca/en/terms-conditions' ],
+		'ircc_web' => [ 'IRCC web pages on Canada.ca', 'https://www.canada.ca/en/transparency/terms.html' ],
+		'cbsa'     => [ 'the Canada Border Services Agency', 'https://www.cbsa-asfc.gc.ca/help-aide/in-ai-eng.html' ],
+	];
+
+	/**
+	 * Page => the non-commercial publishers whose data it shows. Page keys come from nc_page_key().
+	 *   mp             MP profile: votes, bills, Hansard links, committees, House expense reports
+	 *   hansard        /hansard/ search (never gated, no account needed)
+	 *   imm_overview   Immigration overview: refugee claims headline (IRB), bill counts
+	 *   imm_law        Immigration "Law and Parliament": bills and recorded votes
+	 *   imm_refugee    Immigration "Refugee claims": IRB statistics pages
+	 *   imm_asylum     Immigration "Asylum seekers": IRCC asylum pages, IRB statistics, CBSA removals
+	 *   imm_ee         Immigration "Express Entry": rounds from IRCC's Canada.ca page (no open-data record found)
+	 *   country        Country page: Parliament section (bills, votes, Hansard), refugee claims (IRB)
+	 *   country_index  /countries/: refugee claims and bill counts by country
+	 *   foreign_aid    /foreign-aid/: bills about aid and their recorded votes
+	 */
+	public const NC_PAGES = [
+		'mp'            => [ 'commons', 'parl' ],
+		'hansard'       => [ 'commons' ],
+		'imm_overview'  => [ 'irb', 'commons', 'parl' ],
+		'imm_law'       => [ 'commons', 'parl' ],
+		'imm_refugee'   => [ 'irb' ],
+		'imm_asylum'    => [ 'ircc_web', 'irb', 'cbsa' ],
+		'imm_ee'        => [ 'ircc_web' ],
+		'country'       => [ 'commons', 'parl', 'irb' ],
+		'country_index' => [ 'irb', 'parl' ],
+		'foreign_aid'   => [ 'commons', 'parl' ],
+	];
+
+	/** Pages that never ask for an account (the "you may be asked to sign up" sentence would be wrong there). */
+	private const NC_OPEN_PAGES = [ 'hansard' ];
+
+	/** Immigration payload key => NC_PAGES key. */
+	private const NC_IMM_KEYS = [
+		'overview'       => 'imm_overview',
+		'law_parliament' => 'imm_law',
+		'refugee_claims' => 'imm_refugee',
+		'asylum'         => 'imm_asylum',
+		'express_entry'  => 'imm_ee',
+	];
+
+	/** NC_PAGES key of the current request, or ''. Filter publictech_nc_page_key to add pages. */
+	public static function nc_page_key(): string {
+		$key = '';
+		if ( class_exists( Hansard::class ) && Hansard::is_hansard() ) {
+			$key = 'hansard';
+		} elseif ( function_exists( 'is_singular' ) && is_singular( 'member-parliament' ) ) {
+			$key = 'mp';
+		} elseif ( class_exists( Immigration_Pages::class ) && isset( self::NC_IMM_KEYS[ Immigration_Pages::current_key() ] ) ) {
+			$key = self::NC_IMM_KEYS[ Immigration_Pages::current_key() ];
+		} elseif ( class_exists( Country_Reports::class ) ) {
+			if ( Country_Reports::is_aid() ) {
+				$key = 'foreign_aid';
+			} elseif ( Country_Reports::is_index() ) {
+				$key = 'country_index';
+			} elseif ( '' !== Country_Reports::slug() ) {
+				$key = 'country';
+			}
+		}
+		$key = (string) apply_filters( 'publictech_nc_page_key', $key );
+		return isset( self::NC_PAGES[ $key ] ) ? $key : '';
+	}
+
+	/**
+	 * The notice for a page: which publishers allow non-commercial use only, and that their data is always free here.
+	 * Returns '' for a page with no such data. $page defaults to the current request.
+	 */
+	public static function nc_notice( ?string $page = null, string $class = '' ): string {
+		$page = $page ?? self::nc_page_key();
+		$keys = self::NC_PAGES[ $page ] ?? [];
+		$links = [];
+		foreach ( $keys as $k ) {
+			if ( isset( self::NC_SOURCES[ $k ] ) ) {
+				[ $name, $url ] = self::NC_SOURCES[ $k ];
+				$links[] = '<a href="' . esc_url( $url ) . '" rel="noopener" target="_blank">' . esc_html( $name ) . '</a>';
+			}
+		}
+		if ( ! $links ) {
+			return '';
+		}
+		$last = array_pop( $links );
+		$list = $links ? implode( ', ', $links ) . ' ' . esc_html__( 'and', 'publictech-core' ) . ' ' . $last : $last;
+		$open = in_array( $page, self::NC_OPEN_PAGES, true );
+		$text = sprintf(
+			/* translators: %s: linked list of publishers */
+			$open ? esc_html__( 'Hansard comes from %s, whose terms allow non-commercial use only.', 'publictech-core' )
+				: esc_html__( 'Some data on this page comes from %s, whose terms allow non-commercial use only.', 'publictech-core' ),
+			$list
+		);
+		$text .= ' ' . esc_html__( 'It is always free on govdata.ca, on every plan, and never behind a paywall.', 'publictech-core' ) . ' ';
+		$text .= $open
+			? esc_html__( 'No account is needed.', 'publictech-core' )
+			: esc_html__( 'You may be asked to create a free account. That only stops bots and automated scrapers.', 'publictech-core' );
+		return '<p class="pt-nc-note' . ( $class ? ' ' . esc_attr( $class ) : '' ) . '" role="note" data-pt-nc="' . esc_attr( $page ) . '">' . $text . '</p>';
 	}
 
 	/**

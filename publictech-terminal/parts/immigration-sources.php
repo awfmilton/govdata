@@ -25,6 +25,7 @@ $pt_imm_date = substr( (string) ( $pt_imm_p['generated_at'] ?? gmdate( 'Y-m-d' )
 		<?php foreach ( (array) ( $pt_imm_notes ?? [] ) as $pt_n ) : ?>
 			<p class="pt-cty-note"><?php echo esc_html( (string) $pt_n ); ?></p>
 		<?php endforeach; ?>
+		<?php echo \PublicTech\Core\Access_Tiers::nc_notice(); // phpcs:ignore WordPress.Security.EscapeOutput -- escaped inside; '' on pages without non-commercial data ?>
 		<p class="pt-cty-note pt-imm-credit">
 			<?php echo esc_html( Terms::credit_line( (string) $pt_imm_dataset, $pt_imm_date ) ); ?>.
 			<?php esc_html_e( 'Original data: Government of Canada (Open Government Licence – Canada) and the publishers above.', 'publictech-terminal' ); ?>

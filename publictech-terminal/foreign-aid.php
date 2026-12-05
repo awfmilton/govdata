@@ -345,6 +345,7 @@ get_header(); ?>
 				<div class="hd"><h3>◇ <?php esc_html_e( 'Sources', 'publictech-terminal' ); ?></h3></div>
 				<div class="bd pt-cty-note" style="margin:0">
 					<?php esc_html_e( 'OECD DAC1 (Canada’s totals, channels and national income, in Canadian dollars) and DAC2a (by recipient, constant US dollars); IRCC permanent residents by category; Government of Canada proactive disclosure of grants and contributions (Global Affairs Canada); Justice Laws; LEGISinfo and House of Commons divisions. Figures for the latest year are preliminary.', 'publictech-terminal' ); ?>
+					<?php echo \PublicTech\Core\Access_Tiers::nc_notice( 'foreign_aid' ); // phpcs:ignore WordPress.Security.EscapeOutput -- escaped inside ?>
 				</div>
 			</div>
 		</aside>

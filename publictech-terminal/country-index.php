@@ -118,6 +118,7 @@ get_header(); ?>
 				</tbody>
 			</table>
 			</div>
+			<?php echo \PublicTech\Core\Access_Tiers::nc_notice( 'country_index', 'pt-cty-note' ); // phpcs:ignore WordPress.Security.EscapeOutput -- escaped inside ?>
 		</div>
 	</div>
 
