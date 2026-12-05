@@ -3,17 +3,22 @@
 
   run.sh fetch [--all]    download new or changed ESDC employer-list files and load them (--all: reload everything)
   run.sh employers        clean employer names, assign employer ids, rebuild employer totals and locations
+  run.sh aggregate        summary tables, page payloads and map tile inputs (after employers)
+  run.sh refresh          fetch, then employers, persons (rule pass) and aggregate when anything new was loaded (the timer runs this)
+  run.sh persons [--apply F]  sole-proprietor flag: rule pass for unchecked employers, or apply the name check's answers
   run.sh status           files and row counts by outcome and period
 """
 import sys
 import traceback
 
-from govdata_lmia import employers, fetch, load, parse
+from govdata_lmia import aggregate, employers, fetch, links, load, parse, persons
 from govdata_lmia.config import load_config
 
 
-def cmd_fetch(cfg, reload_all: bool) -> int:
+def cmd_fetch(cfg, reload_all: bool) -> tuple[int, int]:
+    """Returns (exit code, files loaded or changed)."""
     con = load.connect(cfg)
+    changed = 0
     with con.cursor() as cur:
         have = load.known(cur)
     failures = 0
@@ -31,18 +36,26 @@ def cmd_fetch(cfg, reload_all: bool) -> int:
                 load.replace_file(con, res, period, sha, [], 'duplicate',
                                   f'Byte-identical to the {dup} file; rows not loaded so they are not counted twice.')
                 print(f"{res['outcome']:8} {period[0]:7} DUPLICATE of {dup}: not loaded", flush=True)
+                changed += 1
                 continue
             rows, st = parse.parse_file(str(path))
             if not rows:
                 raise ValueError('no rows parsed')
             n = load.replace_file(con, res, period, sha, rows)
+            changed += 1
             print(f"{res['outcome']:8} {period[0]:7} {n:7,} rows  positions {sum(r['positions'] for r in rows):8,}  {st}", flush=True)
         except Exception as e:  # one bad file must not stop the others
             failures += 1
             con.rollback()
             print(f"FAILED {res['outcome']} {res['name'][:60]}: {e}", file=sys.stderr, flush=True)
             traceback.print_exc(limit=2)
-    return 1 if failures else 0
+    return (1 if failures else 0), changed
+
+
+def cmd_aggregate(cfg) -> int:
+    print(aggregate.build(load.connect(cfg), cfg.out_dir, load.connect(cfg)), flush=True)
+    print('links', links.build(load.connect(cfg)), flush=True)
+    return 0
 
 
 def cmd_status(cfg) -> int:
@@ -58,9 +71,29 @@ def main(argv):
     cfg = load_config()
     cmd = argv[1] if len(argv) > 1 else 'status'
     if cmd == 'fetch':
-        return cmd_fetch(cfg, '--all' in argv)
+        return cmd_fetch(cfg, '--all' in argv)[0]
+    if cmd == 'aggregate':
+        return cmd_aggregate(cfg)
+    if cmd == 'refresh':
+        rc, changed = cmd_fetch(cfg, False)
+        if changed or '--force' in argv:
+            print(employers.build(load.connect(cfg)), flush=True)
+            print('persons', persons.rules(load.connect(cfg), cfg.out_dir), flush=True)
+            cmd_aggregate(cfg)
+        else:
+            print('nothing new: summaries unchanged', flush=True)
+        return rc
     if cmd == 'status':
         return cmd_status(cfg)
+    if cmd == 'persons':
+        if '--apply' in argv:
+            print(persons.apply(load.connect(cfg), argv[argv.index('--apply') + 1]))
+        else:
+            print(persons.rules(load.connect(cfg), cfg.out_dir))
+        return 0
+    if cmd == 'links':
+        print(links.build(load.connect(cfg)))
+        return 0
     if cmd == 'employers':
         print(employers.build(load.connect(cfg)))
         return 0

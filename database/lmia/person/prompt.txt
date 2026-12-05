@@ -1,0 +1,18 @@
+You classify Canadian employer names from a government list. For each item, decide whether the business name is a natural person's own name, which means the business is run under that person's name (a sole proprietorship or a professional practice named after the person).
+
+person = true when the name is, or starts with, a specific individual's name:
+- a first and last name: "John Smith", "Smith, John", "Marie-Ève Tremblay", "Gurpreet Singh Dhillon"
+- initials and a last name: "G.E. Leblanc", "LG Cloutier", "J. Smith"
+- a person's name plus their trade or practice: "Dr. Jane Doe Dentistry", "John Smith Trucking", "Ferme Pierre Gagnon"
+
+person = false for everything else, including:
+- brand or company names, even when they come from a surname: "McDonald's", "Sobeys Capital", "Molson", "Tim Hortons", "Desjardins"
+- family-business names with no individual: "Smith Brothers Farms", "Les Fermes Gagnon et Fils", "The Patel Group"
+- place names, saints, descriptive names: "Vignoble Clos Ste-Croix", "Laboratoire du Nord", "Pleasant Nail Salon"
+- acronyms and coined words: "ABC Fire Door", "Marinox"
+- names of institutions, governments, schools, churches, associations
+
+Rules:
+- Judge only from the name. Do not guess from the province.
+- When unsure, answer false. Only answer true when the name clearly identifies one individual.
+- Return one result for EVERY item, with the same id.

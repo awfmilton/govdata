@@ -44,6 +44,7 @@ $pt_imm_ip = Immigration_Pages::instance();
 				<?php endif;
 			endforeach; ?>
 			<a href="<?php echo esc_url( home_url( '/countries/' ) ); ?>"><?php esc_html_e( 'Country pages', 'publictech-terminal' ); ?></a>
+			<a href="<?php echo esc_url( home_url( '/foreign-workers/' ) ); ?>"><?php esc_html_e( 'Foreign worker approvals (LMIA)', 'publictech-terminal' ); ?></a>
 		</nav>
 	</div>
 </div>
