@@ -1,0 +1,344 @@
+fed_num,province,name_en,population_2021
+10001,NL,Avalon,81781
+10002,NL,Cape Spear—Mount Pearl—Paradise,85038
+10003,NL,Coast of Bays—Central—Notre Dame,74122
+10004,NL,Labrador,26655
+10005,NL,Long Range Mountains,81795
+10006,NL,St. John's East,85038
+10007,NL,The Eastern Peninsulas,76121
+11001,PE,Cardigan,39236
+11002,PE,Charlottetown,38809
+11003,PE,Egmont,37751
+11004,PE,Malpeque,38535
+12001,NS,Acadie—Annapolis,76252
+12002,NS,Cape Breton—Canso—Antigonish,75141
+12003,NS,Central Nova,76210
+12004,NS,Cumberland—Colchester,82014
+12005,NS,Dartmouth—Cole Harbour,104825
+12006,NS,Halifax,98885
+12007,NS,Halifax West—Peggy's Cove,99228
+12008,NS,Kings—Hants,95063
+12009,NS,Sackville—Bedford—Preston,100416
+12010,NS,South Shore—St. Margarets,79130
+12011,NS,Sydney—Glace Bay,82219
+13001,NB,Acadie—Bathurst,79581
+13002,NB,Beauséjour,88591
+13003,NB,Fredericton—Oromocto,85389
+13004,NB,Fundy Royal,73554
+13005,NB,Madawaska—Restigouche,70597
+13006,NB,Miramichi—Grand Lake,59725
+13007,NB,Moncton—Dieppe,91961
+13008,NB,Saint John—Kennebecasis,81932
+13009,NB,New Brunswick Southwest,80192
+13010,NB,Tobique—Mactaquac,64088
+24001,QC,Abitibi—Baie-James—Nunavik—Eeyou,89087
+24002,QC,Abitibi—Témiscamingue,103735
+24003,QC,Ahuntsic-Cartierville,111511
+24004,QC,Alfred-Pellan,113173
+24005,QC,Argenteuil—Papineau—Des Collines,108903
+24006,QC,Beauce,111034
+24007,QC,Vallée-du-Haut-Saint-Laurent,118474
+24008,QC,Beauport—Limoilou,113598
+24009,QC,Bécancour—Nicolet—Saurel—Alnôbak,96439
+24010,QC,Bellechasse—Les Etchemins—Lévis,111737
+24011,QC,Beloeil—Chambly,114551
+24012,QC,Berthier—Maskinongé,108640
+24013,QC,Bourassa,105637
+24014,QC,Brome—Missisquoi,113913
+24015,QC,Brossard—Saint-Lambert,114286
+24016,QC,Charlesbourg—Haute-Saint-Charles,113308
+24017,QC,Châteauguay—Les Jardins-de-Napierville,114947
+24018,QC,Chicoutimi—Le Fjord,92460
+24019,QC,Compton—Stanstead,113282
+24020,QC,Côte-du-Sud—Rivière-du-Loup—Kataskomiq—Témiscouata,116216
+24021,QC,Côte-Nord—Kawawachikamach—Nitassinan,88525
+24022,QC,Dorval—Lachine—LaSalle,114661
+24023,QC,Drummond,107967
+24024,QC,Gaspésie—Les Îles-de-la-Madeleine—Listuguj,110225
+24025,QC,Gatineau,109624
+24026,QC,Hochelaga—Rosemont-Est,110039
+24027,QC,Honoré-Mercier,105434
+24028,QC,Hull—Aylmer,105559
+24029,QC,Joliette—Manawan,104882
+24030,QC,Jonquière—Hébertville—Pays-des-Bleuets,91061
+24031,QC,La Pointe-de-l'Île,110486
+24032,QC,La Prairie—Atateken,114968
+24033,QC,Lac-Saint-Jean,92031
+24034,QC,Lac-Saint-Louis,110093
+24035,QC,LaSalle—Émard—Verdun,112298
+24036,QC,Laurentides—Labelle,92897
+24037,QC,Laurier—Sainte-Marie,115704
+24038,QC,Laval—Les Îles,111784
+24039,QC,Les Pays-d'en-Haut,106834
+24040,QC,Lévis—Lotbinière,112830
+24041,QC,Longueuil—Charles-LeMoyne—Greenfield Park,112257
+24042,QC,Longueuil—Saint-Hubert,115082
+24043,QC,Louis-Hébert,106117
+24044,QC,Louis-Saint-Laurent—Akiawenhrahk,113220
+24045,QC,Marc-Aurèle-Fortin,104636
+24046,QC,Mégantic—L’Érable—Lotbinière,103114
+24047,QC,Mirabel,100598
+24048,QC,Mount Royal,112706
+24049,QC,Mont-Saint-Bruno—L’Acadie,111323
+24050,QC,Montcalm,111954
+24051,QC,Montmorency—Charlevoix,101119
+24052,QC,Notre-Dame-de-Grâce—Westmount,111377
+24053,QC,Outremont,115051
+24054,QC,Papineau,110813
+24055,QC,Pierre-Boucher—Les Patriotes—Verchères,103020
+24056,QC,Pierrefonds—Dollard,109497
+24057,QC,Pontiac—Kitigan Zibi,111138
+24058,QC,Saint-Augustin—Portneuf—Jacques-Cartier,106611
+24059,QC,Québec Centre,103977
+24060,QC,Repentigny,111373
+24061,QC,Richmond—Arthabaska—des-Sources,110651
+24062,QC,Rimouski-Neigette—Mitis—Matapédia—Les Basques,102019
+24063,QC,Rivière-des-Mille-Îles,104960
+24064,QC,Rivière-du-Nord,113514
+24065,QC,Rosemont—La Petite-Patrie,112909
+24066,QC,Saint-Hyacinthe—Bagot—Acton,105086
+24067,QC,Saint-Jean,114617
+24068,QC,Saint-Laurent,108763
+24069,QC,Saint-Léonard—Saint-Michel,112922
+24070,QC,Saint-Maurice—Champlain,111997
+24071,QC,Shefford,115924
+24072,QC,Sherbrooke,116844
+24073,QC,Terrebonne,113797
+24074,QC,Thérèse-De Blainville,112160
+24075,QC,Trois-Rivières,114064
+24076,QC,Vaudreuil,120653
+24077,QC,Ville-Marie—Le Sud-Ouest—Île-des-Soeurs,114364
+24078,QC,Vimy,108773
+35001,ON,Ajax,126666
+35002,ON,Algonquin—Renfrew—Pembroke,107420
+35003,ON,Aurora—Oak Ridges—Richmond Hill,117750
+35004,ON,Barrie South—Innisfil,120378
+35005,ON,Barrie—Springwater—Oro-Medonte,115495
+35006,ON,Bay of Quinte,110164
+35007,ON,Beaches—East York,109359
+35008,ON,Bowmanville—Oshawa North,128534
+35009,ON,Brampton Centre,109450
+35010,ON,Brampton—Chinguacousy Park,115568
+35011,ON,Brampton East,119214
+35012,ON,Brampton North—Caledon,106762
+35013,ON,Brampton South,113252
+35014,ON,Brampton West,114260
+35015,ON,Brantford—Brant South,121511
+35016,ON,Bruce—Grey—Owen Sound,113348
+35017,ON,Burlington,125435
+35018,ON,Burlington North—Milton West,125575
+35019,ON,Cambridge,119493
+35020,ON,Carleton,124416
+35021,ON,Chatham-Kent—Leamington,134226
+35022,ON,Davenport,125048
+35023,ON,Don Valley North,111122
+35024,ON,Don Valley West,120579
+35025,ON,Dufferin—Caledon,120812
+35026,ON,Eglinton—Lawrence,115832
+35027,ON,Elgin—St. Thomas—London South,112448
+35028,ON,Essex,131691
+35029,ON,Etobicoke Centre,125606
+35030,ON,Etobicoke—Lakeshore,120956
+35031,ON,Etobicoke North,116886
+35032,ON,Flamborough—Glanbrook—Brant North,103836
+35033,ON,Guelph,118498
+35034,ON,Haldimand—Norfolk,116706
+35035,ON,Haliburton—Kawartha Lakes,119150
+35036,ON,Hamilton Centre,126188
+35037,ON,Hamilton East—Stoney Creek,126570
+35038,ON,Hamilton Mountain,115634
+35039,ON,Hamilton West—Ancaster—Dundas,120551
+35040,ON,Hastings—Lennox and Addington—Tyendinaga,106468
+35041,ON,Humber River—Black Creek,111593
+35042,ON,Huron—Bruce,112929
+35043,ON,Kanata,121458
+35044,ON,Kapuskasing—Timmins—Mushkegowuk,93948
+35045,ON,Kenora—Kiiwetinoong,61962
+35046,ON,Kingston and the Islands,134415
+35047,ON,King—Vaughan,124401
+35048,ON,Kitchener Centre,113404
+35049,ON,Kitchener—Conestoga,112953
+35050,ON,Kitchener South—Hespeler,119851
+35051,ON,Lanark—Frontenac,103120
+35052,ON,Leeds—Grenville—Thousand Islands—Rideau Lakes,104075
+35053,ON,London Centre,126597
+35054,ON,London—Fanshawe,126286
+35055,ON,London West,114374
+35056,ON,Markham—Stouffville,120845
+35057,ON,Markham—Thornhill,111087
+35058,ON,Markham—Unionville,116972
+35059,ON,Middlesex—London,115610
+35060,ON,Milton East—Halton Hills South,116592
+35061,ON,Mississauga Centre,124084
+35062,ON,Mississauga East—Cooksville,120196
+35063,ON,Mississauga—Erin Mills,120241
+35064,ON,Mississauga—Lakeshore,119936
+35065,ON,Mississauga—Malton,119741
+35066,ON,Mississauga—Streetsville,113763
+35067,ON,Nepean,122229
+35068,ON,Newmarket—Aurora,117699
+35069,ON,York—South Simcoe,119358
+35070,ON,Niagara Falls—Niagara-on-the-Lake,113503
+35071,ON,Niagara South,132500
+35072,ON,Niagara West,112065
+35073,ON,Nipissing—Timiskaming,98237
+35074,ON,Northumberland—Clarke,106574
+35075,ON,Oakville East,108735
+35076,ON,Oakville West,105024
+35077,ON,Orléans,126918
+35078,ON,Oshawa,131067
+35079,ON,Ottawa Centre,126560
+35080,ON,Ottawa South,126791
+35081,ON,Ottawa—Vanier—Gloucester,126999
+35082,ON,Ottawa West—Nepean,128592
+35083,ON,Oxford,121781
+35084,ON,Parry Sound—Muskoka,104504
+35085,ON,Perth—Wellington,113929
+35086,ON,Peterborough,128349
+35087,ON,Pickering—Brooklin,122430
+35088,ON,Prescott—Russell—Cumberland,109125
+35089,ON,Richmond Hill South,124748
+35090,ON,Sarnia—Lambton—Bkejwanong,128154
+35091,ON,Sault Ste. Marie—Algoma,113772
+35092,ON,Scarborough—Agincourt,123969
+35093,ON,Scarborough Centre—Don Valley East,111377
+35094,ON,Scarborough—Guildwood—Rouge Park,114100
+35095,ON,Scarborough North,116177
+35096,ON,Scarborough Southwest,123232
+35097,ON,Scarborough—Woburn,110589
+35098,ON,Simcoe—Grey,107836
+35099,ON,Simcoe North,112022
+35100,ON,Spadina—Harbourfront,105739
+35101,ON,St. Catharines,119873
+35102,ON,Stormont—Dundas—Glengarry,114637
+35103,ON,Sudbury,114384
+35104,ON,Sudbury East—Manitoulin—Nickel Belt,99827
+35105,ON,Taiaiako'n—Parkdale—High Park,117873
+35106,ON,Thornhill,124866
+35107,ON,Thunder Bay—Rainy River,82357
+35108,ON,Thunder Bay—Superior North,86147
+35109,ON,Toronto Centre,121703
+35110,ON,Toronto—Danforth,105472
+35111,ON,Toronto—St. Paul's,125438
+35112,ON,University—Rosedale,123812
+35113,ON,Vaughan—Woodbridge,121705
+35114,ON,Waterloo,121436
+35115,ON,Wellington—Halton Hills North,105468
+35116,ON,Whitby,115257
+35117,ON,Willowdale,118218
+35118,ON,Windsor—Tecumseh—Lakeshore,131097
+35119,ON,Windsor West,130162
+35120,ON,North York,108307
+35121,ON,York—Durham,116560
+35122,ON,York South—Weston—Etobicoke,111369
+46001,MB,Brandon—Souris,93930
+46002,MB,Churchill—Keewatinook Aski,82741
+46003,MB,Elmwood—Transcona,99504
+46004,MB,Kildonan—St. Paul,99467
+46005,MB,Portage—Lisgar,94840
+46006,MB,Provencher,100332
+46007,MB,Riding Mountain,90962
+46008,MB,St. Boniface—St. Vital,99975
+46009,MB,Selkirk—Interlake—Eastman,98620
+46010,MB,Winnipeg Centre,96951
+46011,MB,Winnipeg North,95082
+46012,MB,Winnipeg South,99793
+46013,MB,Winnipeg South Centre,95882
+46014,MB,Winnipeg West,94074
+47001,SK,Battlefords—Lloydminster—Meadow Lake,83248
+47002,SK,Carlton Trail—Eagle Creek,84111
+47003,SK,Desnethé—Missinippi—Churchill River,37845
+47004,SK,Moose Jaw—Lake Centre—Lanigan,83319
+47005,SK,Prince Albert,88521
+47006,SK,Regina—Lewvan,86899
+47007,SK,Regina—Qu'Appelle,89275
+47008,SK,Regina—Wascana,89063
+47009,SK,Saskatoon South,89562
+47010,SK,Saskatoon East,88714
+47011,SK,Saskatoon West,87865
+47012,SK,Souris—Moose Mountain,75208
+47013,SK,Swift Current—Grasslands—Kindersley,75686
+47014,SK,Yorkton—Melville,73189
+48001,AB,Airdrie—Cochrane,115230
+48002,AB,Battle River—Crowfoot,110212
+48003,AB,Bow River,112763
+48004,AB,Calgary Centre,120536
+48005,AB,Calgary Confederation,119508
+48006,AB,Calgary Crowfoot,117541
+48007,AB,Calgary East,119550
+48008,AB,Calgary Heritage,119557
+48009,AB,Calgary McKnight,123148
+48010,AB,Calgary Midnapore,118694
+48011,AB,Calgary Nose Hill,117677
+48012,AB,Calgary Shepard,115093
+48013,AB,Calgary Signal Hill,120203
+48014,AB,Calgary Skyview,115277
+48015,AB,Edmonton Centre,115160
+48016,AB,Edmonton Gateway,110184
+48017,AB,Edmonton Griesbach,111126
+48018,AB,Edmonton Manning,112180
+48019,AB,Edmonton Northwest,112964
+48020,AB,Edmonton Riverbend,111578
+48021,AB,Edmonton Southeast,113208
+48022,AB,Edmonton Strathcona,111556
+48023,AB,Edmonton West,112943
+48024,AB,Foothills,114930
+48025,AB,Fort McMurray—Cold Lake,110504
+48026,AB,Grande Prairie,112902
+48027,AB,Lakeland,105652
+48028,AB,Leduc—Wetaskiwin,114237
+48029,AB,Lethbridge,123847
+48030,AB,Medicine Hat—Cardston—Warner,103819
+48031,AB,Parkland,114679
+48032,AB,Peace River—Westlock,113907
+48033,AB,Ponoka—Didsbury,114521
+48034,AB,Red Deer,115044
+48035,AB,Sherwood Park—Fort Saskatchewan,126313
+48036,AB,St. Albert—Sturgeon River,121306
+48037,AB,Yellowhead,115086
+59001,BC,Abbotsford—South Langley,116265
+59002,BC,Burnaby Central,120734
+59003,BC,Burnaby North—Seymour,119311
+59004,BC,Cariboo—Prince George—Omineca,117160
+59005,BC,Chilliwack—Hope,119082
+59006,BC,Cloverdale—Langley City,117050
+59007,BC,Columbia—Kootenay—Southern Rockies,117132
+59008,BC,Coquitlam—Port Coquitlam,114460
+59009,BC,Courtenay—Alberni,122668
+59010,BC,Cowichan—Malahat—Langford,124115
+59011,BC,Delta,117734
+59012,BC,Esquimalt—Saanich—Sooke,120170
+59013,BC,Fleetwood—Port Kells,117423
+59014,BC,Kamloops—Shuswap—Central Rockies,109218
+59015,BC,Kamloops—Thompson—Nicola,111707
+59016,BC,Kelowna,105736
+59017,BC,Langley Township—Fraser Heights,117251
+59018,BC,Mission—Matsqui—Abbotsford,118415
+59019,BC,Nanaimo—Ladysmith,122857
+59020,BC,New Westminster—Burnaby—Maillardville,114665
+59021,BC,North Island—Powell River,125925
+59022,BC,North Vancouver—Capilano,116055
+59023,BC,Okanagan Lake West—South Kelowna,106794
+59024,BC,Pitt Meadows—Maple Ridge,116916
+59025,BC,Port Moody—Coquitlam,115367
+59026,BC,Prince George—Peace River—Northern Rockies,116962
+59027,BC,Richmond Centre—Marpole,116380
+59028,BC,Richmond East—Steveston,116141
+59029,BC,Saanich—Gulf Islands,122147
+59030,BC,Similkameen—South Okanagan—West Kootenay,111246
+59031,BC,Skeena—Bulkley Valley,89689
+59032,BC,South Surrey—White Rock,118278
+59033,BC,Surrey Centre,119724
+59034,BC,Surrey Newton,119560
+59035,BC,Vancouver Centre,115964
+59036,BC,Vancouver East,118675
+59037,BC,Vancouver Fraserview—South Burnaby,117482
+59038,BC,Vancouver Granville,116798
+59039,BC,Vancouver Kingsway,116499
+59040,BC,Vancouver Quadra,114779
+59041,BC,Vernon—Lake Country—Monashee,108606
+59042,BC,Victoria,123482
+59043,BC,West Vancouver—Sunshine Coast—Sea to Sky Country,114257
+60001,YT,Yukon,40232
+61001,NT,Northwest Territories,41070
+62001,NU,Nunavut,36858

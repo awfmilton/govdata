@@ -1,0 +1,11 @@
+[Unit]
+Description=Weekly check for new ESDC LMIA employer lists (published quarterly)
+
+[Timer]
+# Tuesdays 15:30 UTC. A check is one CKAN metadata request per dataset; files are downloaded only when changed.
+OnCalendar=Tue *-*-* 15:30:00 UTC
+RandomizedDelaySec=900
+Persistent=true
+
+[Install]
+WantedBy=timers.target

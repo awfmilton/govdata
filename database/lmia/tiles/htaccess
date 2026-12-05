@@ -1,0 +1,25 @@
+# Map tiles for /foreign-workers/ (PMTiles, read with HTTP range requests). File names carry their build stamp, so
+# they never change once uploaded: cache for a year. current.json names the current files: short cache.
+Options -Indexes
+<IfModule mod_mime.c>
+	AddType application/vnd.pmtiles .pmtiles
+	AddType application/x-protobuf .pbf
+</IfModule>
+<IfModule mod_deflate.c>
+	SetEnvIfNoCase Request_URI "\.pmtiles$" no-gzip dont-vary
+</IfModule>
+<IfModule mod_headers.c>
+	<FilesMatch "\.pmtiles$">
+		Header set Cache-Control "public, max-age=31536000, immutable"
+		Header set Access-Control-Allow-Origin "*"
+		Header set Access-Control-Expose-Headers "Content-Range, Content-Length, ETag"
+	</FilesMatch>
+	# Base map fonts and icons (basemap-assets/, a pinned copy of protomaps/basemaps-assets): cache for 30 days.
+	<FilesMatch "\.(pbf|png)$">
+		Header set Cache-Control "public, max-age=2592000"
+		Header set Access-Control-Allow-Origin "*"
+	</FilesMatch>
+	<FilesMatch "\.json$">
+		Header set Cache-Control "public, max-age=300"
+	</FilesMatch>
+</IfModule>

@@ -1,0 +1,1 @@
+{"type":"OBJECT","properties":{"id":{"type":"STRING"},"person":{"type":"BOOLEAN"}},"required":["id","person"]}

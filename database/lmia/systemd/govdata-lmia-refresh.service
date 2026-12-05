@@ -1,0 +1,17 @@
+[Unit]
+Description=govdata.ca LMIA employer lists: load new ESDC files, then rebuild employers, summaries and map inputs
+Documentation=file:///opt/govdata-lmia/run.py
+After=mysql.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+# fetch loads only files ESDC added or changed; employers + aggregate run only when something was loaded
+# (run.sh refresh --force rebuilds them anyway). aggregate writes /var/lib/govdata-lmia/out/tiles for the map tiles.
+ExecStart=/opt/govdata-lmia/run.sh refresh
+# Only reached when every file loaded (run.py exits 1 if any failed): monitoring reads this file's age.
+ExecStartPost=/usr/bin/touch /var/lib/govdata-lmia/last-ok
+Nice=10
+IOSchedulingClass=idle
+MemoryMax=1200M
+TimeoutStartSec=2h

@@ -115,3 +115,102 @@ CREATE TABLE IF NOT EXISTS lmia_fsa_geo (
   riding_share DECIMAL(4,3) NULL COMMENT 'share of the area''s postal code points in that riding',
   PRIMARY KEY (fsa), KEY idx_riding (riding_number)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+-- ---------------------------------------------------------------------------------------------------------------
+-- Public pages (run.py aggregate, after `employers`). Built from lmia_rows of files with status 'loaded' only.
+-- Created by root (the loader user has no CREATE); then:
+--   GRANT SELECT, INSERT, UPDATE, DELETE ON grantconts.lmia_ridings / lmia_agg_riding / lmia_agg_area / lmia_agg_noc /
+--     lmia_employer_report / lmia_report TO lmia_load@localhost;
+
+-- 2023 federal ridings with their 2021 census population (from the 2023 Representation Order; ridings_2023.csv).
+CREATE TABLE IF NOT EXISTS lmia_ridings (
+  fed_num         CHAR(5) NOT NULL,
+  province        CHAR(2) NOT NULL,
+  name_en         VARCHAR(200) NOT NULL,
+  population_2021 INT UNSIGNED NOT NULL,
+  slug            VARCHAR(100) NOT NULL,
+  PRIMARY KEY (fed_num), KEY idx_slug (slug)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+-- Riding x year x stream. year 0 = all years; stream 'all' = every stream. Employer counts are distinct employers.
+-- Stream codes: hw high wage, lw low wage, ag primary agriculture, gt Global Talent, pr permanent residence only,
+-- na not given (2014 to 2016 files), ot other.
+CREATE TABLE IF NOT EXISTS lmia_agg_riding (
+  fed_num            CHAR(5) NOT NULL,
+  year               SMALLINT UNSIGNED NOT NULL,
+  stream             VARCHAR(4) NOT NULL,
+  approved_positions INT UNSIGNED NOT NULL,
+  refused_positions  INT UNSIGNED NOT NULL,
+  approved_employers INT UNSIGNED NOT NULL,
+  refused_employers  INT UNSIGNED NOT NULL,
+  approved_lmias     INT UNSIGNED NOT NULL COMMENT 'only files from 2017 on give LMIAs; 0 otherwise',
+  PRIMARY KEY (fed_num, year, stream)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+-- area: CA (every row, including employers outside Canada, as in ESDC totals), a province code, or XX (outside Canada).
+-- period: 2023Q4, 2017H1, a year (2015, 2023), or 'all' (year 0).
+CREATE TABLE IF NOT EXISTS lmia_agg_area (
+  area               CHAR(2) NOT NULL,
+  period             VARCHAR(7) NOT NULL,
+  year               SMALLINT UNSIGNED NOT NULL,
+  stream             VARCHAR(4) NOT NULL,
+  approved_positions INT UNSIGNED NOT NULL,
+  refused_positions  INT UNSIGNED NOT NULL,
+  approved_employers INT UNSIGNED NOT NULL,
+  refused_employers  INT UNSIGNED NOT NULL,
+  approved_lmias     INT UNSIGNED NOT NULL,
+  PRIMARY KEY (area, period, stream)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+-- Occupation x year (year 0 = all years). NOC 2011 codes (to 2022) and NOC 2021 codes (from 2023) are kept apart.
+CREATE TABLE IF NOT EXISTS lmia_agg_noc (
+  noc_version        SMALLINT NOT NULL,
+  noc_code           VARCHAR(5) NOT NULL,
+  noc_title          VARCHAR(300) NOT NULL DEFAULT '' COMMENT 'title in the most recent file',
+  year               SMALLINT UNSIGNED NOT NULL,
+  approved_positions INT UNSIGNED NOT NULL,
+  refused_positions  INT UNSIGNED NOT NULL,
+  approved_employers INT UNSIGNED NOT NULL,
+  refused_employers  INT UNSIGNED NOT NULL,
+  PRIMARY KEY (noc_version, noc_code, year)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+-- One JSON payload per employer for /foreign-workers/employer/{id}-{slug}/ (see aggregate.py for the shape).
+CREATE TABLE IF NOT EXISTS lmia_employer_report (
+  employer_id        INT UNSIGNED NOT NULL,
+  slug               VARCHAR(80) NOT NULL,
+  name_display       VARCHAR(300) NOT NULL,
+  is_person          TINYINT(1) NOT NULL DEFAULT 0,
+  approved_positions INT UNSIGNED NOT NULL,
+  refused_positions  INT UNSIGNED NOT NULL,
+  first_year         SMALLINT UNSIGNED NULL,
+  last_year          SMALLINT UNSIGNED NULL,
+  payload            MEDIUMTEXT NOT NULL,
+  built_at           DATETIME NOT NULL,
+  PRIMARY KEY (employer_id), KEY idx_built (built_at), KEY idx_approved (approved_positions)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+-- Page payloads: 'summary' (map page), 'ridings' (map shading by year and stream), 'riding:<fed_num>' (snapshots).
+CREATE TABLE IF NOT EXISTS lmia_report (
+  report_key VARCHAR(40) NOT NULL,
+  payload    MEDIUMTEXT NOT NULL,
+  built_at   DATETIME NOT NULL,
+  PRIMARY KEY (report_key)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+-- 'Also appears in' on employer pages (links.py): the same name in federal grants (master_table) or the Registry of
+-- Lobbyists (lob_reg_registration_primary). match_type: exact (same name ignoring case and spacing) or normalised
+-- (same after removing accents, punctuation and legal endings). Needs SELECT on master_table and
+-- lob_reg_registration_primary for lmia_load.
+CREATE TABLE IF NOT EXISTS lmia_employer_links (
+  employer_id  INT UNSIGNED NOT NULL,
+  source       ENUM('grants','lobbying') NOT NULL,
+  match_type   ENUM('exact','normalised') NOT NULL,
+  matched_name VARCHAR(300) NOT NULL COMMENT 'most common spelling on the other side',
+  records      INT UNSIGNED NOT NULL COMMENT 'grant agreements, or distinct lobbying registrations',
+  total_value  DECIMAL(16,2) NULL COMMENT 'grants: sum of agreement values as published (amendments included)',
+  first_year   SMALLINT UNSIGNED NULL,
+  last_year    SMALLINT UNSIGNED NULL,
+  built_at     DATETIME NOT NULL,
+  PRIMARY KEY (employer_id, source)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
