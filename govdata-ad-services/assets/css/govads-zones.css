@@ -1,20 +1,24 @@
-/* ─── GovData Ad Services — Zone Placeholder Styles ───────────────────────── */
-/* Reuses the existing terminal CSS variables (--bg-2, --line, --accent,       */
-/* --ink-3) and the .corner bracket pattern from terminal.css.                 */
+/* GovData Ad Services: zone placeholder and creative styles.                 */
+/* Reuses terminal CSS variables (--bg-1, --bg-2, --line, --accent, --ink-1)  */
+/* and the .corner bracket pattern from terminal.css.                         */
 
 .govads-slot {
 	display: block;
-	background: var(--bg-2, #0d0d12);
-	border: 1px solid var(--line, #1e2230);
+	background: var(--bg-2, #161a26);
+	border: 1px solid var(--line, #243042);
 	border-radius: 4px;
 	overflow: hidden;
 	position: relative;
 	box-sizing: border-box;
-	/* width/height set inline by PHP renderer — prevents CLS */
-	max-width: 100%; /* leaderboards never overflow narrow viewports */
+	max-width: 100%;
+	height: auto !important;
 }
 
-/* Corner bracket decoration — exact match to .corner pattern in terminal.css */
+.govads-slot[hidden] {
+	display: none !important;
+}
+
+/* Corner bracket decoration matching .corner in terminal.css */
 .govads-slot::before,
 .govads-slot::after {
 	content: "";
@@ -39,66 +43,62 @@
 	border-top: 0;
 }
 
-/* PIPEDA/CASL-compliant "AD" disclosure label */
+/* Visible "Sponsored" bar above the creative (>= 4.5:1 in dark and light) */
 .govads-label {
-	position: absolute;
-	bottom: 4px;
-	right: 6px;
-	font-family: "JetBrains Mono", "Courier New", monospace;
-	font-size: 9px;
-	letter-spacing: 0.15em;
-	color: var(--ink-3, #3a3f52);
-	text-transform: uppercase;
-	pointer-events: none;
-	z-index: 2;
+	display: block;
+	height: 22px;
+	line-height: 22px;
+	font: 600 12px/22px "Montserrat", system-ui, sans-serif;
+	letter-spacing: 0.04em;
+	color: var(--ink-1, #a8b3c2);
+	background: var(--bg-1, #11141d);
+	border-bottom: 1px solid var(--line, #243042);
+	padding: 0 8px;
+	box-sizing: border-box;
 }
 
-/* Image ads */
-.govads-img-wrap {
+/* Creative container and responsive scaling */
+.govads-creative {
+	position: relative;
+	max-width: 100%;
+	overflow: hidden;
+}
+
+.govads-link {
 	display: block;
 	width: 100%;
 	height: 100%;
 	text-decoration: none;
 }
-.govads-img-wrap img {
+
+.govads-creative img {
 	display: block;
 	width: 100%;
 	height: 100%;
-	object-fit: cover;
+	object-fit: contain;
 }
 
-/* HTML5 / rich ads */
-.govads-html-wrap {
-	display: block;
-	width: 100%;
-	height: 100%;
+.govads-link:hover img {
+	opacity: 0.92;
+	transition: opacity 0.15s;
 }
 
-/* Zone-specific layout helpers */
+/* Active zone layout helpers */
 
-/* Leaderboard zones (728x90, 970x90) — center in content column */
-.govads-slot[data-zone="archive_after_search"],
-.govads-slot[data-zone="archive_before_pagination"],
-.govads-slot[data-zone="mp_profile_mid_content"],
+/* Dashboard leaderboard (970x90) */
 .govads-slot[data-zone="dashboard_below_hero"] {
 	max-width: 100%;
 	margin: 12px auto;
 }
 
-/* Footer zone — full-width with top separator */
+/* Global footer leaderboard (728x90) */
 .govads-slot[data-zone="global_footer"] {
 	max-width: 100%;
 	margin: 0 0 16px;
 }
 
-/* Sidebar zone — fit inside .prof-side column */
-.govads-slot[data-zone="mp_profile_sidebar"] {
+/* Report sidebar zones (300x250) */
+.govads-slot[data-zone="riding_report_sidebar"],
+.govads-slot[data-zone="entity_report_sidebar"] {
 	margin: 14px 0 0;
-}
-
-/* Hover state — subtle brightness lift */
-.govads-img-wrap:hover img,
-.govads-html-wrap:hover {
-	opacity: 0.92;
-	transition: opacity 0.15s;
 }

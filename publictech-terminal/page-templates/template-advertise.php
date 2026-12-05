@@ -2,7 +2,7 @@
 /**
  * Template Name: PT — Advertise (Pricing)
  *
- * Public marketing / pricing landing page for GovData Ad Services.
+ * Public marketing and pricing landing page for GovData Ad Services.
  * CTAs route to /advertiser-register (or /ad-services if already logged in).
  *
  * @package PublicTech\Terminal
@@ -10,11 +10,14 @@
 
 defined( 'ABSPATH' ) || exit;
 
+$pt_ads_css_path = get_stylesheet_directory() . '/assets/css/ad-services.css';
+$pt_ads_css_ver  = PUBLICTECH_TERMINAL_VERSION . ( file_exists( $pt_ads_css_path ) ? '.' . filemtime( $pt_ads_css_path ) : '' );
+
 wp_enqueue_style(
 	'govads-ad-services',
 	get_stylesheet_directory_uri() . '/assets/css/ad-services.css',
 	[],
-	PUBLICTECH_TERMINAL_VERSION
+	$pt_ads_css_ver
 );
 
 $pt_cta_url   = is_user_logged_in() ? home_url( '/ad-services/' ) : home_url( '/advertiser-register/' );
@@ -22,12 +25,9 @@ $pt_cta_label = is_user_logged_in()
 	? __( 'Go to Your Dashboard', 'publictech-terminal' )
 	: __( 'Start Advertising', 'publictech-terminal' );
 
-// Audience stats for the hero (cached, cheap).
-$pt_mp_total = wp_cache_get( 'pt_count_mp', 'publictech' );
-if ( false === $pt_mp_total ) {
-	$pt_mp_total = (int) ( wp_count_posts( 'member-parliament' )->publish ?? 0 );
-	wp_cache_set( 'pt_count_mp', $pt_mp_total, 'publictech', 300 );
-}
+$pt_policy_url = class_exists( 'GovAds\\Policy' )
+	? GovAds\Policy::policy_url()
+	: home_url( '/docs/advertising-policy/' );
 
 /*
  * Rate card. Filterable so pricing can be tuned without a code edit:
@@ -43,9 +43,9 @@ $pt_plans = (array) apply_filters( 'govads_rate_card', [
 		'features' => [
 			__( 'Up to 25,000 impressions / mo', 'publictech-terminal' ),
 			__( '1 active ad', 'publictech-terminal' ),
-			__( 'Footer & archive zones', 'publictech-terminal' ),
+			__( 'Footer zone', 'publictech-terminal' ),
 			__( 'Self-serve dashboard', 'publictech-terminal' ),
-			__( 'Impression & click tracking', 'publictech-terminal' ),
+			__( 'Impression and click tracking', 'publictech-terminal' ),
 		],
 	],
 	[
@@ -57,7 +57,7 @@ $pt_plans = (array) apply_filters( 'govads_rate_card', [
 		'features' => [
 			__( 'Up to 100,000 impressions / mo', 'publictech-terminal' ),
 			__( '5 active ads', 'publictech-terminal' ),
-			__( 'All zones incl. MP profile sidebar', 'publictech-terminal' ),
+			__( 'All zones', 'publictech-terminal' ),
 			__( 'Campaign scheduling', 'publictech-terminal' ),
 			__( 'Priority approval', 'publictech-terminal' ),
 			__( 'Full performance analytics', 'publictech-terminal' ),
@@ -67,29 +67,25 @@ $pt_plans = (array) apply_filters( 'govads_rate_card', [
 		'name'     => __( 'Enterprise', 'publictech-terminal' ),
 		'price'    => __( 'Custom', 'publictech-terminal' ),
 		'period'   => '',
-		'tagline'  => __( 'For agencies & high-volume campaigns.', 'publictech-terminal' ),
+		'tagline'  => __( 'For agencies and high-volume campaigns.', 'publictech-terminal' ),
 		'featured' => false,
 		'features' => [
 			__( 'Unlimited impressions', 'publictech-terminal' ),
-			__( 'Unlimited ads & campaigns', 'publictech-terminal' ),
+			__( 'Unlimited ads and campaigns', 'publictech-terminal' ),
 			__( 'Network-wide placement', 'publictech-terminal' ),
 			__( 'Dedicated account manager', 'publictech-terminal' ),
-			__( 'Custom reporting & API access', 'publictech-terminal' ),
+			__( 'Custom reporting and API access', 'publictech-terminal' ),
 		],
 	],
 ] );
 
 $pt_zones = [
-	[ 'MP Profile Sidebar',      '300×250', __( 'Beside every Member of Parliament profile.', 'publictech-terminal' ) ],
-	[ 'MP Profile Mid-Content',  '728×90',  __( 'Inside the MP profile, between data panels.', 'publictech-terminal' ) ],
-	[ 'Riding Report Sidebar',   '300×250', __( 'On every federal riding spending report.', 'publictech-terminal' ) ],
-	[ 'Entity Report Sidebar',   '300×250', __( 'On every organisation funding page.', 'publictech-terminal' ) ],
-	[ 'Dashboard Leaderboard',   '970×90',  __( 'Top of the homepage, below the hero.', 'publictech-terminal' ) ],
-	[ 'Directory Banner',        '728×90',  __( 'Across the MP directory search results.', 'publictech-terminal' ) ],
-	[ 'Directory Sidebar',       '300×250', __( 'Beside the MP directory filters.', 'publictech-terminal' ) ],
-	[ 'Directory Footer Banner', '728×90',  __( 'Below the directory, before pagination.', 'publictech-terminal' ) ],
-	[ 'Global Footer',           '728×90',  __( 'On the footer of every page, site-wide.', 'publictech-terminal' ) ],
+	[ 'Dashboard Leaderboard', '970×90',  __( 'Top of the home page, below the hero.', 'publictech-terminal' ) ],
+	[ 'Riding Report Sidebar', '300×250', __( 'On every federal riding spending report.', 'publictech-terminal' ) ],
+	[ 'Entity Report Sidebar', '300×250', __( 'On every organisation funding page.', 'publictech-terminal' ) ],
+	[ 'Global Footer',         '728×90',  __( 'At the bottom of most pages. Never on pages that show House of Commons, IRB or CBSA data.', 'publictech-terminal' ) ],
 ];
+$pt_zone_count = count( $pt_zones );
 
 get_header(); ?>
 
@@ -102,17 +98,17 @@ get_header(); ?>
 			<div>
 				<div class="mono uc" style="color:var(--accent);font-size:10px;letter-spacing:0.2em;margin-bottom:10px">◇ <?php esc_html_e( 'GovData Ad Services', 'publictech-terminal' ); ?></div>
 				<h2><?php esc_html_e( 'Advertise where Canada watches its government.', 'publictech-terminal' ); ?></h2>
-				<p class="lede"><?php esc_html_e( 'Reach journalists, researchers, policy professionals, and engaged citizens exploring federal spending, grants, and Members of Parliament. Self-serve, transparent, and measurable.', 'publictech-terminal' ); ?></p>
+				<p class="lede"><?php esc_html_e( 'Reach journalists, researchers, policy professionals, and engaged citizens exploring federal spending, grants, and riding reports. Self-serve, transparent, and measurable.', 'publictech-terminal' ); ?></p>
 				<div class="ctas">
 					<a class="cta" href="<?php echo esc_url( $pt_cta_url ); ?>">▶ <?php echo esc_html( $pt_cta_label ); ?></a>
 					<a class="cta ghost" href="#ads-pricing">◈ <?php esc_html_e( 'View Pricing', 'publictech-terminal' ); ?></a>
 				</div>
 			</div>
 			<div class="hero-stats">
-				<div class="hero-stat"><div class="lab"><?php esc_html_e( 'MP Profiles', 'publictech-terminal' ); ?></div><div class="val"><?php echo esc_html( number_format_i18n( $pt_mp_total ) ); ?></div></div>
-				<div class="hero-stat"><div class="lab"><?php esc_html_e( 'Ad Zones', 'publictech-terminal' ); ?></div><div class="val">9</div></div>
-				<div class="hero-stat"><div class="lab"><?php esc_html_e( 'Audience', 'publictech-terminal' ); ?></div><div class="val"><?php esc_html_e( 'High-intent', 'publictech-terminal' ); ?></div></div>
-				<div class="hero-stat"><div class="lab"><?php esc_html_e( 'Setup', 'publictech-terminal' ); ?></div><div class="val">&lt; 1 min</div></div>
+				<div class="hero-stat"><div class="lab"><?php esc_html_e( 'Ad zones', 'publictech-terminal' ); ?></div><div class="val"><?php echo esc_html( (string) $pt_zone_count ); ?></div></div>
+				<div class="hero-stat"><div class="lab"><?php esc_html_e( 'Review', 'publictech-terminal' ); ?></div><div class="val"><?php esc_html_e( 'Human', 'publictech-terminal' ); ?></div></div>
+				<div class="hero-stat"><div class="lab"><?php esc_html_e( 'Audience', 'publictech-terminal' ); ?></div><div class="val"><?php esc_html_e( 'Contextual', 'publictech-terminal' ); ?></div></div>
+				<div class="hero-stat"><div class="lab"><?php esc_html_e( 'Privacy', 'publictech-terminal' ); ?></div><div class="val"><?php esc_html_e( 'No ad cookies', 'publictech-terminal' ); ?></div></div>
 			</div>
 		</div>
 	</div>
@@ -121,23 +117,23 @@ get_header(); ?>
 	<div class="kpis" style="margin-bottom:18px">
 		<div class="panel corner"><div class="bd">
 			<div class="mono" style="color:var(--accent);font-size:18px;margin-bottom:6px">◎</div>
-			<div style="font-weight:600;color:var(--ink-0);margin-bottom:4px"><?php esc_html_e( 'High-Intent Audience', 'publictech-terminal' ); ?></div>
-			<div style="font-size:12px;color:var(--ink-2);line-height:1.5"><?php esc_html_e( 'Visitors come to research real government data — not to scroll. Your message lands with people who are paying attention.', 'publictech-terminal' ); ?></div>
+			<div style="font-weight:600;color:var(--ink-0);margin-bottom:4px"><?php esc_html_e( 'Engaged Audience', 'publictech-terminal' ); ?></div>
+			<div style="font-size:12px;color:var(--ink-2);line-height:1.5"><?php esc_html_e( 'Visitors come to research real government data, not to scroll. Your message lands with people who are paying attention.', 'publictech-terminal' ); ?></div>
 		</div></div>
 		<div class="panel corner"><div class="bd">
 			<div class="mono" style="color:var(--accent);font-size:18px;margin-bottom:6px">⚡</div>
-			<div style="font-weight:600;color:var(--ink-0);margin-bottom:4px"><?php esc_html_e( 'Fast & Beautiful', 'publictech-terminal' ); ?></div>
-			<div style="font-size:12px;color:var(--ink-2);line-height:1.5"><?php esc_html_e( 'Ads load lazily and never slow the page. They match the site aesthetic, so they feel native, not intrusive.', 'publictech-terminal' ); ?></div>
+			<div style="font-weight:600;color:var(--ink-0);margin-bottom:4px"><?php esc_html_e( 'Fast and Clear', 'publictech-terminal' ); ?></div>
+			<div style="font-size:12px;color:var(--ink-2);line-height:1.5"><?php esc_html_e( 'Ads load lazily and never slow the page. Every slot is clearly labelled Sponsored so readers always know what is an ad.', 'publictech-terminal' ); ?></div>
 		</div></div>
 		<div class="panel corner"><div class="bd">
 			<div class="mono" style="color:var(--accent);font-size:18px;margin-bottom:6px">◈</div>
 			<div style="font-weight:600;color:var(--ink-0);margin-bottom:4px"><?php esc_html_e( 'Full Transparency', 'publictech-terminal' ); ?></div>
-			<div style="font-size:12px;color:var(--ink-2);line-height:1.5"><?php esc_html_e( 'Track every impression and click from your own dashboard. Know exactly where your audience came from.', 'publictech-terminal' ); ?></div>
+			<div style="font-size:12px;color:var(--ink-2);line-height:1.5"><?php esc_html_e( 'Track impressions and clicks from your own dashboard without ad cookies or third-party trackers.', 'publictech-terminal' ); ?></div>
 		</div></div>
 		<div class="panel corner"><div class="bd">
 			<div class="mono" style="color:var(--accent);font-size:18px;margin-bottom:6px">◐</div>
 			<div style="font-weight:600;color:var(--ink-0);margin-bottom:4px"><?php esc_html_e( 'Self-Serve', 'publictech-terminal' ); ?></div>
-			<div style="font-size:12px;color:var(--ink-2);line-height:1.5"><?php esc_html_e( 'Create, schedule, pause, and measure your own ads. No sales calls, no waiting — you are in control.', 'publictech-terminal' ); ?></div>
+			<div style="font-size:12px;color:var(--ink-2);line-height:1.5"><?php esc_html_e( 'Create, schedule, pause, and measure your own ads. No sales calls and no waiting: you are in control.', 'publictech-terminal' ); ?></div>
 		</div></div>
 	</div>
 
@@ -173,7 +169,18 @@ get_header(); ?>
 
 	<!-- ── ZONES ─────────────────────────────────────────── -->
 	<div class="panel corner" style="margin:18px 0">
-		<div class="hd"><h3>◇ <?php esc_html_e( 'Available Ad Placements', 'publictech-terminal' ); ?></h3><span class="meta">9 ZONES</span></div>
+		<div class="hd">
+			<h3>◇ <?php esc_html_e( 'Available Ad Placements', 'publictech-terminal' ); ?></h3>
+			<span class="meta">
+				<?php
+				printf(
+					/* translators: %d: number of active ad zones */
+					esc_html( _n( '%d ZONE', '%d ZONES', $pt_zone_count, 'publictech-terminal' ) ),
+					(int) $pt_zone_count
+				);
+				?>
+			</span>
+		</div>
 		<div class="bd">
 			<table class="ads-table">
 				<thead><tr>
@@ -194,11 +201,36 @@ get_header(); ?>
 		</div>
 	</div>
 
+	<!-- ── HOW ADS WORK HERE ─────────────────────────────── -->
+	<div class="panel corner" style="margin:18px 0">
+		<div class="hd">
+			<h3>◇ <?php esc_html_e( 'How ads work here', 'publictech-terminal' ); ?></h3>
+			<span class="meta"><?php esc_html_e( 'STANDARDS', 'publictech-terminal' ); ?></span>
+		</div>
+		<div class="bd">
+			<ul style="margin:0;padding-left:20px;color:var(--ink-1);font-size:13px;line-height:1.8">
+				<li><?php esc_html_e( 'Every ad is labelled "Sponsored" and reviewed by a person before it runs.', 'publictech-terminal' ); ?></li>
+				<li>
+					<?php
+					printf(
+						/* translators: %s: advertising policy link */
+						esc_html__( 'We do not accept political or issue ads. Read the %s.', 'publictech-terminal' ),
+						'<a href="' . esc_url( $pt_policy_url ) . '" style="color:var(--accent);text-decoration:underline">'
+						. esc_html__( 'advertising policy', 'publictech-terminal' ) . '</a>'
+					);
+					?>
+				</li>
+				<li><?php esc_html_e( 'No ad cookies, no tracking across sites, and visitors who turn off tracking are not measured.', 'publictech-terminal' ); ?></li>
+				<li><?php esc_html_e( 'No ads on pages that show non-commercial government data (House of Commons, IRB, CBSA).', 'publictech-terminal' ); ?></li>
+			</ul>
+		</div>
+	</div>
+
 	<!-- ── FINAL CTA ─────────────────────────────────────── -->
 	<div class="panel corner" style="text-align:center;margin-bottom:8px">
 		<div class="bd" style="padding:32px">
-			<h2 style="margin:0 0 8px;color:var(--ink-0);font-size:20px"><?php esc_html_e( 'Ready to reach a high-intent audience?', 'publictech-terminal' ); ?></h2>
-			<p style="color:var(--ink-2);font-size:13px;margin:0 0 18px"><?php esc_html_e( 'Create your account and launch your first ad in minutes.', 'publictech-terminal' ); ?></p>
+			<h2 style="margin:0 0 8px;color:var(--ink-0);font-size:20px"><?php esc_html_e( 'Ready to reach an engaged audience?', 'publictech-terminal' ); ?></h2>
+			<p style="color:var(--ink-2);font-size:13px;margin:0 0 18px"><?php esc_html_e( 'Create your account and submit your first ad in minutes.', 'publictech-terminal' ); ?></p>
 			<a class="cta" href="<?php echo esc_url( $pt_cta_url ); ?>">▶ <?php echo esc_html( $pt_cta_label ); ?></a>
 		</div>
 	</div>

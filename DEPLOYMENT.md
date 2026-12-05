@@ -808,18 +808,15 @@ placeholder reserves the first size in the list.
 
 ### 9.3 Create the front-end ad pages
 
-Same drill as §5 — create four Pages with these exact slugs and templates:
+Same drill as §5: create three Pages with these exact slugs and templates:
 
 | Slug                  | Template                          | Purpose                                            |
 | --------------------- | --------------------------------- | -------------------------------------------------- |
-| `ad-intelligence`     | **PT — Ad Intelligence (Landing)** | Marketing/info page: analytics engines pitch       |
 | `advertise`           | **PT — Advertise (Pricing)**      | Rate card + placements (filter: `govads_rate_card`) |
 | `advertiser-register` | **PT — Advertiser Registration**  | Self-serve signup (creates `govdata_advertiser`)   |
 | `ad-services`         | **PT — Ad Services Portal**       | Advertiser dashboard + admin moderation tab        |
 
 ```bash
-wp post create --post_type=page --post_status=publish --post_title='Ad Intelligence' \
-  --post_name=ad-intelligence
 wp post create --post_type=page --post_status=publish --post_title='Advertise' \
   --post_name=advertise
 wp post create --post_type=page --post_status=publish --post_title='Create Advertiser Account' \
@@ -830,14 +827,16 @@ wp post create --post_type=page --post_status=publish --post_title='Ad Services'
 
 Then assign each page its template in *Pages → Edit → Template* (or
 `wp post meta update <id> _wp_page_template page-templates/template-<name>.php`).
-Finally, add `/ad-intelligence/` and `/advertise/` to a nav menu
+Finally, add `/advertise/` to a nav menu
 (*Appearance → Menus* — the `utility` location renders in the footer rail) so
-visitors can find them. The portal links between the pages are already wired.
+visitors can find it. The portal links between the pages are already wired.
 
 ### 9.4 Moderation flow & policies
 
 1. New advertisers register at `/advertiser-register/` (rate-limited
-   5 attempts/h/IP) and get the advertiser role immediately. To review every
+   5 attempts/h/IP). Registration requires accepting the terms and
+   advertising policy checkboxes and confirming the email address via a
+   48-hour link, which then grants the advertiser role. To review every
    signup manually instead:
 
    ```php
