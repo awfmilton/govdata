@@ -66,6 +66,15 @@ DESCRIPTIONS = {
                  '2015. Categories (cat_main: Economic, Sponsored Family, Resettled Refugee & Protected Person in Canada, All Other '
                  'Immigration) are breakdown rows. Study and work permits: grain month from 2015 (sum months for a year); '
                  'year-end holders (*_holders_dec31): grain year from 2000.'),
+    'imm_lfs': ('Labour Force Survey (Statistics Canada table 14-10-0471-01), Canada, monthly from March 2006: employment, population, '
+                'labour force, unemployment and rates by immigrant status and age group. Columns: ref_month (DATE, the last month of a '
+                'three-month moving average, not seasonally adjusted), geo (always Canada), status (Total population, Landed immigrants, '
+                'Immigrants landed 5 or less / more than 5 to 10 / more than 10 years earlier, Born in Canada), characteristic (Population, '
+                'Labour force, Employment, Unemployment, Employment rate, Unemployment rate, Participation rate), age (15 years and over, '
+                '15 to 24 years, 25 to 54 years, 55 years and over), value (thousands of people, or percent for the rate characteristics). '
+                'For "employment rate of people born in Canada" use status = \'Born in Canada\', characteristic = \'Employment rate\', '
+                'age = \'15 years and over\'. The table has no row for non-permanent residents: that group is the total minus landed '
+                'immigrants minus people born in Canada.'),
     'imm_country_iso': 'Countries: name, ISO codes, slug used by govdata country pages.',
     'aid_sria': ('Global Affairs Canada Statistical Report on International Assistance: CAD by country (country_id) and fiscal '
                  'year (fy_start), fiscal years 2000-2016 ONLY. For later years use cty_oda (USD) or aid_hpds (CAD).'),

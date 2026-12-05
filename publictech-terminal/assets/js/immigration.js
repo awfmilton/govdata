@@ -267,10 +267,269 @@
 		legend($('ptImmAmendLegend'), names, palette());
 	}
 
+	/* ── jobs by immigrant status (Labour Force Survey, table 14-10-0471-01) ───────────────────────────── */
+	function jobs() {
+		var J = D.jobs || {};
+		if (!J.windows) { return; }
+		var LAB = J.labels || {}, AGES = J.ages || [], MON = J.months || [], SER = J.series || {};
+		var GROUPS = ['born', 'landed', 'remainder', 'total'];
+		var AGE3 = AGES.filter(function (a) { return a !== '15 years and over'; });
+		var FULL = '15 years and over';
+		var FMON = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+		var AGEL = { '15 years and over': '15 and over', '15 to 24 years': '15 to 24', '25 to 54 years': '25 to 54', '55 years and over': '55 and over' };
+		var st = { win: D.defaultWindow || '3y', grp: 'born', age: FULL };
+		var NF = d3.format(',.1f');
+
+		function mlabel(m) { return FMON[parseInt(m.slice(5, 7), 10) - 1] + ' ' + m.slice(0, 4); }
+		function k(v, sign) { if (v === null || v === undefined) { return ''; } return (v < 0 ? '-' : (sign && v > 0 ? '+' : '')) + NF(Math.abs(v)) + 'k'; }
+		function pct(v) { return v === null || v === undefined ? '' : NF(v) + '%'; }
+		function axk(v) { return (v < 0 ? '-' : '') + d3.format(',.0f')(Math.abs(v)) + 'k'; }
+		function W() { return J.windows[st.win] || J.windows[Object.keys(J.windows)[0]]; }
+		function cell(w, g, a) { return ((w.groups || {})[g] || {})[a] || null; }
+		function wrap(text, n) {
+			var words = String(text).split(' '), lines = [], cur = '';
+			words.forEach(function (wd) {
+				if (cur && (cur + ' ' + wd).length > n) { lines.push(cur); cur = wd; } else { cur = cur ? cur + ' ' + wd : wd; }
+			});
+			if (cur) { lines.push(cur); }
+			return lines;
+		}
+		function labelText(g, text, x, y, lines, t, bold) {
+			var el = g.append('text').attr('x', x).attr('y', y - (lines.length - 1) * 6 + 3.5).attr('text-anchor', 'end').attr('fill', bold ? t.ink1 : t.ink2).style('font-size', '10.5px');
+			lines.forEach(function (ln, i) { el.append('tspan').attr('x', x).attr('dy', i ? 12 : 0).text(ln); });
+		}
+		function xaxis(f, x, t, ticks) {
+			var tv = x.ticks(ticks), r = x.range(), pw = Math.abs(r[1] - r[0]), step = Math.max(1, Math.ceil(58 / (pw / Math.max(1, tv.length - 1)))), zi = Math.max(0, tv.indexOf(0));
+			tv = tv.filter(function (_, i) { return (i - zi) % step === 0; });
+			var a = f.svg.append('g').attr('transform', 'translate(0,' + (f.H - f.m.b) + ')').call(d3.axisBottom(x).tickValues(tv).tickFormat(axk));
+			a.selectAll('text').attr('fill', t.ink2).style('font-size', '10px'); a.selectAll('path,line').attr('stroke', t.line);
+			f.svg.append('g').attr('transform', 'translate(0,' + f.m.t + ')').call(d3.axisBottom(x).tickValues(tv).tickSize(f.H - f.m.b - f.m.t).tickFormat(''))
+				.selectAll('line').attr('stroke', t.line).attr('opacity', 0.35);
+			f.svg.selectAll('.domain').attr('stroke', t.line);
+		}
+		function describe(host, text) { var s = host.querySelector('svg'); if (s) { s.setAttribute('aria-label', text); } }
+
+		/* Horizontal bars. cats: [{label, vals: [..], derived}], series: [{name, color}]. Labels on the left, wrapped. */
+		function hbars(host, cats, series, o) {
+			o = o || {};
+			var t = C.theme(), narrow = host.clientWidth < 480, lw = narrow ? 104 : 190, rowH = (series.length > 1 ? 24 + series.length * 14 : 40) + (narrow ? 8 : 0);
+			var legendRows = 1, legendX = 0, legendAvail = host.clientWidth - lw - 8, legendPos = series.map(function (s) {
+				var wd = 28 + s.name.length * 5.8;
+				if (legendX && legendX + wd > legendAvail) { legendRows++; legendX = 0; }
+				var pos = [legendX, legendRows - 1]; legendX += wd; return pos;
+			});
+			var legendH = series.length > 1 ? 8 + legendRows * 15 : 0;
+			host.style.height = (legendH + 10 + cats.length * rowH + 30) + 'px';
+			var f = C.frame(host, { t: legendH + 10, r: 8, b: 30, l: lw });
+			var all = []; cats.forEach(function (c) { c.vals.forEach(function (v) { all.push(v); }); });
+			var lo = Math.min(0, d3.min(all)), hi = Math.max(0, d3.max(all));
+			var padL = lo < 0 ? 60 : 0, padR = hi > 0 ? (cats.some(function (c) { return c.derived; }) ? 110 : 78) : 0;
+			var x = d3.scaleLinear().domain([lo, hi]).nice(3).range([f.m.l + padL, f.W - f.m.r - padR]);
+			var y = d3.scaleBand().domain(cats.map(function (c, i) { return i; })).range([f.m.t, f.H - f.m.b]).paddingInner(0.28).paddingOuter(0.1);
+			xaxis(f, x, t, Math.max(2, Math.floor((f.W - lw) / 78)));
+			var defs = f.svg.append('defs'), pid = 'ptJobsHatch' + Math.floor(Math.random() * 1e6);
+			defs.append('pattern').attr('id', pid).attr('width', 6).attr('height', 6).attr('patternUnits', 'userSpaceOnUse').attr('patternTransform', 'rotate(45)')
+				.append('rect').attr('width', 3).attr('height', 6).attr('fill', series[0].color);
+			var sub = d3.scaleBand().domain(series.map(function (s, i) { return i; })).range([0, y.bandwidth()]).padding(0.12);
+			cats.forEach(function (c, ci) {
+				var gy = y(ci);
+				labelText(f.svg.append('g'), c.label, f.m.l - 8, gy + y.bandwidth() / 2, wrap(c.label, Math.floor((lw - 12) / 5.6)), t, false);
+				c.vals.forEach(function (v, si) {
+					var by = gy + sub(si), bh = sub.bandwidth();
+					var fill = c.derived ? 'url(#' + pid + ')' : series[si].color;
+					var rect = f.svg.append('rect').attr('x', Math.min(x(0), x(v))).attr('y', by).attr('width', Math.max(1, Math.abs(x(v) - x(0)))).attr('height', bh).attr('fill', fill);
+					if (c.derived) { rect.attr('stroke', series[0].color).attr('stroke-width', 1); }
+					rect.append('title').text(c.label + (series.length > 1 ? ', ' + series[si].name : '') + ': ' + k(v, true) + (c.derived ? ' (derived)' : ''));
+					f.svg.append('text').attr('x', v < 0 ? x(v) - 4 : x(v) + 4).attr('y', by + bh / 2 + 3.5).attr('text-anchor', v < 0 ? 'end' : 'start')
+						.attr('fill', t.ink1).style('font-size', '10.5px').text(k(v, o.sign) + (c.derived ? ' (derived)' : ''));
+				});
+			});
+			f.svg.append('line').attr('x1', x(0)).attr('x2', x(0)).attr('y1', f.m.t).attr('y2', f.H - f.m.b).attr('stroke', t.ink3);
+			if (series.length > 1) {
+				var lg = f.svg.append('g').attr('transform', 'translate(' + f.m.l + ',4)');
+				series.forEach(function (s, i) {
+					var g = lg.append('g').attr('transform', 'translate(' + legendPos[i][0] + ',' + legendPos[i][1] * 15 + ')');
+					g.append('rect').attr('width', 10).attr('height', 10).attr('fill', s.color);
+					g.append('text').attr('x', 14).attr('y', 9).attr('fill', t.ink2).style('font-size', '10.5px').text(s.name);
+				});
+			}
+			return f;
+		}
+
+		/* 1. Waterfall (horizontal, axis starts above zero so the steps can be seen). */
+		function drawWaterfall(host) {
+			var w = W(), t = C.theme(), narrow = host.clientWidth < 480;
+			var tot = cell(w, st.grp, FULL);
+			if (!tot) { host.innerHTML = '<div class="pt-cty-empty">No data</div>'; return; }
+			var steps = [{ label: 'Employment, ' + mlabel(w.from), v: tot.employment_from, kind: 'total' }];
+			AGE3.forEach(function (a) {
+				var c = cell(w, st.grp, a); if (!c) { return; }
+				steps.push({ label: AGEL[a] + ': population change', v: c.population_effect, kind: 'step' });
+				steps.push({ label: AGEL[a] + ': employment rate change', v: c.rate_effect, kind: 'step' });
+			});
+			steps.push({ label: 'Employment, ' + mlabel(w.to), v: tot.employment_to, kind: 'total' });
+			var run = tot.employment_from, lo = run, hi = run;
+			steps.forEach(function (s) {
+				if (s.kind === 'total') { s.a = null; s.b = s.v; return; }
+				s.a = run; run += s.v; s.b = run; lo = Math.min(lo, run); hi = Math.max(hi, run);
+			});
+			lo = Math.min(lo, tot.employment_to); hi = Math.max(hi, tot.employment_to);
+			var span = (hi - lo) || 1, rowH = narrow ? 38 : 34;
+			host.style.height = (14 + steps.length * rowH + 36) + 'px';
+			var lw = narrow ? 112 : 190;
+			var f = C.frame(host, { t: 14, r: 8, b: 36, l: lw });
+			var x = d3.scaleLinear().domain([lo - span * 0.5, hi + span * 0.15]).nice(3).range([f.m.l, f.W - f.m.r - 64]);
+			var y = d3.scaleBand().domain(steps.map(function (s, i) { return i; })).range([f.m.t, f.H - f.m.b]).paddingInner(0.25);
+			xaxis(f, x, t, Math.max(2, Math.floor((f.W - lw) / 80)));
+			f.svg.append('text').attr('x', f.m.l).attr('y', f.H - 3).attr('fill', t.ink3).style('font-size', '10px').text('The axis does not start at zero.');
+			steps.forEach(function (s, i) {
+				var by = y(i), bh = y.bandwidth(), x0, x1, col;
+				if (s.kind === 'total') { x0 = x(x.domain()[0]); x1 = x(s.v); col = t.accent; }
+				else { x0 = x(Math.min(s.a, s.b)); x1 = x(Math.max(s.a, s.b)); col = s.v < 0 ? t.neg : t.pos; }
+				labelText(f.svg.append('g'), s.label, f.m.l - 8, by + bh / 2, wrap(s.label, Math.floor((lw - 12) / 5.6)), t, s.kind === 'total');
+				f.svg.append('rect').attr('x', x0).attr('y', by).attr('width', Math.max(1.5, x1 - x0)).attr('height', bh).attr('fill', col)
+					.append('title').text(s.label + ': ' + (s.kind === 'total' ? k(s.v) : k(s.v, true)));
+				f.svg.append('text').attr('x', x1 + 4).attr('y', by + bh / 2 + 3.5).attr('fill', t.ink1).style('font-size', '10.5px').text(s.kind === 'total' ? k(s.v) : k(s.v, true));
+				if (i < steps.length - 1) {
+					var ex = x(s.b);
+					f.svg.append('line').attr('x1', ex).attr('x2', ex).attr('y1', by + bh).attr('y2', y(i + 1)).attr('stroke', t.ink3).attr('stroke-dasharray', '2,2');
+				}
+			});
+			describe(host, LAB[st.grp] + ', ages 15 and over, ' + mlabel(w.from) + ' to ' + mlabel(w.to) + '. ' + steps.map(function (s) { return s.label + ' ' + (s.kind === 'total' ? k(s.v) : k(s.v, true)); }).join('; ') + '.');
+		}
+
+		/* 2. Employment rate lines with a hover readout of all four groups. */
+		function drawRate(host) {
+			var p = palette(), t = C.theme(), xs = MON.map(ym);
+			var series = GROUPS.map(function (g, i) {
+				var r = ((SER[g] || {})[st.age] || {}).rate || [];
+				return { name: LAB[g], color: p[i], values: r.map(function (v, j) { return [xs[j], v]; }) };
+			});
+			host.style.position = 'relative';
+			C.lineChart(host, series, { yfmt: function (d) { return d3.format('.0f')(d) + '%'; }, xtip: ymLabel, tipfmt: function (d) { return NF(d) + '%'; },
+				xfmt: function (v) { return Math.abs(v - Math.round(v)) < 0.02 ? String(Math.round(v)) : ymLabel(v); } });
+			var svg = d3.select(host).select('svg'), Wd = host.clientWidth || 600, Hd = host.clientHeight || 320, ml = 54, mr = 14, mt = 12, mb = 26;
+			var x = d3.scaleLinear().domain([xs[0], xs[xs.length - 1]]).range([ml, Wd - mr]);
+			var vline = svg.append('line').attr('y1', mt).attr('y2', Hd - mb).attr('stroke', t.ink2).attr('stroke-dasharray', '3,3').style('display', 'none');
+			var tip = document.createElement('div'); tip.className = 'pt-imm-tip'; tip.style.display = 'none'; host.appendChild(tip);
+			var dots = series.map(function (s) { return svg.append('circle').attr('r', 3.5).attr('fill', s.color).attr('stroke', t.bg1).style('display', 'none'); });
+			var pts = []; series.forEach(function (s) { s.values.forEach(function (q) { if (q[1] !== null && q[1] !== undefined) { pts.push(q[1]); } }); });
+			var y = d3.scaleLinear().domain([Math.min(0, d3.min(pts)), d3.max(pts) * 1.08]).nice().range([Hd - mb, mt]);
+			function show(ev) {
+				var r = host.getBoundingClientRect(), px = ev.clientX - r.left;
+				var i = Math.max(0, Math.min(xs.length - 1, Math.round((x.invert(px) - xs[0]) * 12)));
+				var cx = x(xs[i]);
+				vline.attr('x1', cx).attr('x2', cx).style('display', null);
+				dots.forEach(function (d, si) { var v = series[si].values[i][1]; if (v === null || v === undefined) { d.style('display', 'none'); } else { d.attr('cx', cx).attr('cy', y(v)).style('display', null); } });
+				tip.innerHTML = '<b>' + esc(mlabel(MON[i])) + '</b> <span class="pt-cty-sub">(three-month average)</span>' + series.map(function (s) {
+					var v = s.values[i][1];
+					return '<div><i style="background:' + s.color + '"></i>' + esc(s.name) + ': <b>' + (v === null || v === undefined ? 'n/a' : NF(v) + '%') + '</b></div>';
+				}).join('');
+				tip.style.display = 'block';
+				var tw = tip.offsetWidth, left = cx + 12;
+				if (left + tw > Wd - 4) { left = cx - tw - 12; }
+				tip.style.left = Math.max(4, left) + 'px'; tip.style.top = (mt + 36) + 'px';
+			}
+			function hide() { vline.style('display', 'none'); tip.style.display = 'none'; dots.forEach(function (d) { d.style('display', 'none'); }); }
+			svg.append('rect').attr('x', ml).attr('y', mt).attr('width', Wd - ml - mr).attr('height', Hd - mt - mb).attr('fill', 'transparent').style('touch-action', 'pan-y')
+				.on('pointermove', show).on('pointerdown', show).on('pointerleave', hide);
+			describe(host, 'Employment rate by group, ages ' + AGEL[st.age] + ', ' + mlabel(MON[0]) + ' to ' + mlabel(MON[MON.length - 1]) + '. Latest month: ' +
+				GROUPS.map(function (g, i) { var v = series[i].values[series[i].values.length - 1][1]; return LAB[g] + ' ' + pct(v); }).join('; ') + '.');
+		}
+
+		/* 3. Population change and employment change by group. */
+		function drawChange(host) {
+			var w = W(), p = palette();
+			var cats = GROUPS.map(function (g) { var c = cell(w, g, FULL); return c ? { label: LAB[g], vals: [c.population_change, c.employment_change], derived: false } : null; }).filter(Boolean);
+			hbars(host, cats, [{ name: 'Population change', color: p[0] }, { name: 'Employment change', color: p[1] }], { sign: true });
+			describe(host, 'Population change and employment change, ages 15 and over, ' + mlabel(w.from) + ' to ' + mlabel(w.to) + '. ' +
+				cats.map(function (c) { return c.label + ': population ' + k(c.vals[0], true) + ', employment ' + k(c.vals[1], true); }).join('; ') + '.');
+		}
+
+		/* 4. Population by age group, start and end. */
+		function drawAge(host) {
+			var w = W(), p = palette();
+			var cats = AGE3.map(function (a) { var c = cell(w, st.grp, a); return c ? { label: AGEL[a], vals: [c.population_from, c.population_to], derived: false } : null; }).filter(Boolean);
+			hbars(host, cats, [{ name: mlabel(w.from), color: p[0] }, { name: mlabel(w.to), color: p[1] }], { sign: false });
+			describe(host, 'Population of ' + LAB[st.grp] + ' by age group, ' + mlabel(w.from) + ' and ' + mlabel(w.to) + '. ' +
+				cats.map(function (c) { return c.label + ': ' + k(c.vals[0]) + ' and ' + k(c.vals[1]); }).join('; ') + '.');
+		}
+
+		/* 5. Change in employment by group. */
+		function drawGroups(host) {
+			var w = W(), p = palette();
+			var cats = GROUPS.map(function (g) { var c = cell(w, g, FULL); return c ? { label: LAB[g], vals: [c.employment_change], derived: g === 'remainder' } : null; }).filter(Boolean);
+			hbars(host, cats, [{ name: 'Employment change', color: p[0] }], { sign: true });
+			describe(host, 'Change in employment, ages 15 and over, ' + mlabel(w.from) + ' to ' + mlabel(w.to) + '. ' +
+				cats.map(function (c) { return c.label + ': ' + k(c.vals[0], true) + (c.derived ? ' (derived)' : ''); }).join('; ') + '.');
+		}
+
+		/* Table and CSV. */
+		function tableRows(w) {
+			var rows = [];
+			GROUPS.forEach(function (g) {
+				AGES.forEach(function (a) {
+					var c = cell(w, g, a); if (!c) { return; }
+					rows.push([LAB[g], AGEL[a], c.employment_from, c.employment_to, c.employment_change, c.population_from, c.population_to, c.population_change,
+						c.rate_from, c.rate_to, c.population_effect, c.rate_effect]);
+				});
+			});
+			return rows;
+		}
+		function drawTable() {
+			var tb = $('ptJobsTable'); if (!tb) { return; }
+			tb.tBodies[0].innerHTML = tableRows(W()).map(function (r) {
+				var c = [k(r[2]), k(r[3]), k(r[4], true), k(r[5]), k(r[6]), k(r[7], true), pct(r[8]), pct(r[9]), k(r[10], true), k(r[11], true)];
+				return '<tr><td>' + esc(r[0]) + '</td><td class="mono">' + esc(r[1]) + '</td>' + c.map(function (v) { return '<td class="mono">' + esc(v) + '</td>'; }).join('') + '</tr>';
+			}).join('');
+		}
+		function csv() {
+			var w = W(), head = ['Group', 'Age', 'Employment ' + w.from + ' (thousands)', 'Employment ' + w.to + ' (thousands)', 'Employment change (thousands)',
+				'Population ' + w.from + ' (thousands)', 'Population ' + w.to + ' (thousands)', 'Population change (thousands)',
+				'Employment rate ' + w.from + ' (percent)', 'Employment rate ' + w.to + ' (percent)', 'Population effect (thousands)', 'Employment rate effect (thousands)'];
+			var q = function (v) { return /[",\n]/.test(String(v)) ? '"' + String(v).replace(/"/g, '""') + '"' : String(v); };
+			var out = [head].concat(tableRows(w)).map(function (r) { return r.map(q).join(','); }).join('\r\n') + '\r\n';
+			out += '\r\n' + q('Source: Statistics Canada, table ' + ((J.source || {}).table || '14-10-0471-01') + '. Three-month moving averages, not seasonally adjusted. Others (mostly non-permanent residents) is derived: all people minus landed immigrants minus people born in Canada.') + '\r\n';
+			var a = document.createElement('a');
+			a.href = URL.createObjectURL(new Blob(['﻿' + out], { type: 'text/csv;charset=utf-8' }));
+			a.download = 'jobs-by-immigrant-status-' + w.from + '-to-' + w.to + '.csv';
+			document.body.appendChild(a); a.click();
+			setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 500);
+		}
+
+		function text(id, s) { var el = $(id); if (el) { el.textContent = s; } }
+		var redraw = [['ptJobsWf', drawWaterfall], ['ptJobsRate', drawRate], ['ptJobsCh', drawChange], ['ptJobsAgeChart', drawAge], ['ptJobsGroups', drawGroups]];
+		function sync(first) {
+			var w = W();
+			document.querySelectorAll('[data-pt-jobs-win]').forEach(function (b) {
+				var on = b.getAttribute('data-pt-jobs-win') === st.win; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on ? 'true' : 'false');
+			});
+			document.querySelectorAll('[data-pt-jobs-grp]').forEach(function (s) { s.value = st.grp; });
+			var span = mlabel(w.from) + ' to ' + mlabel(w.to);
+			text('ptJobsGrpTitle', 'Change in employment by group, ' + span);
+			text('ptJobsAgeTitle', 'Population by age group, ' + mlabel(w.from) + ' and ' + mlabel(w.to));
+			text('ptJobsTableTitle', 'Employment, population and employment rate by group and age, ' + span);
+			text('ptJobsChLine', 'The change in population and in employment for each group, people 15 and over, ' + span + '.');
+			if (!first) { redraw.forEach(function (r) { var h = $(r[0]); if (h && r[0] !== 'ptJobsRate') { r[1](h); } }); }
+			drawTable();
+		}
+
+		redraw.forEach(function (r) { C.mount($(r[0]), r[1]); });
+		document.querySelectorAll('[data-pt-jobs-win]').forEach(function (b) {
+			b.addEventListener('click', function () { st.win = b.getAttribute('data-pt-jobs-win'); sync(); });
+		});
+		document.querySelectorAll('[data-pt-jobs-grp]').forEach(function (s) {
+			s.addEventListener('change', function () { st.grp = s.value; sync(); });
+		});
+		if ($('ptJobsAge')) { $('ptJobsAge').addEventListener('change', function () { st.age = this.value; drawRate($('ptJobsRate')); }); }
+		if ($('ptJobsCsv')) { $('ptJobsCsv').addEventListener('click', csv); }
+		sync(true);
+	}
+
 	function boot() {
 		filters();
 		({ overview: overview, pr_countries: prCountries, temporary: temporary, refugee_claims: refugees,
-			express_entry: expressEntry, law_parliament: law }[D.page] || function () {})();
+			express_entry: expressEntry, law_parliament: law, jobs: jobs }[D.page] || function () {})();
 	}
 	if (document.readyState === 'complete') { boot(); } else { window.addEventListener('load', boot); }
 })();
