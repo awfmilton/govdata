@@ -106,3 +106,6 @@ html.pt-share-capturing .pt-share-subject-table { overflow: hidden !important; }
 .pt-share-card-src { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pt-share-card-nokicker .pt-share-card-title { top: 72px; }
 .pt-share-card-only .pt-share-card-title { top: 230px; font-size: 44px; white-space: normal; }
+
+/* Social buttons wait for the preview picture (share.js) */
+.pt-share-menu-items .pt-share-wait { opacity: .45; cursor: progress; }
