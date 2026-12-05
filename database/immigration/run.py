@@ -218,7 +218,7 @@ def run_steps(conn, steps) -> int:
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument('command', choices=['init', 'relink', 'refresh', 'status', 'parl', 'countries', 'report', 'imm-pages'])
+    ap.add_argument('command', choices=['init', 'relink', 'refresh', 'status', 'parl', 'countries', 'report', 'imm-pages', 'lfs'])
     ap.add_argument('--all', action='store_true')
     ap.add_argument('--source', action='append')
     ap.add_argument('--force', action='store_true')
@@ -259,6 +259,11 @@ def main():
         return run_parl(conn, cfg, a.all)
     if a.command in ('countries', 'report'):
         return run_countries(conn, cfg, a.command == 'report')
+    if a.command == 'lfs':
+        from govdata_imm import lfs
+        info = lfs.load(conn, cfg.user_agent)
+        print(f"imm_lfs: {info['rows']:,} rows, {info['series']} series, to {info['end']} (released {info['release']})", flush=True)
+        return run_steps(conn, [('imm_report', lambda: imm_pages.build_all(conn.cursor()))])
     if a.command == 'imm-pages':
         return run_steps(conn, [('imm_report', lambda: imm_pages.build_all(conn.cursor()))])
 

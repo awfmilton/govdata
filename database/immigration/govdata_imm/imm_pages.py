@@ -10,6 +10,8 @@
   express_entry   every Express Entry round of invitations, and the pool's CRS distribution
   law_parliament  immigration bills (tagged by title), their recorded House votes by caucus, and the amendment history
                   of the immigration acts and regulations (Justice Laws)
+  jobs            employment by immigrant status and age (Labour Force Survey, Statistics Canada 14-10-0471-01, 2006
+                  on): trends, and each group's change split into population and employment-rate effects
 
 Like report.py, everything a page shows is computed here from the loaded tables, so the site only formats numbers,
 and each payload says which source and which date it rests on. Built by `run.py imm-pages`, and after every load
@@ -23,7 +25,7 @@ from datetime import date, datetime, timezone
 
 from . import report
 
-KEYS = ('overview', 'pr_countries', 'temporary', 'refugee_claims', 'express_entry', 'law_parliament')
+KEYS = ('overview', 'pr_countries', 'temporary', 'refugee_claims', 'express_entry', 'law_parliament', 'jobs')
 
 NATIONAL = report.NATIONAL
 PROGRAMS = {'study': 'Study permits', 'tfwp': 'Temporary Foreign Worker Program', 'imp': 'International Mobility Program',
@@ -547,6 +549,87 @@ def overview_payload(cur, C: dict, pr: dict, temp: dict, refugee: dict, ee: dict
     }
 
 
+# ── jobs (Labour Force Survey by immigrant status) ───────────────────────────
+
+def jobs_payload(cur) -> dict:
+    """Employment by immigrant status (Statistics Canada 14-10-0471-01, three-month moving averages, unadjusted).
+
+    Groups: born in Canada, landed immigrants, the derived remainder (total minus the two; the table has no category
+    for non-permanent residents, and the remainder is mostly them), and the total. For windows ending in the latest
+    month (1, 3, 5 and 10 years back, same calendar month, so seasonality cancels), each group's change in employment
+    is split into:
+      population effect = employment rate at the start x change in population (jobs if the rate had stayed the same)
+      rate effect       = change in employment rate x population at the end
+    which add up exactly to the change in employment. Thousands of people; rates in percent.
+    """
+    from . import lfs
+    cur.execute("SHOW TABLES LIKE 'imm_lfs'")
+    if not cur.fetchone():
+        return {'available': False}
+    cur.execute("SELECT ref_month, status, characteristic, age, value FROM imm_lfs WHERE geo = 'Canada' "
+                "AND status IN ('Total population', 'Landed immigrants', 'Born in Canada') "
+                "AND characteristic IN ('Population', 'Employment') ORDER BY ref_month")
+    raw = defaultdict(dict)
+    for month, status, ch, age, v in cur.fetchall():
+        raw[(status, ch, age)][month.isoformat()[:7]] = None if v is None else float(v)
+    if not raw:
+        return {'available': False}
+    months = sorted(raw[('Total population', 'Employment', '15 years and over')])
+    ages = list(lfs.AGES)
+    names = {'born': 'Born in Canada', 'landed': 'Landed immigrants', 'total': 'Total population'}
+
+    def val(group, ch, age, m):
+        if group == 'remainder':
+            parts = [val(g, ch, age, m) for g in ('total', 'landed', 'born')]
+            return None if None in parts else round(parts[0] - parts[1] - parts[2], 1)
+        return raw[(names[group], ch, age)].get(m)
+
+    groups = ['born', 'landed', 'remainder', 'total']
+    series = {g: {a: {'employment': [], 'population': [], 'rate': []} for a in ages} for g in groups}
+    for m in months:
+        for g in groups:
+            for a in ages:
+                e, p = val(g, 'Employment', a, m), val(g, 'Population', a, m)
+                s_ = series[g][a]
+                s_['employment'].append(e)
+                s_['population'].append(p)
+                s_['rate'].append(round(100 * e / p, 1) if e is not None and p else None)
+    latest = months[-1]
+    windows = {}
+    for years in (1, 3, 5, 10):
+        start = f'{int(latest[:4]) - years}{latest[4:]}'
+        if start not in months:
+            continue
+        w = {'from': start, 'to': latest, 'groups': {}}
+        for g in groups:
+            w['groups'][g] = {}
+            for a in ages:
+                e0, e1 = val(g, 'Employment', a, start), val(g, 'Employment', a, latest)
+                p0, p1 = val(g, 'Population', a, start), val(g, 'Population', a, latest)
+                if None in (e0, e1, p0, p1) or not p0 or not p1:
+                    continue
+                r0, r1 = e0 / p0, e1 / p1
+                w['groups'][g][a] = {
+                    'employment_from': e0, 'employment_to': e1, 'employment_change': round(e1 - e0, 1),
+                    'population_from': p0, 'population_to': p1, 'population_change': round(p1 - p0, 1),
+                    'rate_from': round(100 * r0, 1), 'rate_to': round(100 * r1, 1),
+                    'population_effect': round(r0 * (p1 - p0), 1), 'rate_effect': round((r1 - r0) * p1, 1),
+                }
+        windows[f'{years}y'] = w
+    return {
+        'available': True,
+        'source': {'publisher': 'Statistics Canada', 'table': lfs.TABLE, 'title': lfs.TITLE, 'url': lfs.URL,
+                   'latest': latest, 'first': months[0],
+                   'notes': ['Three-month moving averages ending in the month shown (for example November = September to November), not seasonally adjusted.',
+                             'Survey estimates: the split by immigrant status is less precise than national totals, and the table publishes no error margins.',
+                             'The table has no category for non-permanent residents. "Others (mostly non-permanent residents)" is derived: total minus landed immigrants minus people born in Canada.',
+                             'Change in employment = population effect + employment-rate effect. Population effect: the change if each group\'s employment rate had stayed the same. Rate effect: the change from the rate moving, at today\'s population.']},
+        'labels': {'born': 'Born in Canada', 'landed': 'Landed immigrants', 'remainder': 'Others (mostly non-permanent residents)',
+                   'total': 'All people 15 and over'},
+        'ages': ages, 'months': months, 'series': series, 'windows': windows,
+    }
+
+
 # ── build ───────────────────────────────────────────────────────────────────
 
 def build_all(cur) -> dict:
@@ -564,6 +647,7 @@ def build_all(cur) -> dict:
         'overview': overview_payload(cur, C, pr, temp, refugee, ee, law),
         'pr_countries': pr_countries_payload(cur, C, pr),
         'temporary': temp, 'refugee_claims': refugee, 'express_entry': ee, 'law_parliament': law,
+        'jobs': jobs_payload(cur),
     }
     sizes = {}
     for key in KEYS:
