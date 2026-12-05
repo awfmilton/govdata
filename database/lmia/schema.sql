@@ -214,3 +214,97 @@ CREATE TABLE IF NOT EXISTS lmia_employer_links (
   built_at     DATETIME NOT NULL,
   PRIMARY KEY (employer_id, source)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+-- Map points for the employer tiles (aggregate.py): one row per employer and place, the same features as
+-- out/tiles/employers.geojsonl. The web host exports them (wp govdata-lmia export-tiles) and builds its tiles.
+-- props: the tile properties (e employer, n name, q p|f precision, a/r totals by year and stream, see lmia.js).
+CREATE TABLE IF NOT EXISTS lmia_map_points (
+  id          INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  employer_id INT UNSIGNED NOT NULL,
+  lng         DECIMAL(9,5) NOT NULL,
+  lat         DECIMAL(8,5) NOT NULL,
+  q           CHAR(1) NOT NULL COMMENT 'p = postal code point, f = centre of the postal area',
+  props       TEXT NOT NULL,
+  built_at    DATETIME NOT NULL,
+  PRIMARY KEY (id), KEY idx_employer (employer_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+-- Employers found non-compliant (noncompliant.py): IRCC's public list, every row ever seen. Not open data: canada.ca
+-- terms (non-commercial reproduction with the title, author and source URL), so the pages showing it stay free.
+CREATE TABLE IF NOT EXISTS lmia_noncompliant (
+  id              INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  row_key         CHAR(40) NOT NULL COMMENT 'sha1 of legal name, operating name, address and decision date',
+  operating_name  VARCHAR(400) NOT NULL,
+  legal_name      VARCHAR(400) NOT NULL,
+  address         VARCHAR(500) NOT NULL,
+  city            VARCHAR(120) NOT NULL DEFAULT '',
+  province        CHAR(2) NOT NULL DEFAULT '' COMMENT 'empty: outside Canada or not readable',
+  reason_codes    VARCHAR(100) NOT NULL COMMENT 'numbers of the reasons on the IRCC page, comma-separated; * = before December 1, 2015',
+  decision_date   DATE NULL COMMENT 'date of final decision; NULL when the published date is not a real date',
+  decision_text   VARCHAR(20) NOT NULL DEFAULT '' COMMENT 'the date exactly as published (one row says 2/29/2019)',
+  penalty         VARCHAR(300) NOT NULL COMMENT 'as published, e.g. "$20,000 and a 1-year ban"',
+  penalty_amount  DECIMAL(12,2) NULL,
+  ban_years       TINYINT UNSIGNED NULL COMMENT '99 = permanent',
+  status          VARCHAR(200) NOT NULL COMMENT 'as published, e.g. "Ineligible - unpaid monetary penalty"',
+  status_history  TEXT NULL COMMENT 'JSON [[date, old status, new status]...]',
+  employer_id     INT UNSIGNED NULL,
+  match_method    VARCHAR(60) NULL COMMENT 'e.g. exact legal name + city, normalised operating name + city (see noncompliant.py)',
+  first_seen      DATETIME NOT NULL,
+  last_seen       DATETIME NOT NULL,
+  removed_at      DATETIME NULL COMMENT 'first fetch that no longer had the row',
+  PRIMARY KEY (id), UNIQUE KEY uq_row (row_key), KEY idx_employer (employer_id), KEY idx_date (decision_date)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+CREATE TABLE IF NOT EXISTS lmia_noncompliant_reasons (
+  code      VARCHAR(4) NOT NULL,
+  reason    VARCHAR(2000) NOT NULL COMMENT 'as IRCC states it',
+  provision VARCHAR(300) NOT NULL DEFAULT '' COMMENT 'Immigration and Refugee Protection Regulations',
+  seen_at   DATETIME NOT NULL,
+  PRIMARY KEY (code)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+-- Names as ESDC lists them (registry.py): one row per employer and distinct listed name, split into its legal and
+-- operating parts as written ("X o/a Y"), with the cleaned key of each part.
+CREATE TABLE IF NOT EXISTS lmia_names (
+  id             INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  employer_id    INT UNSIGNED NOT NULL,
+  listed_name    VARCHAR(300) NOT NULL COMMENT 'the name as ESDC wrote it (junk characters and capitals cleaned)',
+  legal_part     VARCHAR(300) NOT NULL,
+  operating_part VARCHAR(300) NOT NULL DEFAULT '',
+  legal_key      VARCHAR(300) NOT NULL,
+  operating_key  VARCHAR(300) NOT NULL DEFAULT '',
+  source_rows    INT UNSIGNED NOT NULL,
+  provinces      VARCHAR(60) NOT NULL,
+  first_year     SMALLINT UNSIGNED NOT NULL,
+  last_year      SMALLINT UNSIGNED NOT NULL,
+  PRIMARY KEY (id), KEY idx_employer (employer_id), KEY idx_legal (legal_key(100)), KEY idx_op (operating_key(100))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+-- Open registry records with the same cleaned name as a listed name (registry.py). Never matched for sole
+-- proprietors. Several records can share a name: the pages list them all and never pick one.
+CREATE TABLE IF NOT EXISTS lmia_registry (
+  name_key        VARCHAR(300) NOT NULL,
+  source          ENUM('corpcan','orgbook') NOT NULL COMMENT 'Corporations Canada (OGL - Canada), OrgBook BC (OGL - British Columbia)',
+  record_id       VARCHAR(40) NOT NULL COMMENT 'corporation number, or OrgBook registration id',
+  name            VARCHAR(300) NOT NULL,
+  status          VARCHAR(60) NOT NULL DEFAULT '',
+  status_detail   VARCHAR(120) NOT NULL DEFAULT '',
+  registered_date DATE NULL COMMENT 'corpcan: anniversary date (incorporation or amalgamation); orgbook: registration date',
+  office_city     VARCHAR(120) NOT NULL DEFAULT '',
+  office_province VARCHAR(10) NOT NULL DEFAULT '' COMMENT 'corpcan: registered office; orgbook: home jurisdiction',
+  office_postal   VARCHAR(10) NOT NULL DEFAULT '',
+  business_number VARCHAR(9) NOT NULL DEFAULT '',
+  entity_type     VARCHAR(120) NOT NULL DEFAULT '' COMMENT 'corpcan: governing act; orgbook: entity type code (BC, SP, GP, ...)',
+  match_type      ENUM('exact','normalised') NOT NULL,
+  url             VARCHAR(300) NOT NULL,
+  fetched_at      DATETIME NOT NULL,
+  PRIMARY KEY (source, record_id, name_key(150)), KEY idx_key (name_key(100))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+CREATE TABLE IF NOT EXISTS lmia_registry_lookups (
+  name_key     VARCHAR(300) NOT NULL,
+  source       VARCHAR(10) NOT NULL,
+  looked_up_at DATETIME NOT NULL,
+  hits         INT UNSIGNED NOT NULL,
+  PRIMARY KEY (name_key(150), source)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;

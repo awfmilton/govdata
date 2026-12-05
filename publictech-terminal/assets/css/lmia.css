@@ -52,3 +52,12 @@
 	.pt-lmia .hd .meta { display: none; }
 	.pt-lmia-search { flex-basis: 100%; max-width: none; }
 }
+
+/* employer page: non-compliance, names and registry records, records */
+.pt-lmia-nc { border-left: 3px solid var(--warn); padding-left: 10px; margin-bottom: 12px; }
+.pt-lmia-nc td:first-child { white-space: nowrap; color: var(--ink-2); width: 1%; }
+.pt-lmia-name { padding: 8px 0; border-bottom: 1px solid var(--line); font-size: 12px; overflow-wrap: anywhere; }
+.pt-lmia-part { margin: 4px 0 0 12px; }
+.pt-lmia-reg { margin: 3px 0 0 12px; font-size: 11px; line-height: 1.5; }
+.pt-lmia-reasons li { margin-bottom: 6px; }
+.pt-lmia-reasons { list-style: none; padding-left: 0; }

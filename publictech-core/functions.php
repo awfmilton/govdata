@@ -33,6 +33,7 @@ require_once PUBLICTECH_CORE_DIR . 'inc/class-riding-cache.php';
 require_once PUBLICTECH_CORE_DIR . 'inc/class-country-reports.php';
 require_once PUBLICTECH_CORE_DIR . 'inc/class-immigration-pages.php';
 require_once PUBLICTECH_CORE_DIR . 'inc/class-lmia-pages.php';
+require_once PUBLICTECH_CORE_DIR . 'inc/class-lmia-cli.php';
 require_once PUBLICTECH_CORE_DIR . 'inc/class-company.php';
 require_once PUBLICTECH_CORE_DIR . 'inc/class-billing.php';
 require_once PUBLICTECH_CORE_DIR . 'inc/class-bills-db.php';
@@ -120,6 +121,7 @@ add_action( 'after_setup_theme', static function () {
 	\PublicTech\Core\Country_Reports::instance();
 	\PublicTech\Core\Immigration_Pages::instance();
 	\PublicTech\Core\Lmia_Pages::instance();
+	\PublicTech\Core\Lmia_CLI::register();
 	\PublicTech\Core\Hansard::instance();
 	\PublicTech\Core\AI_Search::instance();
 	\PublicTech\Core\Billing::instance();

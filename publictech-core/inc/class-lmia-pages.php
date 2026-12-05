@@ -32,7 +32,7 @@ final class Lmia_Pages {
 	public const MAIL        = 'alex@tbay.tk';
 
 	/** Bump when the rewrite rules change; the rules are flushed once per value. */
-	private const REWRITE_VERSION = '1';
+	private const REWRITE_VERSION = '2';
 
 	/** Payloads change when ESDC publishes (quarterly); a page reads at most a 12-hour-old copy. */
 	private const TTL = 12 * HOUR_IN_SECONDS;
@@ -71,6 +71,7 @@ final class Lmia_Pages {
 
 	public function register_rewrites(): void {
 		add_rewrite_rule( '^' . self::BASE . '/?$', 'index.php?' . self::QV . '=map', 'top' );
+		add_rewrite_rule( '^' . self::BASE . '/non-compliant/?$', 'index.php?' . self::QV . '=noncompliant', 'top' );
 		add_rewrite_rule( '^' . self::BASE . '/riding/(\d{5})(?:-[a-z0-9-]*)?/?$', 'index.php?' . self::QV_RIDING . '=$matches[1]', 'top' );
 		add_rewrite_rule( '^' . self::BASE . '/employer/(\d{1,9})(?:-[a-z0-9-]*)?/?$', 'index.php?' . self::QV_EMPLOYER . '=$matches[1]', 'top' );
 		if ( get_option( 'pt_lmia_rewrite_v' ) !== self::REWRITE_VERSION ) {
@@ -85,6 +86,10 @@ final class Lmia_Pages {
 		return 'map' === (string) get_query_var( self::QV );
 	}
 
+	public static function is_noncompliant(): bool {
+		return 'noncompliant' === (string) get_query_var( self::QV );
+	}
+
 	public static function riding_number(): string {
 		$v = (string) get_query_var( self::QV_RIDING );
 		return preg_match( '/^\d{5}$/', $v ) ? $v : '';
@@ -95,7 +100,7 @@ final class Lmia_Pages {
 	}
 
 	public static function is_lmia_page(): bool {
-		return self::is_map() || '' !== self::riding_number() || self::employer_id() > 0;
+		return self::is_map() || self::is_noncompliant() || '' !== self::riding_number() || self::employer_id() > 0;
 	}
 
 	/** Unknown riding or employer: a real 404. Known one at a non-canonical slug: 301 to the canonical URL. */
@@ -141,6 +146,9 @@ final class Lmia_Pages {
 		if ( self::is_map() ) {
 			return locate_template( 'lmia-map.php' ) ?: $template;
 		}
+		if ( self::is_noncompliant() ) {
+			return locate_template( 'lmia-noncompliant.php' ) ?: $template;
+		}
 		if ( '' !== self::riding_number() && $this->riding( self::riding_number() ) ) {
 			return locate_template( 'lmia-riding.php' ) ?: $template;
 		}
@@ -153,6 +161,8 @@ final class Lmia_Pages {
 	public function title( array $parts ): array {
 		if ( self::is_map() ) {
 			$parts['title'] = __( 'Foreign worker approvals (LMIA) by riding and employer', 'publictech-core' );
+		} elseif ( self::is_noncompliant() ) {
+			$parts['title'] = __( 'Employers found non-compliant (foreign worker programs)', 'publictech-core' );
 		} elseif ( '' !== self::riding_number() && ( $r = $this->riding( self::riding_number() ) ) ) {
 			/* translators: %s: riding name */
 			$parts['title'] = sprintf( __( '%s: foreign worker approvals (LMIA)', 'publictech-core' ), (string) $r['name'] );
@@ -192,7 +202,10 @@ final class Lmia_Pages {
 		}
 		$url  = '';
 		$desc = '';
-		if ( self::is_map() ) {
+		if ( self::is_noncompliant() ) {
+			$url  = self::noncompliant_url();
+			$desc = __( 'Every employer on the Government of Canada\'s public list of employers found non-compliant with the temporary foreign worker programs: decision date, reasons, penalty and status, as published, with a link to each employer\'s LMIA record when the name and address match.', 'publictech-core' );
+		} elseif ( self::is_map() ) {
 			$url  = self::map_url();
 			$desc = __( 'Map of the employers that ESDC approved or refused to hire temporary foreign workers (Labour Market Impact Assessments), by federal riding and employer, 2014 to the latest quarter.', 'publictech-core' );
 		} elseif ( '' !== self::riding_number() && ( $r = $this->riding( self::riding_number() ) ) ) {
@@ -322,6 +335,102 @@ final class Lmia_Pages {
 			}
 		}
 		return $out;
+	}
+
+	/* ---------- non-compliant employers (IRCC public list, database/lmia noncompliant.py) ---------- */
+
+	/** code => [reason as IRCC states it, provision]. */
+	public function nc_reasons(): array {
+		$rows = $this->cached( 'pt_lmia_ncr', static function ( $db ) {
+			$out = [];
+			foreach ( $db->select( 'SELECT code, reason, provision FROM lmia_noncompliant_reasons' ) as $r ) {
+				$out[ (string) $r['code'] ] = [ (string) $r['reason'], (string) $r['provision'] ];
+			}
+			return $out ?: null;
+		} );
+		return $rows ?? [];
+	}
+
+	/** Rows still on the list (removed rows are kept in the table but not shown), newest decision first. */
+	public function nc_all(): array {
+		return $this->cached( 'pt_lmia_nca', static function ( $db ) {
+			$r = $db->select(
+				'SELECT n.operating_name, n.legal_name, n.address, n.city, n.province, n.reason_codes, n.decision_date, n.decision_text, n.penalty,
+				        n.penalty_amount, n.ban_years, n.status, n.employer_id, n.match_method, n.first_seen, e.slug
+				 FROM lmia_noncompliant n LEFT JOIN lmia_employer_report e ON e.employer_id = n.employer_id
+				 WHERE n.removed_at IS NULL ORDER BY n.decision_date DESC, n.legal_name'
+			);
+			return $r ?: null;
+		} ) ?? [];
+	}
+
+	public function nc_meta(): array {
+		return $this->report( 'noncompliant_meta' ) ?? [];
+	}
+
+	/** Non-compliance rows matched to one employer (including rows no longer on the list, marked). */
+	public function nc_for( int $id ): array {
+		return $this->cached( 'pt_lmia_nc_' . $id, static function ( $db ) use ( $id ) {
+			$r = $db->select(
+				'SELECT operating_name, legal_name, address, reason_codes, decision_date, decision_text, penalty, status, match_method, removed_at
+				 FROM lmia_noncompliant WHERE employer_id = ? ORDER BY decision_date DESC',
+				[ $id ]
+			);
+			return $r ?: null;
+		} ) ?? [];
+	}
+
+	/* ---------- records and registry (database/lmia registry.py) ---------- */
+
+	/**
+	 * ESDC's rows for one employer, newest first (at most 1,000). Sole proprietors and unchecked employers: postal area
+	 * only, no street address.
+	 */
+	public function records( int $id, bool $fsa_only ): array {
+		return $this->cached( 'pt_lmia_rec_' . $id, static function ( $db ) use ( $id, $fsa_only ) {
+			$rows = $db->select(
+				"SELECT r.outcome, r.year, r.quarter, r.span_quarters, r.province, r.stream, r.employer_raw, r.address_raw, r.city,
+				        r.postal_code, r.fsa, r.foreign_address, r.noc_version, r.noc_code, r.noc_title, r.lmias, r.positions
+				 FROM lmia_rows r JOIN lmia_files f ON f.id = r.file_id AND f.status = 'loaded'
+				 WHERE r.employer_id = ? ORDER BY r.year DESC, r.quarter DESC, r.employer_raw, r.positions DESC LIMIT 1000",
+				[ $id ]
+			);
+			if ( $fsa_only ) {
+				foreach ( $rows as &$r ) {
+					$r['address_raw'] = '';
+					$r['postal_code'] = '';
+				}
+				unset( $r );
+			}
+			return $rows ?: null;
+		} ) ?? [];
+	}
+
+	/** Distinct listed names with their legal and operating parts, and registry records for each part (not for sole proprietors). */
+	public function names_registry( int $id, bool $person ): array {
+		return $this->cached( 'pt_lmia_nr_' . $id, static function ( $db ) use ( $id, $person ) {
+			$names = $db->select( 'SELECT listed_name, legal_part, operating_part, legal_key, operating_key, source_rows, provinces, first_year, last_year
+				FROM lmia_names WHERE employer_id = ? ORDER BY source_rows DESC LIMIT 100', [ $id ] );
+			$keys = [];
+			foreach ( $names as $n ) {
+				foreach ( [ 'legal_key', 'operating_key' ] as $k ) {
+					if ( '' !== (string) $n[ $k ] ) {
+						$keys[ (string) $n[ $k ] ] = true;
+					}
+				}
+			}
+			$reg = [];
+			if ( ! $person && $keys ) {
+				$in   = implode( ',', array_fill( 0, count( $keys ), '?' ) );
+				$rows = $db->select( "SELECT name_key, source, record_id, name, status, status_detail, registered_date, office_city, office_province,
+					business_number, entity_type, match_type, url, fetched_at FROM lmia_registry WHERE name_key IN ($in) ORDER BY source, name LIMIT 300", array_keys( $keys ) );
+				foreach ( $rows as $r ) {
+					$reg[ (string) $r['name_key'] ][] = $r;
+				}
+			}
+			$gk = $db->select( 'SELECT name_key FROM lmia_employers WHERE employer_id = ?', [ $id ] );
+			return [ 'names' => $names, 'registry' => $reg, 'checked' => ! $person, 'group_key' => (string) ( $gk[0]['name_key'] ?? '' ) ];
+		} ) ?? [ 'names' => [], 'registry' => [], 'checked' => false ];
 	}
 
 	/** Transient-cached read; misses are cached too (as []), briefly, so bad ids cannot hammer the database. */
@@ -499,6 +608,7 @@ final class Lmia_Pages {
 			$db = publictech_db( Riding_Cache_Warmer::source_alias() );
 			if ( 1 === $page ) {
 				$out[] = [ 'loc' => self::map_url() ];
+				$out[] = [ 'loc' => self::noncompliant_url() ];
 				foreach ( $db->select( 'SELECT fed_num, slug FROM lmia_ridings ORDER BY fed_num' ) as $r ) {
 					$out[] = [ 'loc' => self::riding_url( (string) $r['fed_num'], (string) $r['slug'] ) ];
 				}
@@ -537,6 +647,10 @@ final class Lmia_Pages {
 		return home_url( '/' . self::BASE . '/' );
 	}
 
+	public static function noncompliant_url(): string {
+		return home_url( '/' . self::BASE . '/non-compliant/' );
+	}
+
 	public static function riding_url( string $fed, string $slug = '' ): string {
 		return home_url( '/' . self::BASE . '/riding/' . $fed . ( '' !== $slug ? '-' . $slug : '' ) . '/' );
 	}
@@ -552,9 +666,11 @@ final class Lmia_Pages {
 
 	/** Delete cached payloads after a rebuild: wp eval '\PublicTech\Core\Lmia_Pages::purge();' (employer pages expire on their own). */
 	public static function purge(): void {
-		foreach ( [ 'summary', 'ridings' ] as $k ) {
+		foreach ( [ 'summary', 'ridings', 'noncompliant_meta' ] as $k ) {
 			delete_transient( 'pt_lmia_' . md5( $k ) );
 		}
+		delete_transient( 'pt_lmia_nca' );
+		delete_transient( 'pt_lmia_ncr' );
 		for ( $p = 10; $p <= 62; $p++ ) {
 			for ( $n = 1; $n <= 125; $n++ ) {
 				delete_transient( 'pt_lmia_' . md5( sprintf( 'riding:%02d%03d', $p, $n ) ) );
