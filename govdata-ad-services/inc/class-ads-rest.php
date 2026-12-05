@@ -150,6 +150,11 @@ final class REST {
 			return new \WP_REST_Response( null, 204 );
 		}
 
+		$ua = (string) ( $_SERVER['HTTP_USER_AGENT'] ?? '' ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput
+		if ( Tracker::is_bot( $ua ) ) {
+			return new \WP_REST_Response( null, 204 );
+		}
+
 		if ( ! Tracker::instance()->rate_limit_ok( $this->client_ip() ) ) {
 			return new \WP_REST_Response( [ 'error' => 'rate_limited' ], 429 );
 		}
@@ -203,6 +208,9 @@ final class REST {
 			: $uid;
 		$days       = (int) $req->get_param( 'days' );
 		$date_from  = gmdate( 'Y-m-d', strtotime( "-{$days} days" ) );
+		$today      = gmdate( 'Y-m-d' );
+		$day_start  = $today . ' 00:00:00';
+		$day_end    = $today . ' 23:59:59';
 
 		$ad_ids = get_posts(
 			[
@@ -220,23 +228,88 @@ final class REST {
 		}
 
 		$table        = DB::table( 'daily_stats' );
+		$imp_table    = DB::table( 'impressions' );
+		$clk_table    = DB::table( 'clicks' );
 		$placeholders = implode( ',', array_fill( 0, count( $ad_ids ), '%d' ) );
 
 		// phpcs:disable WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL
+		$imp_today = $wpdb->get_results(
+			$wpdb->prepare(
+				"SELECT ad_id, zone_id, site_key, COUNT(*) AS impressions
+				 FROM `{$imp_table}`
+				 WHERE ad_id IN ({$placeholders}) AND created_at BETWEEN %s AND %s
+				 GROUP BY ad_id, zone_id, site_key",
+				...array_merge( $ad_ids, [ $day_start, $day_end ] )
+			),
+			ARRAY_A
+		);
+
+		$clk_today = $wpdb->get_results(
+			$wpdb->prepare(
+				"SELECT ad_id, zone_id, site_key, COUNT(*) AS clicks
+				 FROM `{$clk_table}`
+				 WHERE ad_id IN ({$placeholders}) AND created_at BETWEEN %s AND %s
+				 GROUP BY ad_id, zone_id, site_key",
+				...array_merge( $ad_ids, [ $day_start, $day_end ] )
+			),
+			ARRAY_A
+		);
+
 		$rows = $wpdb->get_results(
 			$wpdb->prepare(
 				"SELECT stat_date, ad_id, zone_id, site_key, impressions, clicks, ctr
 				 FROM `{$table}`
-				 WHERE ad_id IN ({$placeholders}) AND stat_date >= %s
+				 WHERE ad_id IN ({$placeholders}) AND stat_date >= %s AND stat_date < %s
 				 ORDER BY stat_date DESC
-				 LIMIT 500",
-				...array_merge( $ad_ids, [ $date_from ] )
+				 LIMIT 5000",
+				...array_merge( $ad_ids, [ $date_from, $today ] )
 			),
 			ARRAY_A
 		);
 		// phpcs:enable
 
-		return new \WP_REST_Response( $rows ?: [], 200 );
+		$live_map = [];
+		foreach ( $imp_today ?: [] as $r ) {
+			$k              = $r['ad_id'] . ':' . $r['zone_id'] . ':' . $r['site_key'];
+			$live_map[ $k ] = [
+				'ad_id'       => (int) $r['ad_id'],
+				'zone_id'     => (int) $r['zone_id'],
+				'site_key'    => (string) $r['site_key'],
+				'impressions' => (int) $r['impressions'],
+				'clicks'      => 0,
+			];
+		}
+		foreach ( $clk_today ?: [] as $r ) {
+			$k = $r['ad_id'] . ':' . $r['zone_id'] . ':' . $r['site_key'];
+			if ( ! isset( $live_map[ $k ] ) ) {
+				$live_map[ $k ] = [
+					'ad_id'       => (int) $r['ad_id'],
+					'zone_id'     => (int) $r['zone_id'],
+					'site_key'    => (string) $r['site_key'],
+					'impressions' => 0,
+					'clicks'      => 0,
+				];
+			}
+			$live_map[ $k ]['clicks'] = (int) $r['clicks'];
+		}
+
+		$live_rows = [];
+		foreach ( $live_map as $entry ) {
+			$imp         = $entry['impressions'];
+			$clk         = $entry['clicks'];
+			$live_rows[] = [
+				'stat_date'   => $today,
+				'ad_id'       => $entry['ad_id'],
+				'zone_id'     => $entry['zone_id'],
+				'site_key'    => $entry['site_key'],
+				'impressions' => $imp,
+				'clicks'      => $clk,
+				'ctr'         => number_format( $imp > 0 ? ( $clk / $imp ) : 0.0, 4, '.', '' ),
+				'live'        => true,
+			];
+		}
+
+		return new \WP_REST_Response( array_merge( $live_rows, $rows ?: [] ), 200 );
 	}
 
 	public function approve_ad( \WP_REST_Request $req ): \WP_REST_Response {
@@ -263,6 +336,7 @@ final class REST {
 			update_post_meta( $ad_id, 'govads_ad_flags_overridden_at', current_time( 'mysql', true ) );
 		}
 
+		delete_post_meta( $ad_id, 'govads_ad_reject_reason' );
 		update_post_meta( $ad_id, 'govads_ad_status', 'approved' );
 		wp_update_post( [ 'ID' => $ad_id, 'post_status' => 'publish' ] );
 		$this->notify_advertiser( $ad_id, 'approved' );
@@ -273,9 +347,11 @@ final class REST {
 	public function reject_ad( \WP_REST_Request $req ): \WP_REST_Response {
 		$ad_id  = (int) $req->get_param( 'ad_id' );
 		$reason = sanitize_text_field( (string) $req->get_param( 'reason' ) );
+		$reason = function_exists( 'mb_substr' ) ? mb_substr( $reason, 0, 500, 'UTF-8' ) : substr( $reason, 0, 500 );
 		if ( ! $ad_id || 'govads_ad' !== get_post_type( $ad_id ) ) {
 			return new \WP_REST_Response( [ 'error' => 'not_found' ], 404 );
 		}
+		update_post_meta( $ad_id, 'govads_ad_reject_reason', $reason );
 		update_post_meta( $ad_id, 'govads_ad_status', 'rejected' );
 		wp_update_post( [ 'ID' => $ad_id, 'post_status' => 'draft' ] );
 		$this->notify_advertiser( $ad_id, 'rejected', $reason );

@@ -2,7 +2,7 @@
 title: Privacy policy
 slug: privacy-policy
 summary: What govdata.ca records when you use it (pages, searches, questions, a masked or hashed IP address, account details, API and MCP use), why, who processes it, how long we keep it, and your rights under Canadian law.
-updated: 2026-12-05
+updated: 2026-12-06
 audience: everyone
 section: policies
 order: 530
@@ -54,10 +54,11 @@ This policy explains what personal information govdata.ca collects, why, and wha
 | API key | Only a SHA-256 hash of the key; we never keep the key itself |
 | API and MCP use | Requests counted per minute and per day for your tier; the terms version you accepted, when, and through which channel (REST or MCP) |
 | Payments | Bolt handles card details on its own checkout pages; we never see or store card numbers. We receive the subscription status, plan, email address and amounts. |
+| Ad purchases | WooCommerce records your ad plan orders (plan, price, date, name, email and country). Payment details are handled by the payment provider at checkout; we never see or store card numbers. |
 
 ### Advertising
 
-If ads are shown on the site, they are served by our own ad system (GovData Ad Services), not by an outside ad network. When an ad is shown or clicked, it records the ad, the placement, the page, the page you came from, the link clicked (for clicks), your browser name and a masked IP address (using the same masking as analytics). It does not record your account or a visitor id, and it sets no cookie. To count each ad at most once per visitor per hour, it keeps for up to an hour a short-lived key made from a keyed hash of your IP address, browser and the date; this key is never stored with the ad records. If you use **Stop tracking**, or your browser sends Global Privacy Control or Do Not Track, ads may still appear but nothing is recorded. Ads never appear on pages with non-commercial government data. Advertiser accounts hold the advertiser's name, email, company, ads, campaigns and policy confirmations. See our [Advertising policy](/docs/advertising-policy/) for full rules.
+If ads are shown on the site, they are served by our own ad system (GovData Ad Services), not by an outside ad network. Ad images are stored on our server; we remove hidden data such as location before storing them. When an ad is shown or clicked, it records the ad, the placement, the page, the page you came from, the link clicked (for clicks), your browser name and a masked IP address (using the same masking as analytics). It does not record your account or a visitor id, and it sets no cookie. To count each ad at most once per visitor per hour, it keeps for up to an hour a short-lived key made from a keyed hash of your IP address, browser and the date; this key is never stored with the ad records. If you use **Stop tracking**, or your browser sends Global Privacy Control or Do Not Track, ads may still appear but nothing is recorded. Ads never appear on pages with non-commercial government data. Advertiser accounts hold the advertiser's name, email, company, ads, campaigns and policy confirmations. See our [Advertising policy](/docs/advertising-policy/) for full rules.
 
 ## Why we use it
 

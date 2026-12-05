@@ -58,16 +58,84 @@
 	if ( ! P.canAds ) { return; }
 
 	// ── State ─────────────────────────────────────────────────────────────────
-	var ads       = [];
-	var campaigns = [];
-	var stats     = [];
-	var statsLoaded = false;
-	var adminLoaded = false;
+	var ads              = [];
+	var campaigns        = [];
+	var stats            = [];
+	var plansCache       = null;
+	var statsLoaded      = false;
+	var adminLoaded      = false;
+	var uploadedImageUrl = '';
+	var utmTouched       = false;
+	var openPlanCampId   = 0;
+	var openDateCampId   = 0;
+
+	var ZONE_LABELS = {
+		global_footer:         'site footer',
+		dashboard_below_hero:  'home page banner',
+		riding_report_sidebar: 'riding reports',
+		entity_report_sidebar: 'organisation reports',
+	};
+
+	var HARD_BLOCK_CODES = [ 'html5_disabled', 'not_attested', 'no_campaign', 'no_image', 'ad_limit' ];
+	var LOAD_ERR_HTML    = '<div class="ads-notice error">Could not load. Reload the page to try again.</div>';
 
 	function fmtNum( n ) {
 		if ( n >= 1e6 ) { return ( n / 1e6 ).toFixed( 1 ) + 'M'; }
 		if ( n >= 1e3 ) { return ( n / 1e3 ).toFixed( 1 ) + 'K'; }
 		return String( n );
+	}
+
+	function fmtInt( n ) {
+		var num = parseInt( n, 10 ) || 0;
+		return num.toLocaleString ? num.toLocaleString( 'en-CA' ) : String( num );
+	}
+
+	function slugify( s ) {
+		return String( s || '' )
+			.toLowerCase()
+			.replace( /[^a-z0-9]+/g, '-' )
+			.replace( /^-+|-+$/g, '' );
+	}
+
+	function formatZoneList( zones ) {
+		if ( ! Array.isArray( zones ) || zones.length === 0 ) {
+			return 'all placements';
+		}
+		return zones.map( function ( z ) {
+			return ZONE_LABELS[ z ] || z;
+		} ).join( ', ' );
+	}
+
+	function buildTargetUrl( rawUrl, utmEnabled, utmCampaign ) {
+		var clean = String( rawUrl || '' ).trim();
+		if ( ! utmEnabled || ! clean ) { return clean; }
+		try {
+			var u = new URL( clean );
+			if ( ! u.searchParams.has( 'utm_source' ) ) {
+				u.searchParams.set( 'utm_source', 'govdata.ca' );
+			}
+			if ( ! u.searchParams.has( 'utm_medium' ) ) {
+				u.searchParams.set( 'utm_medium', 'display' );
+			}
+			var campVal = String( utmCampaign || '' ).trim();
+			if ( campVal && ! u.searchParams.has( 'utm_campaign' ) ) {
+				u.searchParams.set( 'utm_campaign', campVal );
+			}
+			return u.toString();
+		} catch ( e ) {
+			return clean;
+		}
+	}
+
+	function csvSafeCell( val ) {
+		var s = val == null ? '' : String( val );
+		if ( /^[=+\-@]/.test( s ) ) {
+			s = "'" + s;
+		}
+		if ( /[",\r\n]/.test( s ) ) {
+			s = '"' + s.replace( /"/g, '""' ) + '"';
+		}
+		return s;
 	}
 
 	function escHtml( s ) {
@@ -115,23 +183,66 @@
 	}
 
 	// ── Initial data load ─────────────────────────────────────────────────────
+	var initErr = { ads: false, campaigns: false, stats: false };
+
 	Promise.all( [
-		apiFetch( 'GET', '/me/ads' ),
-		apiFetch( 'GET', '/me/campaigns' ),
-		apiFetch( 'GET', '/stats?days=30' ),
+		apiFetch( 'GET', '/me/ads' ).catch( function () { initErr.ads = true; return null; } ),
+		apiFetch( 'GET', '/me/campaigns' ).catch( function () { initErr.campaigns = true; return null; } ),
+		apiFetch( 'GET', '/stats?days=30' ).catch( function () { initErr.stats = true; return null; } ),
 	] ).then( function ( results ) {
-		ads       = Array.isArray( results[0] ) ? results[0] : [];
-		campaigns = Array.isArray( results[1] ) ? results[1] : [];
-		stats     = Array.isArray( results[2] ) ? results[2] : [];
-		statsLoaded = true;
-		renderOverview();
-		renderAdsList();
-		renderCampaigns();
-		renderStats();
+		if ( ! initErr.ads && Array.isArray( results[0] ) ) {
+			ads = results[0];
+		} else {
+			initErr.ads = true;
+			ads = [];
+		}
+
+		if ( ! initErr.campaigns && Array.isArray( results[1] ) ) {
+			campaigns = results[1];
+		} else {
+			initErr.campaigns = true;
+			campaigns = [];
+		}
+
+		if ( ! initErr.stats && Array.isArray( results[2] ) ) {
+			stats = results[2];
+			statsLoaded = true;
+		} else {
+			initErr.stats = true;
+			stats = [];
+		}
+
+		if ( initErr.stats ) {
+			setHtml( 'adsActivityBody', LOAD_ERR_HTML );
+			setHtml( 'adsStatsBody', LOAD_ERR_HTML );
+			if ( ! initErr.ads ) {
+				var activeAds = ads.filter( function ( a ) { return a.status === 'approved'; } ).length;
+				setText( 'kpiActive', String( activeAds ) );
+			}
+		} else {
+			renderOverview();
+			renderStats();
+		}
+
+		if ( initErr.ads ) {
+			setHtml( 'adsListBody', LOAD_ERR_HTML );
+		} else {
+			renderAdsList();
+		}
+
+		if ( initErr.campaigns ) {
+			setHtml( 'adsCampaignBody', LOAD_ERR_HTML );
+		} else {
+			renderCampaigns();
+		}
+
 		populateCampaignDropdown();
 		updateNavBadges();
-	} ).catch( function ( err ) {
-		console.error( 'GovAds portal init error', err );
+	} ).catch( function () {
+		setHtml( 'adsActivityBody', LOAD_ERR_HTML );
+		setHtml( 'adsListBody', LOAD_ERR_HTML );
+		setHtml( 'adsCampaignBody', LOAD_ERR_HTML );
+		setHtml( 'adsStatsBody', LOAD_ERR_HTML );
 	} );
 
 	// ── Overview ──────────────────────────────────────────────────────────────
@@ -153,9 +264,10 @@
 		var byDate = {};
 		stats.forEach( function ( r ) {
 			var d = r.stat_date;
-			if ( ! byDate[ d ] ) { byDate[ d ] = { imp: 0, clk: 0 }; }
+			if ( ! byDate[ d ] ) { byDate[ d ] = { imp: 0, clk: 0, live: false }; }
 			byDate[ d ].imp += parseInt( r.impressions, 10 ) || 0;
 			byDate[ d ].clk += parseInt( r.clicks, 10 )      || 0;
+			if ( r.live ) { byDate[ d ].live = true; }
 		} );
 
 		var dates = Object.keys( byDate ).sort().reverse().slice( 0, 14 );
@@ -163,15 +275,16 @@
 		if ( ! body ) { return; }
 
 		if ( dates.length === 0 ) {
-			body.innerHTML = '<div class="ads-empty">No activity yet — submit and get an ad approved to start tracking.</div>';
+			body.innerHTML = '<div class="ads-empty">No activity yet. Submit and get an ad approved to start tracking.</div>';
 			return;
 		}
 
 		var rows = dates.map( function ( d ) {
-			var r   = byDate[ d ];
-			var ctrD = r.imp ? ( r.clk / r.imp * 100 ).toFixed( 2 ) + '%' : '—';
+			var r    = byDate[ d ];
+			var ctrD = r.imp ? ( r.clk / r.imp * 100 ).toFixed( 2 ) + '%' : '-';
+			var label = r.live ? 'Today (live)' : escHtml( d );
 			return '<tr>'
-				+ '<td>' + escHtml( d ) + '</td>'
+				+ '<td>' + label + '</td>'
 				+ '<td>' + fmtNum( r.imp ) + '</td>'
 				+ '<td>' + fmtNum( r.clk ) + '</td>'
 				+ '<td>' + ctrD + '</td>'
@@ -207,19 +320,26 @@
 
 			var pauseBtn = '';
 			if ( ad.status === 'approved' ) {
-				pauseBtn = '<button class="ads-btn" data-action="pause" data-id="' + ad.id + '">Pause</button>';
+				pauseBtn = '<button type="button" class="ads-btn" data-action="pause" data-id="' + ad.id + '">Pause</button>';
 			} else if ( ad.status === 'paused' ) {
-				pauseBtn = '<button class="ads-btn" data-action="resume" data-id="' + ad.id + '">Resume</button>';
+				pauseBtn = '<button type="button" class="ads-btn" data-action="resume" data-id="' + ad.id + '">Resume</button>';
 			}
+
+			var rejectHtml = ( ad.status === 'rejected' && ad.reject_reason )
+				? '<div class="sub ads-reject-reason">' + escHtml( ad.reject_reason ) + '</div>'
+				: '';
+
+			var canManage = ad.mine !== false || P.isAdmin;
 
 			return '<tr>'
 				+ '<td>' + thumb + '</td>'
 				+ '<td><strong>' + escHtml( ad.title ) + '</strong><div class="sub mono">' + escHtml( ad.size ) + '</div>' + campName + '</td>'
-				+ '<td>' + statusBadge( ad.status ) + '</td>'
+				+ '<td>' + statusBadge( ad.status ) + rejectHtml + '</td>'
 				+ '<td class="mono" style="font-size:10px;color:var(--ink-2)">' + escHtml( ad.created ? ad.created.split( ' ' )[0] : '' ) + '</td>'
-				+ '<td><div style="display:flex;gap:6px">'
-				+ ( ad.mine !== false ? '<button class="ads-btn" data-action="edit" data-id="' + ad.id + '">Edit</button>' : '' )
+				+ '<td><div style="display:flex;gap:6px;flex-wrap:wrap">'
+				+ ( ad.mine !== false ? '<button type="button" class="ads-btn" data-action="edit" data-id="' + ad.id + '">Edit</button>' : '' )
 				+ pauseBtn
+				+ ( canManage ? '<button type="button" class="ads-btn danger" data-action="delete" data-id="' + ad.id + '">Delete</button>' : '' )
 				+ '</div></td>'
 				+ '</tr>';
 		} ).join( '' );
@@ -243,12 +363,26 @@
 			if ( ad ) { openAdForm( ad ); }
 			return;
 		}
+		if ( action === 'delete' ) {
+			if ( ! window.confirm( 'Delete this ad? This cannot be undone.' ) ) { return; }
+			apiFetch( 'POST', '/me/ads/' + adId, { action: 'delete' } ).then( function ( res ) {
+				if ( res && res.ok ) {
+					ads = ads.filter( function ( a ) { return a.id !== adId; } );
+					renderAdsList();
+					renderOverview();
+					renderCampaigns();
+					updateNavBadges();
+				}
+			} );
+			return;
+		}
 		if ( action === 'pause' || action === 'resume' ) {
 			apiFetch( 'POST', '/me/ads/' + adId, { action: action } ).then( function ( res ) {
 				if ( res && res.status ) {
 					var ad = ads.find( function ( a ) { return a.id === adId; } );
 					if ( ad ) { ad.status = res.status; }
 					renderAdsList();
+					renderOverview();
 				}
 			} );
 		}
@@ -267,12 +401,70 @@
 	var formPanel    = document.getElementById( 'adsFormPanel' );
 	var listPanel    = document.getElementById( 'adsListPanel' );
 
+	function setImagePreview( id, url, statusText ) {
+		setVal( 'adImageId', id ? String( id ) : '' );
+		uploadedImageUrl = url || '';
+		var preview = document.getElementById( 'adImagePreview' );
+		if ( preview ) {
+			if ( url ) {
+				preview.src = url;
+				preview.style.display = '';
+			} else {
+				preview.src = '';
+				preview.style.display = 'none';
+			}
+		}
+		var statusEl = document.getElementById( 'adImageStatus' );
+		if ( statusEl ) {
+			statusEl.textContent = statusText || '';
+			statusEl.className   = 'ads-help full';
+		}
+	}
+
+	function syncUtmCampaignFromSelected() {
+		if ( utmTouched ) { return; }
+		var cid  = parseInt( getVal( 'adCampaign' ), 10 ) || 0;
+		var camp = campaigns.find( function ( c ) { return c.id === cid; } );
+		setVal( 'adUtmCampaign', camp ? slugify( camp.title ) : '' );
+	}
+
+	function updateFinalUrlPreview() {
+		var prevEl = document.getElementById( 'adFinalUrlPreview' );
+		if ( ! prevEl ) { return; }
+		var utmCheck = document.getElementById( 'adUtmEnable' );
+		var enabled  = Boolean( utmCheck && utmCheck.checked );
+		var raw      = getVal( 'adTargetUrl' );
+		if ( ! enabled || ! raw ) {
+			prevEl.textContent = '';
+			return;
+		}
+		prevEl.textContent = 'Final URL: ' + buildTargetUrl( raw, true, getVal( 'adUtmCampaign' ) );
+	}
+
+	function syncCampaignRequirement() {
+		var notice    = document.getElementById( 'adsNoCampaignNotice' );
+		var submitBtn = document.getElementById( 'adsFormSubmitBtn' );
+		var sel       = document.getElementById( 'adCampaign' );
+		var hasCamp   = campaigns.length > 0;
+		if ( notice )    { notice.style.display = hasCamp ? 'none' : ''; }
+		if ( submitBtn ) { submitBtn.disabled   = ! hasCamp; }
+		if ( sel )       { sel.disabled         = ! hasCamp; }
+	}
+
 	function openAdForm( ad ) {
 		var heading   = document.getElementById( 'adsFormHeading' );
 		var editId    = document.getElementById( 'adsEditId' );
 		var submitBtn = document.getElementById( 'adsFormSubmitBtn' );
+		var attestEl  = document.getElementById( 'adAttest' );
+		var fileEl    = document.getElementById( 'adImageFile' );
+		var utmCheck  = document.getElementById( 'adUtmEnable' );
+		var rowUtm    = document.getElementById( 'rowUtm' );
 
-		var attestEl = document.getElementById( 'adAttest' );
+		populateCampaignDropdown();
+		utmTouched = false;
+		if ( fileEl )   { fileEl.value = ''; }
+		if ( utmCheck ) { utmCheck.checked = false; }
+		if ( rowUtm )   { rowUtm.style.display = 'none'; }
 
 		if ( ad ) {
 			if ( heading )   { heading.textContent = 'Edit Ad'; }
@@ -281,11 +473,13 @@
 			setVal( 'adTitle',     ad.title );
 			setVal( 'adType',      P.html5 ? ad.type : 'image' );
 			setVal( 'adSize',      ad.size );
-			setVal( 'adImageUrl',  ad.image_url );
+			setImagePreview( ad.image_id || 0, ad.image_url || '', '' );
 			setVal( 'adAlt',       ad.alt || '' );
 			if ( P.html5 ) { setVal( 'adHtml', '' ); }
 			setVal( 'adTargetUrl', ad.target_url );
-			setVal( 'adCampaign',  ad.campaign_id || 0 );
+			if ( ad.campaign_id ) {
+				setVal( 'adCampaign', String( ad.campaign_id ) );
+			}
 			setVal( 'adStartDate', ad.start_date || '' );
 			setVal( 'adEndDate',   ad.end_date   || '' );
 			if ( attestEl ) { attestEl.checked = false; }
@@ -296,10 +490,17 @@
 			if ( submitBtn ) { submitBtn.textContent = 'Submit for Review'; }
 			var form = document.getElementById( 'adsNewAdForm' );
 			if ( form ) { form.reset(); }
+			setImagePreview( 0, '', '' );
 			if ( attestEl ) { attestEl.checked = false; }
+			if ( campaigns.length > 0 ) {
+				setVal( 'adCampaign', String( campaigns[0].id ) );
+			}
 			toggleTypeFields( 'image' );
 		}
 
+		syncUtmCampaignFromSelected();
+		updateFinalUrlPreview();
+		syncCampaignRequirement();
 		hideMsg( 'adsFormMsg' );
 		if ( formPanel ) { formPanel.style.display = ''; }
 		showTab( 'ads' );
@@ -332,10 +533,107 @@
 	}
 
 	function toggleTypeFields( type ) {
-		var rowImg  = document.getElementById( 'rowImageUrl' );
+		var rowImg  = document.getElementById( 'rowImageUpload' );
 		var rowHtml = document.getElementById( 'rowHtml' );
 		if ( rowImg )  { rowImg.style.display  = type === 'image' ? '' : 'none'; }
 		if ( rowHtml ) { rowHtml.style.display = type === 'html5' ? '' : 'none'; }
+	}
+
+	// Image upload handler.
+	var adImageFileEl = document.getElementById( 'adImageFile' );
+	if ( adImageFileEl ) {
+		adImageFileEl.addEventListener( 'change', function () {
+			var file = adImageFileEl.files && adImageFileEl.files[0];
+			if ( ! file ) { return; }
+
+			var statusEl = document.getElementById( 'adImageStatus' );
+			if ( statusEl ) {
+				statusEl.className   = 'ads-help full';
+				statusEl.textContent = 'Uploading image...';
+			}
+
+			var fd = new FormData();
+			fd.append( 'image', file );
+			fd.append( 'size', getVal( 'adSize' ) );
+
+			fetch( REST + '/me/media', {
+				method:      'POST',
+				credentials: 'same-origin',
+				headers:     { 'X-WP-Nonce': NONCE },
+				body:        fd,
+			} ).then( function ( r ) {
+				return r.json().catch( function () { return {}; } ).then( function ( data ) {
+					if ( ! r.ok || ! data || data.error ) {
+						setImagePreview( 0, '', '' );
+						if ( statusEl ) {
+							statusEl.className   = 'ads-notice error full';
+							statusEl.textContent = ( data && data.message ) ? data.message : 'Could not upload image. Please try again.';
+						}
+						return;
+					}
+					setImagePreview( data.id, data.url, 'Uploaded (' + data.width + 'x' + data.height + ').' );
+				} );
+			} ).catch( function () {
+				setImagePreview( 0, '', '' );
+				if ( statusEl ) {
+					statusEl.className   = 'ads-notice error full';
+					statusEl.textContent = 'Network error while uploading image. Please try again.';
+				}
+			} );
+		} );
+	}
+
+	// Clear uploaded image if size changes.
+	var adSizeEl = document.getElementById( 'adSize' );
+	if ( adSizeEl ) {
+		adSizeEl.addEventListener( 'change', function () {
+			if ( getVal( 'adImageId' ) ) {
+				if ( adImageFileEl ) { adImageFileEl.value = ''; }
+				setImagePreview( 0, '', 'Size changed. Please upload a new image for ' + adSizeEl.value + '.' );
+			}
+		} );
+	}
+
+	// UTM controls.
+	var utmCheckEl = document.getElementById( 'adUtmEnable' );
+	if ( utmCheckEl ) {
+		utmCheckEl.addEventListener( 'change', function () {
+			var rowUtm = document.getElementById( 'rowUtm' );
+			if ( rowUtm ) { rowUtm.style.display = utmCheckEl.checked ? '' : 'none'; }
+			if ( utmCheckEl.checked && ! getVal( 'adUtmCampaign' ) ) {
+				syncUtmCampaignFromSelected();
+			}
+			updateFinalUrlPreview();
+		} );
+	}
+
+	var utmCampInput = document.getElementById( 'adUtmCampaign' );
+	if ( utmCampInput ) {
+		utmCampInput.addEventListener( 'input', function () {
+			utmTouched = true;
+			updateFinalUrlPreview();
+		} );
+	}
+
+	var targetUrlInput = document.getElementById( 'adTargetUrl' );
+	if ( targetUrlInput ) {
+		targetUrlInput.addEventListener( 'input', updateFinalUrlPreview );
+	}
+
+	var adCampaignSel = document.getElementById( 'adCampaign' );
+	if ( adCampaignSel ) {
+		adCampaignSel.addEventListener( 'change', function () {
+			syncUtmCampaignFromSelected();
+			updateFinalUrlPreview();
+		} );
+	}
+
+	var goCreateCampBtn = document.getElementById( 'adsGoCreateCampaign' );
+	if ( goCreateCampBtn ) {
+		goCreateCampBtn.addEventListener( 'click', function () {
+			showTab( 'campaigns' );
+			if ( campFormPanel ) { campFormPanel.style.display = ''; }
+		} );
 	}
 
 	// Ad form submit.
@@ -346,14 +644,16 @@
 			var editId   = getVal( 'adsEditId' );
 			var attestEl = document.getElementById( 'adAttest' );
 			var attested = Boolean( attestEl && attestEl.checked );
+			var utmOn    = Boolean( utmCheckEl && utmCheckEl.checked );
+			var finalUrl = buildTargetUrl( getVal( 'adTargetUrl' ), utmOn, getVal( 'adUtmCampaign' ) );
 
 			var body = {
 				title:         getVal( 'adTitle' ),
 				type:          P.html5 ? getVal( 'adType' ) : 'image',
 				size:          getVal( 'adSize' ),
-				image_url:     getVal( 'adImageUrl' ),
+				image_id:      parseInt( getVal( 'adImageId' ), 10 ) || 0,
 				alt:           getVal( 'adAlt' ),
-				target_url:    getVal( 'adTargetUrl' ),
+				target_url:    finalUrl,
 				campaign_id:   parseInt( getVal( 'adCampaign' ), 10 ) || 0,
 				start_date:    getVal( 'adStartDate' ),
 				end_date:      getVal( 'adEndDate' ),
@@ -363,8 +663,16 @@
 				body.html = getVal( 'adHtml' );
 			}
 
+			if ( ! body.campaign_id ) {
+				showMsg( 'adsFormMsg', 'error', 'Create a campaign first.' );
+				return;
+			}
 			if ( ! body.title || ! body.target_url ) {
 				showMsg( 'adsFormMsg', 'error', 'Ad name and destination URL are required.' );
+				return;
+			}
+			if ( body.type === 'image' && ! body.image_id ) {
+				showMsg( 'adsFormMsg', 'error', 'Please upload an image that matches the selected ad size.' );
 				return;
 			}
 			if ( ! attested ) {
@@ -387,24 +695,30 @@
 					showMsg( 'adsFormMsg', 'error', errText );
 					return;
 				}
+				var localImgUrl = ( res && res.image_url ) ? res.image_url : uploadedImageUrl;
 				if ( editId ) {
-					// Update in local array; the server may send the ad back to
-					// review when the creative changed, so trust its status.
 					if ( res.status ) { body.status = res.status; }
 					ads = ads.map( function ( a ) {
-						return a.id === parseInt( editId, 10 ) ? Object.assign( {}, a, body ) : a;
+						return a.id === parseInt( editId, 10 )
+							? Object.assign( {}, a, body, { image_url: localImgUrl } )
+							: a;
 					} );
 					showMsg( 'adsFormMsg', 'ok', res.status === 'pending'
 						? 'Ad updated. It will be reviewed again before it goes live.'
 						: 'Ad updated.' );
 					if ( submitBtn ) { submitBtn.textContent = 'Update Ad'; }
 				} else {
-					// Prepend new ad.
-					ads.unshift( Object.assign( {}, body, { id: res.id, status: 'pending', created: new Date().toISOString().slice( 0, 10 ) } ) );
+					ads.unshift( Object.assign( {}, body, {
+						id:        res.id,
+						image_url: localImgUrl,
+						status:    'pending',
+						created:   new Date().toISOString().slice( 0, 10 ),
+					} ) );
 					closeAdForm();
 				}
 				renderAdsList();
 				renderOverview();
+				renderCampaigns();
 				updateNavBadges();
 			} ).catch( function () {
 				if ( submitBtn ) {
@@ -417,6 +731,75 @@
 	}
 
 	// ── Campaigns ─────────────────────────────────────────────────────────────
+	function getCampaignSummary( c ) {
+		if ( c.summary && typeof c.summary === 'object' ) {
+			return c.summary;
+		}
+		var approved = ads.filter( function ( a ) {
+			return a.campaign_id === c.id && a.status === 'approved';
+		} ).length;
+		return {
+			status:     c.status || 'draft',
+			plan:       '',
+			paid:       false,
+			start:      c.start_date || '',
+			end:        c.end_date || '',
+			cap:        0,
+			served:     0,
+			max_ads:    0,
+			active_ads: approved,
+			zones:      [],
+			decision:   c.status || 'draft',
+		};
+	}
+
+	function renderPlanChooserHtml( campId ) {
+		if ( plansCache === null ) {
+			return '<div class="ads-loading">Loading plans</div>';
+		}
+		if ( ! Array.isArray( plansCache ) || plansCache.length === 0 ) {
+			return '<div class="ads-notice error">No plans are available right now. Please try again later.</div>';
+		}
+		var cards = plansCache.map( function ( p ) {
+			var priceStr = 'CAD ' + Number( p.price || 0 ).toFixed( 2 );
+			var impStr   = p.impressions ? fmtInt( p.impressions ) + ' impressions' : 'Unlimited impressions';
+			var adsStr   = p.max_ads ? p.max_ads + ' active ' + ( p.max_ads === 1 ? 'ad' : 'ads' ) : 'Unlimited active ads';
+			var zoneStr  = formatZoneList( p.zones );
+			return '<div class="ads-plan-card">'
+				+ '<strong>' + escHtml( p.name ) + '</strong>'
+				+ '<div class="ads-plan-card-price">' + escHtml( priceStr ) + '</div>'
+				+ '<div class="ads-plan-card-meta">'
+				+ escHtml( String( p.days || 30 ) + ' days' ) + '<br>'
+				+ escHtml( impStr ) + '<br>'
+				+ escHtml( adsStr ) + '<br>'
+				+ 'Placements: ' + escHtml( zoneStr )
+				+ '</div>'
+				+ '<button type="button" class="cta" data-buy-plan="' + p.product_id + '" data-camp-id="' + campId + '" style="width:100%;justify-content:center;font-size:10px;padding:7px 10px">Buy ' + escHtml( p.name ) + '</button>'
+				+ '</div>';
+		} ).join( '' );
+
+		return '<div class="ads-plan-chooser">'
+			+ '<div style="display:flex;justify-content:space-between;align-items:center">'
+			+ '<strong>Choose a plan</strong>'
+			+ '<button type="button" class="ads-btn" data-camp-action="close-drawer" data-id="' + campId + '">Close</button>'
+			+ '</div>'
+			+ '<div class="ads-plan-cards">' + cards + '</div>'
+			+ '<div class="ads-notice error" id="campCheckoutErr-' + campId + '" style="display:none;margin-top:10px"></div>'
+			+ '</div>';
+	}
+
+	function renderDateEditorHtml( c ) {
+		return '<div class="ads-inline-editor">'
+			+ '<div class="ads-inline-dates">'
+			+ '<label>Start Date<input type="date" id="editCampStart-' + c.id + '" value="' + escHtml( c.start_date || '' ) + '"></label>'
+			+ '<label>End Date<input type="date" id="editCampEnd-' + c.id + '" value="' + escHtml( c.end_date || '' ) + '"></label>'
+			+ '<button type="button" class="cta" data-camp-action="save-dates" data-id="' + c.id + '" style="font-size:10px;padding:7px 12px">Save</button>'
+			+ '<button type="button" class="ads-btn" data-camp-action="close-drawer" data-id="' + c.id + '">Cancel</button>'
+			+ '</div>'
+			+ '<div class="ads-notice error" id="campDateErr-' + c.id + '" style="display:none;margin-top:8px"></div>'
+			+ '</div>';
+	}
+
 	function renderCampaigns() {
 		var body = document.getElementById( 'adsCampaignBody' );
 		if ( ! body ) { return; }
@@ -427,26 +810,217 @@
 		}
 
 		var rows = campaigns.map( function ( c ) {
-			var adCount = ads.filter( function ( a ) { return a.campaign_id === c.id; } ).length;
-			return '<tr>'
+			var s        = getCampaignSummary( c );
+			var status   = s.status || c.status || 'draft';
+			var decision = s.decision || s.reason || '';
+			var adCount  = ads.filter( function ( a ) { return a.campaign_id === c.id; } ).length;
+			var startVal = s.start || c.start_date || '';
+			var endVal   = s.end || c.end_date || '';
+			var detailHtml  = '';
+			var actionsHtml = '';
+
+			if ( status === 'draft' ) {
+				if ( s.active_ads > 0 ) {
+					detailHtml  = '<div class="sub">Ready for a plan.</div>';
+					actionsHtml += '<button type="button" class="cta" data-camp-action="buy" data-id="' + c.id + '" style="font-size:10px;padding:4px 10px">Buy a plan</button>';
+				} else {
+					detailHtml = '<div class="sub">Draft. Get an ad approved, then buy a plan.</div>';
+				}
+				actionsHtml += '<button type="button" class="ads-btn" data-camp-action="edit-dates" data-id="' + c.id + '">Edit dates</button>';
+			} else if ( status === 'active' ) {
+				var cap    = parseInt( s.cap, 10 ) || 0;
+				var served = parseInt( s.served, 10 ) || 0;
+				var activeLine = 'Active until ' + escHtml( endVal || 'end of run' ) + '. ';
+				if ( cap > 0 ) {
+					activeLine += fmtInt( served ) + ' of ' + fmtInt( cap ) + ' impressions.';
+				} else {
+					activeLine += fmtInt( served ) + ' impressions.';
+				}
+				detailHtml = '<div class="sub">' + activeLine + '</div>';
+				if ( cap > 0 ) {
+					var pct = Math.min( 100, Math.round( served / cap * 100 ) );
+					detailHtml += '<div class="ads-progress-wrap">'
+						+ '<progress class="ads-progress" value="' + Math.min( served, cap ) + '" max="' + cap + '"></progress>'
+						+ '<span class="ads-progress-label">' + pct + '%</span>'
+						+ '</div>';
+				}
+				if ( decision === 'paced' ) {
+					detailHtml += '<div class="sub">Spreading your impressions evenly over the run.</div>';
+				} else if ( decision === 'cap_reached' ) {
+					detailHtml += '<div class="sub">All impressions delivered.</div>';
+				} else if ( decision === 'not_started' ) {
+					detailHtml += '<div class="sub">Starts ' + escHtml( startVal ) + '.</div>';
+				}
+				actionsHtml += '<button type="button" class="ads-btn" data-camp-action="pause" data-id="' + c.id + '">Pause</button>';
+			} else if ( status === 'paused' ) {
+				detailHtml   = '<div class="sub">Paused.</div>';
+				actionsHtml += '<button type="button" class="ads-btn" data-camp-action="resume" data-id="' + c.id + '">Resume</button>';
+			} else if ( status === 'ended' ) {
+				detailHtml = '<div class="sub">Ended.</div>';
+			} else if ( status === 'cancelled' ) {
+				detailHtml = '<div class="sub">Cancelled.</div>';
+			}
+
+			var rowHtml = '<tr>'
 				+ '<td><strong>' + escHtml( c.title ) + '</strong></td>'
-				+ '<td>' + statusBadge( c.status ) + '</td>'
-				+ '<td class="mono" style="font-size:10px;color:var(--ink-2)">' + escHtml( c.start_date || '—' ) + ' → ' + escHtml( c.end_date || '—' ) + '</td>'
+				+ '<td>' + statusBadge( status ) + detailHtml + '</td>'
+				+ '<td class="mono" style="font-size:10px;color:var(--ink-2)">' + escHtml( startVal || '-' ) + ' to ' + escHtml( endVal || '-' ) + '</td>'
 				+ '<td class="mono" style="font-size:10px;color:var(--ink-2)">' + String( adCount ) + ' ad' + ( adCount !== 1 ? 's' : '' ) + '</td>'
+				+ '<td><div style="display:flex;gap:6px;flex-wrap:wrap">' + actionsHtml + '</div></td>'
 				+ '</tr>';
+
+			if ( openPlanCampId === c.id ) {
+				rowHtml += '<tr class="ads-inline-row"><td colspan="5">' + renderPlanChooserHtml( c.id ) + '</td></tr>';
+			} else if ( openDateCampId === c.id ) {
+				rowHtml += '<tr class="ads-inline-row"><td colspan="5">' + renderDateEditorHtml( c ) + '</td></tr>';
+			}
+
+			return rowHtml;
 		} ).join( '' );
 
 		body.innerHTML = '<table class="ads-table">'
-			+ '<thead><tr><th>Campaign</th><th>Status</th><th>Dates</th><th>Ads</th></tr></thead>'
+			+ '<thead><tr><th>Campaign</th><th>Status</th><th>Dates</th><th>Ads</th><th>Actions</th></tr></thead>'
 			+ '<tbody>' + rows + '</tbody>'
 			+ '</table>';
+
+		body.querySelectorAll( '[data-camp-action]' ).forEach( function ( btn ) {
+			btn.addEventListener( 'click', function () {
+				handleCampaignAction( btn.dataset.campAction, parseInt( btn.dataset.id, 10 ), btn );
+			} );
+		} );
+
+		body.querySelectorAll( '[data-buy-plan]' ).forEach( function ( btn ) {
+			btn.addEventListener( 'click', function () {
+				startPlanCheckout( parseInt( btn.dataset.campId, 10 ), parseInt( btn.dataset.buyPlan, 10 ), btn );
+			} );
+		} );
+	}
+
+	function handleCampaignAction( action, campId, btn ) {
+		if ( action === 'close-drawer' ) {
+			openPlanCampId = 0;
+			openDateCampId = 0;
+			renderCampaigns();
+			return;
+		}
+
+		if ( action === 'buy' ) {
+			openDateCampId = 0;
+			openPlanCampId = ( openPlanCampId === campId ) ? 0 : campId;
+			renderCampaigns();
+			if ( openPlanCampId && plansCache === null ) {
+				apiFetch( 'GET', '/me/plans' ).then( function ( list ) {
+					plansCache = Array.isArray( list ) ? list : [];
+					renderCampaigns();
+				} ).catch( function () {
+					plansCache = [];
+					renderCampaigns();
+				} );
+			}
+			return;
+		}
+
+		if ( action === 'edit-dates' ) {
+			openPlanCampId = 0;
+			openDateCampId = ( openDateCampId === campId ) ? 0 : campId;
+			renderCampaigns();
+			return;
+		}
+
+		if ( action === 'save-dates' ) {
+			var startVal = getVal( 'editCampStart-' + campId );
+			var endVal   = getVal( 'editCampEnd-' + campId );
+			var errEl    = document.getElementById( 'campDateErr-' + campId );
+			if ( errEl ) { errEl.style.display = 'none'; }
+			btn.disabled = true;
+			apiFetch( 'POST', '/me/campaigns/' + campId, {
+				action:     'update',
+				start_date: startVal,
+				end_date:   endVal,
+			} ).then( function ( res ) {
+				btn.disabled = false;
+				if ( ! res || res.error ) {
+					if ( errEl ) {
+						errEl.textContent   = ( res && res.message ) ? res.message : 'Could not update dates.';
+						errEl.style.display = '';
+					}
+					return;
+				}
+				campaigns = campaigns.map( function ( c ) {
+					if ( c.id !== campId ) { return c; }
+					var updated = Object.assign( {}, c, { start_date: res.start_date, end_date: res.end_date } );
+					if ( updated.summary ) {
+						updated.summary = Object.assign( {}, updated.summary, { start: res.start_date, end: res.end_date } );
+					}
+					return updated;
+				} );
+				openDateCampId = 0;
+				renderCampaigns();
+			} ).catch( function () {
+				btn.disabled = false;
+				if ( errEl ) {
+					errEl.textContent   = 'Network error. Please try again.';
+					errEl.style.display = '';
+				}
+			} );
+			return;
+		}
+
+		if ( action === 'pause' || action === 'resume' ) {
+			btn.disabled = true;
+			apiFetch( 'POST', '/me/campaigns/' + campId, { action: action } ).then( function ( res ) {
+				btn.disabled = false;
+				if ( res && res.status ) {
+					campaigns = campaigns.map( function ( c ) {
+						if ( c.id !== campId ) { return c; }
+						var updated = Object.assign( {}, c, { status: res.status } );
+						if ( updated.summary ) {
+							updated.summary = Object.assign( {}, updated.summary, { status: res.status } );
+						}
+						return updated;
+					} );
+					renderCampaigns();
+				}
+			} ).catch( function () {
+				btn.disabled = false;
+			} );
+		}
+	}
+
+	function startPlanCheckout( campId, productId, btn ) {
+		var errEl = document.getElementById( 'campCheckoutErr-' + campId );
+		if ( errEl ) { errEl.style.display = 'none'; }
+		btn.disabled = true;
+		var origText = btn.textContent;
+		btn.textContent = 'Starting checkout...';
+
+		apiFetch( 'POST', '/me/campaigns/' + campId + '/checkout', { product_id: productId } ).then( function ( res ) {
+			if ( res && res.url ) {
+				window.location.href = res.url;
+				return;
+			}
+			btn.disabled    = false;
+			btn.textContent = origText;
+			if ( errEl ) {
+				errEl.textContent   = ( res && res.message ) ? res.message : 'Could not start checkout. Please try again.';
+				errEl.style.display = '';
+			}
+		} ).catch( function () {
+			btn.disabled    = false;
+			btn.textContent = origText;
+			if ( errEl ) {
+				errEl.textContent   = 'Network error. Please try again.';
+				errEl.style.display = '';
+			}
+		} );
 	}
 
 	function populateCampaignDropdown() {
 		var sel = document.getElementById( 'adCampaign' );
 		if ( ! sel ) { return; }
-		while ( sel.options.length > 1 ) {
-			sel.remove( 1 );
+		var prev = sel.value;
+		while ( sel.options.length > 0 ) {
+			sel.remove( 0 );
 		}
 		campaigns.forEach( function ( c ) {
 			var opt = document.createElement( 'option' );
@@ -454,6 +1028,10 @@
 			opt.textContent = c.title;
 			sel.appendChild( opt );
 		} );
+		if ( prev && campaigns.some( function ( c ) { return String( c.id ) === String( prev ); } ) ) {
+			sel.value = prev;
+		}
+		syncCampaignRequirement();
 	}
 
 	// Campaign form toggle.
@@ -495,8 +1073,28 @@
 					showMsg( 'adsCampMsg', 'error', errText );
 					return;
 				}
-				campaigns.push( { id: res.id, title: res.title, status: 'active', start_date: startDate, end_date: endDate } );
+				campaigns.push( {
+					id:         res.id,
+					title:      res.title,
+					status:     res.status || 'draft',
+					start_date: res.start_date != null ? res.start_date : startDate,
+					end_date:   res.end_date != null ? res.end_date : endDate,
+					summary: {
+						status:     res.status || 'draft',
+						plan:       '',
+						paid:       false,
+						start:      res.start_date != null ? res.start_date : startDate,
+						end:        res.end_date != null ? res.end_date : endDate,
+						cap:        0,
+						served:     0,
+						max_ads:    0,
+						active_ads: 0,
+						zones:      [],
+						decision:   'draft',
+					},
+				} );
 				campForm.reset();
+				hideMsg( 'adsCampMsg' );
 				if ( campFormPanel ) { campFormPanel.style.display = 'none'; }
 				renderCampaigns();
 				populateCampaignDropdown();
@@ -513,10 +1111,16 @@
 		var body = document.getElementById( 'adsStatsBody' );
 		if ( body ) { body.innerHTML = '<div class="ads-loading">Loading</div>'; }
 		apiFetch( 'GET', '/stats?days=' + days ).then( function ( data ) {
-			stats       = Array.isArray( data ) ? data : [];
+			if ( ! Array.isArray( data ) ) {
+				setHtml( 'adsStatsBody', LOAD_ERR_HTML );
+				return;
+			}
+			stats       = data;
 			statsLoaded = true;
 			renderStats();
 			renderOverview();
+		} ).catch( function () {
+			setHtml( 'adsStatsBody', LOAD_ERR_HTML );
 		} );
 	}
 
@@ -525,12 +1129,40 @@
 		statsDaysSel.addEventListener( 'change', loadStats );
 	}
 
+	var downloadCsvBtn = document.getElementById( 'adsDownloadCsv' );
+	if ( downloadCsvBtn ) {
+		downloadCsvBtn.addEventListener( 'click', function ( e ) {
+			e.preventDefault();
+			var lines = [ 'Date,Ad ID,Zone ID,Impressions,Clicks,CTR' ];
+			stats.forEach( function ( r ) {
+				var row = [
+					r.stat_date || '',
+					r.ad_id || '',
+					r.zone_id || '',
+					r.impressions != null ? r.impressions : 0,
+					r.clicks != null ? r.clicks : 0,
+					r.ctr != null ? r.ctr : '',
+				].map( csvSafeCell ).join( ',' );
+				lines.push( row );
+			} );
+			var blob = new Blob( [ lines.join( '\r\n' ) + '\r\n' ], { type: 'text/csv;charset=utf-8;' } );
+			var url  = URL.createObjectURL( blob );
+			var a    = document.createElement( 'a' );
+			a.href     = url;
+			a.download = 'govdata-ad-stats.csv';
+			document.body.appendChild( a );
+			a.click();
+			document.body.removeChild( a );
+			setTimeout( function () { URL.revokeObjectURL( url ); }, 1000 );
+		} );
+	}
+
 	function renderStats() {
 		var body = document.getElementById( 'adsStatsBody' );
 		if ( ! body ) { return; }
 
 		if ( stats.length === 0 ) {
-			body.innerHTML = '<div class="ads-empty">No stats available yet. Stats appear the day after your ad starts serving.</div>';
+			body.innerHTML = '<div class="ads-empty">No stats available yet. Stats appear once your ad starts serving.</div>';
 			return;
 		}
 
@@ -667,7 +1299,7 @@
 			} ).join( '' );
 
 			var block = ( ad.block && typeof ad.block === 'object' ) ? ad.block : { code: '', message: '' };
-			var approveBlocked = ( block.code === 'html5_disabled' || block.code === 'not_attested' );
+			var approveBlocked = HARD_BLOCK_CODES.indexOf( block.code ) !== -1;
 			var blockHtml = approveBlocked
 				? '<div class="ads-flag">' + escHtml( block.message || 'This ad cannot be approved.' ) + '</div>'
 				: '';
@@ -716,10 +1348,17 @@
 		var payload = { ad_id: ad.id };
 
 		if ( action === 'reject' ) {
-			if ( ! window.confirm( 'Reject this ad?' ) ) { return; }
+			var reason = window.prompt( 'Reason for the advertiser (required):' );
+			if ( reason === null ) { return; }
+			reason = String( reason ).trim();
+			if ( ! reason ) {
+				if ( errEl ) { errEl.textContent = 'A rejection reason is required.'; }
+				return;
+			}
+			payload.reason = reason;
 		} else if ( action === 'approve' ) {
 			var block = ( ad.block && typeof ad.block === 'object' ) ? ad.block : {};
-			if ( block.code === 'html5_disabled' || block.code === 'not_attested' ) {
+			if ( HARD_BLOCK_CODES.indexOf( block.code ) !== -1 ) {
 				return;
 			}
 			var flags = Array.isArray( ad.flags ) ? ad.flags : [];
@@ -791,6 +1430,11 @@
 	function setText( id, text ) {
 		var el = document.getElementById( id );
 		if ( el ) { el.textContent = text; }
+	}
+
+	function setHtml( id, html ) {
+		var el = document.getElementById( id );
+		if ( el ) { el.innerHTML = html; }
 	}
 
 	function getVal( id ) {

@@ -209,13 +209,57 @@ final class Policy {
 			];
 		}
 
-		$attested = (string) get_post_meta( $ad_id, 'govads_ad_attested_at', true );
-		if ( '' === $attested ) {
+		$post        = get_post( $ad_id );
+		$ad_owner    = $post ? (int) $post->post_author : 0;
+		$campaign_id = (int) get_post_meta( $ad_id, 'govads_ad_campaign_id', true );
+		$camp_owner  = Access::campaign_owner( $campaign_id );
+		if ( ! Access::may_attach( $camp_owner, $ad_owner ) ) {
+			return [
+				'code'    => 'no_campaign',
+				'message' => __( 'This ad is not attached to a campaign owned by the advertiser.', 'govdata-ad-services' ),
+				'flags'   => [],
+			];
+		}
+
+		if ( 'image' === $type ) {
+			$image_id  = (int) get_post_meta( $ad_id, 'govads_ad_image_id', true );
+			$image_url = $image_id > 0 ? (string) wp_get_attachment_url( $image_id ) : '';
+			$site_host = strtolower( (string) wp_parse_url( home_url(), PHP_URL_HOST ) );
+			$img_host  = strtolower( (string) wp_parse_url( $image_url, PHP_URL_HOST ) );
+			if ( $image_id <= 0 || '' === $image_url || '' === $site_host || $img_host !== $site_host ) {
+				return [
+					'code'    => 'no_image',
+					'message' => __( 'This image ad does not have a valid uploaded image on this site.', 'govdata-ad-services' ),
+					'flags'   => [],
+				];
+			}
+		}
+
+		$attested        = (string) get_post_meta( $ad_id, 'govads_ad_attested_at', true );
+		$attested_by     = (int) get_post_meta( $ad_id, 'govads_ad_attested_by', true );
+		$author_is_staff = $ad_owner > 0 && user_can( $ad_owner, 'edit_others_posts' );
+		if ( '' === $attested || ( $attested_by !== $ad_owner && ! $author_is_staff ) ) {
 			return [
 				'code'    => 'not_attested',
 				'message' => __( 'The advertiser has not confirmed that this ad follows the advertising policy.', 'govdata-ad-services' ),
 				'flags'   => [],
 			];
+		}
+
+		$max_ads = (int) get_post_meta( $campaign_id, 'govads_campaign_max_ads', true );
+		$status  = (string) get_post_meta( $ad_id, 'govads_ad_status', true );
+		if ( $max_ads > 0 && 'approved' !== $status && class_exists( 'GovAds\Delivery' ) ) {
+			if ( Delivery::active_ad_count( $campaign_id ) >= $max_ads ) {
+				return [
+					'code'    => 'ad_limit',
+					'message' => sprintf(
+						/* translators: %d: maximum number of active ads allowed by the campaign plan */
+						__( "This campaign's plan allows %d active ads. Pause one first.", 'govdata-ad-services' ),
+						$max_ads
+					),
+					'flags'   => [],
+				];
+			}
 		}
 
 		$flags = self::ad_political_flags( $ad_id );
@@ -343,6 +387,8 @@ final class Policy {
 		}
 		delete_transient( 'govads_pool_' . $post_id );
 		delete_transient( 'govads_pool_' . $post_id . '_h5' );
+		delete_transient( 'govads_pool_v2_' . $post_id );
+		delete_transient( 'govads_pool_v2_' . $post_id . '_h5' );
 	}
 
 	/** Flush zone transients when a zone post is trashed or about to be deleted. */

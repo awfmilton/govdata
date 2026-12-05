@@ -126,15 +126,17 @@ display network ads. Deployment steps live in
 - **Front-end portal** at `/ad-services/` (no wp-admin needed): overview KPIs
   (impressions, clicks, CTR, active ads), ad submission/editing, pause/resume,
   campaign management, and per-ad stats with trend sparklines over 7–90 days.
-- **Two creative types** — image banners and `wp_kses`-sanitised HTML5 rich
-  media — in 9 standard IAB sizes (300×250, 728×90, 160×600, 300×600, 970×90,
-  320×50, 336×280, 250×250, 120×600).
+- **Creative types**: image banners in 9 standard IAB sizes (300×250, 728×90,
+  160×600, 300×600, 970×90, 320×50, 336×280, 250×250, 120×600). HTML5 rich
+  media is disabled by default (filter `govads_allow_html5`) until a sandboxed
+  preview exists.
 - **Campaigns** group ads and carry flight dates; per-ad start/end dates are
   enforced at serve time.
 - **Email notifications** when an ad is approved or rejected (with reason).
-- Marketing pages: `/ad-intelligence/` (analytics-engine landing page) and
-  `/advertise/` (pricing + placements, rate card filterable via
-  `govads_rate_card`).
+- Marketing page: `/advertise/` (pricing and placements, rate card filterable
+  via `govads_rate_card`). The advertising policy is at
+  `/docs/advertising-policy/`, and `/ad-intelligence/` redirects to
+  `/advertise/`.
 
 ### For ad operators / moderators
 

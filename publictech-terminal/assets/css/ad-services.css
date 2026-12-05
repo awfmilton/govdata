@@ -223,6 +223,26 @@
 	color: var(--accent);
 	text-decoration: underline;
 }
+.ads-form input[type="file"] {
+	background: var(--bg-3);
+	border: 1px solid var(--line-2);
+	color: var(--ink-0);
+	font-family: "JetBrains Mono", monospace;
+	font-size: 12px;
+	padding: 8px 10px;
+	border-radius: 3px;
+	width: 100%;
+	box-sizing: border-box;
+}
+.ads-upload-preview {
+	display: block;
+	max-width: 100%;
+	max-height: 180px;
+	height: auto;
+	border: 1px solid var(--line);
+	border-radius: 3px;
+	background: var(--bg-3);
+}
 .ads-form textarea { resize: vertical; min-height: 90px; }
 .ads-form select option { background: var(--bg-3); color: var(--ink-0); }
 
@@ -308,11 +328,89 @@
 	border-radius: 50%;
 	background: currentColor;
 }
-.ads-status.pending  { background: rgba(255,180,84,0.12);  color: var(--warn); }
-.ads-status.approved { background: rgba(61,220,151,0.12);  color: var(--pos); }
-.ads-status.paused   { background: rgba(107,118,134,0.12); color: var(--ink-2); }
-.ads-status.rejected { background: rgba(255,107,107,0.12); color: var(--neg); }
-.ads-status.active   { background: rgba(61,220,151,0.12);  color: var(--pos); }
+.ads-status.pending   { background: rgba(255,180,84,0.12);  color: var(--warn); }
+.ads-status.approved  { background: rgba(61,220,151,0.12);  color: var(--pos); }
+.ads-status.paused    { background: rgba(107,118,134,0.12); color: var(--ink-2); }
+.ads-status.rejected  { background: rgba(255,107,107,0.12); color: var(--neg); }
+.ads-status.active    { background: rgba(61,220,151,0.12);  color: var(--pos); }
+.ads-status.draft     { background: rgba(107,118,134,0.12); color: var(--ink-2); }
+.ads-status.ended     { background: rgba(107,118,134,0.12); color: var(--ink-2); }
+.ads-status.cancelled { background: rgba(255,107,107,0.12); color: var(--neg); }
+.ads-reject-reason    { color: var(--neg); margin-top: 4px; }
+
+/* ── Campaign delivery progress & inline drawers ─────────────────────────── */
+.ads-progress-wrap {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	margin-top: 6px;
+}
+.ads-progress {
+	width: 120px;
+	height: 8px;
+	accent-color: var(--accent);
+}
+.ads-progress-label {
+	font-family: "JetBrains Mono", monospace;
+	font-size: 10px;
+	color: var(--ink-2);
+}
+.ads-inline-row td {
+	background: var(--bg-2);
+	padding: 14px;
+}
+.ads-plan-cards {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+	gap: 12px;
+	margin-top: 8px;
+}
+.ads-plan-card {
+	background: var(--bg-1);
+	border: 1px solid var(--line);
+	border-radius: 4px;
+	padding: 12px;
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+}
+.ads-plan-card-price {
+	font-family: "JetBrains Mono", monospace;
+	font-size: 16px;
+	font-weight: 700;
+	color: var(--ink-0);
+}
+.ads-plan-card-meta {
+	font-size: 11px;
+	color: var(--ink-2);
+	line-height: 1.5;
+	flex: 1;
+}
+.ads-inline-dates {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: flex-end;
+	gap: 10px;
+}
+.ads-inline-dates label {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	font-family: "JetBrains Mono", monospace;
+	font-size: 10px;
+	letter-spacing: 0.1em;
+	text-transform: uppercase;
+	color: var(--ink-2);
+}
+.ads-inline-dates input[type="date"] {
+	background: var(--bg-3);
+	border: 1px solid var(--line-2);
+	color: var(--ink-0);
+	font-family: "JetBrains Mono", monospace;
+	font-size: 12px;
+	padding: 6px 8px;
+	border-radius: 3px;
+}
 
 /* ── Ad thumbnail ────────────────────────────────────────────────────────── */
 .ads-thumb {

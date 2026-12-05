@@ -1,6 +1,6 @@
 <?php
 /**
- * Ad submission / edit form.
+ * Ad submission and edit form.
  *
  * @package GovAds
  */
@@ -8,35 +8,38 @@
 defined( 'ABSPATH' ) || exit;
 
 $uid      = get_current_user_id();
-$is_admin = current_user_can( 'edit_others_posts' );
+$edit_id  = isset( $_GET['edit'] ) ? (int) $_GET['edit'] : 0; // phpcs:ignore WordPress.Security
+$edit_post = ( $edit_id > 0 && GovAds\Access::user_can_manage_ad( $uid, $edit_id ) )
+	? get_post( $edit_id )
+	: null;
 
-$edit_id   = isset( $_GET['edit'] ) ? (int) $_GET['edit'] : 0; // phpcs:ignore WordPress.Security
-$edit_post = $edit_id ? get_post( $edit_id ) : null;
-if ( $edit_post && 'govads_ad' !== $edit_post->post_type ) {
-	$edit_post = null;
-}
-if ( $edit_post && (int) $edit_post->post_author !== $uid && ! $is_admin ) {
-	$edit_post = null;
-}
-
-$meta = $edit_post ? get_post_meta( $edit_post->ID ) : [];
-$val  = static function ( string $key ) use ( $meta ): string {
+$ad_owner = $edit_post ? (int) $edit_post->post_author : $uid;
+$meta     = $edit_post ? get_post_meta( $edit_post->ID ) : [];
+$val      = static function ( string $key ) use ( $meta ): string {
 	return isset( $meta[ $key ][0] ) ? (string) $meta[ $key ][0] : '';
 };
 
-// My campaigns for the dropdown.
-$my_campaigns = get_posts(
+// List only campaigns owned by the ad author (or current user for a new ad).
+$owner_campaigns = get_posts(
 	[
 		'post_type'      => 'govads_campaign',
 		'post_status'    => 'publish',
-		'author'         => $is_admin ? 0 : $uid,
+		'author'         => $ad_owner,
 		'posts_per_page' => 50,
 		'no_found_rows'  => true,
 	]
 );
 
-$sizes         = array_keys( GovAds\Renderer::SIZES );
-$html5_enabled = GovAds\Policy::html5_enabled();
+$sizes           = array_keys( GovAds\Renderer::SIZES );
+$html5_enabled   = GovAds\Policy::html5_enabled();
+$current_img_id  = (int) $val( 'govads_ad_image_id' );
+$current_img_url = $current_img_id > 0
+	? (string) wp_get_attachment_url( $current_img_id )
+	: $val( 'govads_ad_image_url' );
+$attested_at     = $val( 'govads_ad_attested_at' );
+$staff_conf_at   = $val( 'govads_ad_staff_confirmed_at' );
+$staff_conf_by   = (int) $val( 'govads_ad_staff_confirmed_by' );
+$staff_user      = $staff_conf_by > 0 ? get_user_by( 'id', $staff_conf_by ) : null;
 ?>
 <div class="wrap govads-admin-wrap">
 	<h1><?php echo $edit_post ? esc_html__( 'Edit Ad', 'govdata-ad-services' ) : esc_html__( 'Submit New Ad', 'govdata-ad-services' ); ?></h1>
@@ -46,14 +49,17 @@ $html5_enabled = GovAds\Policy::html5_enabled();
 			<?php esc_html_e( 'Ad submitted for review. You will receive an email when it is approved.', 'govdata-ad-services' ); ?>
 		</p></div>
 	<?php endif; ?>
-	<?php if ( isset( $_GET['error'] ) ) : // phpcs:ignore WordPress.Security
+	<?php
+	if ( isset( $_GET['error'] ) ) : // phpcs:ignore WordPress.Security
 		$err_code = sanitize_key( (string) $_GET['error'] ); // phpcs:ignore WordPress.Security
 		$err_msg  = match ( $err_code ) {
 			'html5_disabled'       => __( 'HTML5 ads are disabled right now. Please submit an image ad.', 'govdata-ad-services' ),
 			'attestation_required' => __( 'Please confirm that this ad follows the advertising policy and is not a political or issue ad.', 'govdata-ad-services' ),
+			'campaign_forbidden'   => __( 'Please choose a campaign owned by the ad author.', 'govdata-ad-services' ),
+			'image_invalid'        => __( 'Please enter a valid uploaded ad image attachment ID that belongs to the ad author and matches the selected size.', 'govdata-ad-services' ),
 			default                => __( 'Please fill in all required fields.', 'govdata-ad-services' ),
 		};
-	?>
+		?>
 		<div class="notice notice-error is-dismissible"><p>
 			<?php echo esc_html( $err_msg ); ?>
 		</p></div>
@@ -84,12 +90,21 @@ $html5_enabled = GovAds\Policy::html5_enabled();
 					<?php endif; ?>
 				</td>
 			</tr>
-			<tr id="row_image_url">
-				<th><label for="ad_image_url"><?php esc_html_e( 'Image URL', 'govdata-ad-services' ); ?></label></th>
+			<tr id="row_image_id">
+				<th><label for="ad_image_id"><?php esc_html_e( 'Image attachment ID', 'govdata-ad-services' ); ?> *</label></th>
 				<td>
-					<input type="url" id="ad_image_url" name="ad_image_url" class="large-text"
-						value="<?php echo esc_attr( esc_url( $val( 'govads_ad_image_url' ) ) ); ?>">
-					<p class="description"><?php esc_html_e( 'Full URL to your ad image. Recommended: PNG or WebP at the selected IAB size.', 'govdata-ad-services' ); ?></p>
+					<input type="number" id="ad_image_id" name="ad_image_id" class="small-text" min="1"
+						value="<?php echo $current_img_id > 0 ? esc_attr( (string) $current_img_id ) : ''; ?>" required>
+					<a href="<?php echo esc_url( admin_url( 'upload.php' ) ); ?>" target="_blank" rel="noopener" style="margin-left:8px">
+						<?php esc_html_e( 'Open Media Library', 'govdata-ad-services' ); ?>
+					</a>
+					<p class="description"><?php esc_html_e( 'Attachment ID of an ad image uploaded by the advertiser matching the selected IAB size (or 2x retina).', 'govdata-ad-services' ); ?></p>
+					<?php if ( '' !== $current_img_url ) : ?>
+						<div style="margin-top:8px">
+							<img src="<?php echo esc_url( $current_img_url ); ?>" alt="<?php echo esc_attr( $val( 'govads_ad_alt' ) ); ?>"
+								style="max-width:480px;height:auto;display:block;border:1px solid #ddd;">
+						</div>
+					<?php endif; ?>
 				</td>
 			</tr>
 			<tr id="row_alt">
@@ -127,11 +142,11 @@ $html5_enabled = GovAds\Policy::html5_enabled();
 				</td>
 			</tr>
 			<tr>
-				<th><label for="ad_campaign_id"><?php esc_html_e( 'Campaign', 'govdata-ad-services' ); ?></label></th>
+				<th><label for="ad_campaign_id"><?php esc_html_e( 'Campaign', 'govdata-ad-services' ); ?> *</label></th>
 				<td>
-					<select id="ad_campaign_id" name="ad_campaign_id">
-						<option value="0"><?php esc_html_e( 'No campaign', 'govdata-ad-services' ); ?></option>
-						<?php foreach ( $my_campaigns as $c ) : ?>
+					<select id="ad_campaign_id" name="ad_campaign_id" required>
+						<option value=""><?php esc_html_e( 'Select a campaign', 'govdata-ad-services' ); ?></option>
+						<?php foreach ( $owner_campaigns as $c ) : ?>
 							<option value="<?php echo esc_attr( (string) $c->ID ); ?>"
 								<?php selected( (int) $val( 'govads_ad_campaign_id' ), $c->ID ); ?>>
 								<?php echo esc_html( $c->post_title ); ?>
@@ -173,12 +188,30 @@ $html5_enabled = GovAds\Policy::html5_enabled();
 						);
 						?>
 					</label>
+					<?php if ( $edit_post ) : ?>
+						<p class="description">
+							<strong><?php esc_html_e( 'Advertiser confirmation:', 'govdata-ad-services' ); ?></strong>
+							<?php echo '' !== $attested_at ? esc_html( $attested_at . ' UTC' ) : esc_html__( 'Not yet confirmed by advertiser.', 'govdata-ad-services' ); ?>
+						</p>
+						<?php if ( '' !== $staff_conf_at ) : ?>
+							<p class="description">
+								<strong><?php esc_html_e( 'Staff confirmation:', 'govdata-ad-services' ); ?></strong>
+								<?php
+								echo esc_html(
+									$staff_conf_at . ' UTC' . ( $staff_user ? ' (' . $staff_user->display_name . ')' : '' )
+								);
+								?>
+							</p>
+						<?php endif; ?>
+					<?php endif; ?>
 				</td>
 			</tr>
 		</table>
 
-		<?php if ( $edit_post ) :
-			$status = (string) get_post_meta( $edit_post->ID, 'govads_ad_status', true ); ?>
+		<?php
+		if ( $edit_post ) :
+			$status = (string) get_post_meta( $edit_post->ID, 'govads_ad_status', true );
+			?>
 		<p>
 			<?php esc_html_e( 'Status:', 'govdata-ad-services' ); ?>
 			<span class="govads-status <?php echo esc_attr( $status ); ?>"><?php echo esc_html( $status ); ?></span>
@@ -192,7 +225,7 @@ $html5_enabled = GovAds\Policy::html5_enabled();
 <script>
 (function() {
 	var sel = document.getElementById('ad_type');
-	var imgRow = document.getElementById('row_image_url');
+	var imgRow = document.getElementById('row_image_id');
 	var htmlRow = document.getElementById('row_html');
 	if (!sel || !imgRow || !htmlRow) { return; }
 	function sync() {

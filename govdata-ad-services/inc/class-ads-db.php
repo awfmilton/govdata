@@ -2,9 +2,10 @@
 /**
  * Database table creation and management.
  *
- * Three custom tables hold raw events and pre-aggregated daily stats.
- * Raw rows are pruned after a configurable retention window; daily_stats
- * are kept indefinitely for dashboard reporting.
+ * Four custom tables hold raw events, pre-aggregated daily stats, and
+ * real-time campaign delivery counters. Raw rows are pruned after a
+ * configurable retention window; daily_stats and campaign_counters are kept
+ * indefinitely for reporting and cap enforcement.
  *
  * @package GovAds
  */
@@ -16,7 +17,7 @@ defined( 'ABSPATH' ) || exit;
 final class DB {
 
 	private const VERSION_KEY = 'govads_db_version';
-	private const VERSION     = 1;
+	private const VERSION     = 2;
 
 	public static function install(): void {
 		if ( (int) get_option( self::VERSION_KEY ) >= self::VERSION ) {
@@ -30,6 +31,7 @@ final class DB {
 		dbDelta( self::impressions_schema( $wpdb->prefix, $charset ) );
 		dbDelta( self::clicks_schema( $wpdb->prefix, $charset ) );
 		dbDelta( self::daily_stats_schema( $wpdb->prefix, $charset ) );
+		dbDelta( self::campaign_counters_schema( $wpdb->prefix, $charset ) );
 
 		update_option( self::VERSION_KEY, self::VERSION );
 	}
@@ -37,6 +39,7 @@ final class DB {
 	public static function uninstall(): void {
 		global $wpdb;
 		// phpcs:disable WordPress.DB.DirectDatabaseQuery
+		$wpdb->query( "DROP TABLE IF EXISTS `{$wpdb->prefix}govads_campaign_counters`" );
 		$wpdb->query( "DROP TABLE IF EXISTS `{$wpdb->prefix}govads_daily_stats`" );
 		$wpdb->query( "DROP TABLE IF EXISTS `{$wpdb->prefix}govads_clicks`" );
 		$wpdb->query( "DROP TABLE IF EXISTS `{$wpdb->prefix}govads_impressions`" );
@@ -114,6 +117,17 @@ final class DB {
 			KEY idx_date     (stat_date),
 			KEY idx_ad       (ad_id),
 			KEY idx_campaign (campaign_id)
+		) {$charset};";
+	}
+
+	private static function campaign_counters_schema( string $prefix, string $charset ): string {
+		$t = $prefix . 'govads_campaign_counters';
+		return "CREATE TABLE {$t} (
+			campaign_id  BIGINT UNSIGNED NOT NULL,
+			stat_date    DATE            NOT NULL,
+			impressions  INT UNSIGNED    NOT NULL DEFAULT 0,
+			clicks       INT UNSIGNED    NOT NULL DEFAULT 0,
+			PRIMARY KEY  (campaign_id, stat_date)
 		) {$charset};";
 	}
 }

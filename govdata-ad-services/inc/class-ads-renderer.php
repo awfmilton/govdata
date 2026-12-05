@@ -3,9 +3,10 @@
  * Ad selection, token generation, and HTML rendering.
  *
  * Handles zone lookup (5-minute transient), ad pool selection (60-second
- * transient for weighted-random pool), and HMAC impression token generation.
- * The PHP layer only renders the placeholder div; the JS loader fills it
- * asynchronously after page load, preventing any render-blocking.
+ * transient for weighted-random pool), delivery enforcement, and HMAC
+ * impression token generation. The PHP layer only renders the placeholder div;
+ * the JS loader fills it asynchronously after page load, preventing any
+ * render-blocking.
  *
  * @package GovAds
  */
@@ -33,7 +34,13 @@ final class Renderer {
 	];
 
 	private static ?self $instance = null;
-	public static function instance(): self { return self::$instance ??= new self(); }
+
+	/** @var array<string,string> Per-request cache of campaign decisions keyed by campaign_id:zone_slug. */
+	private array $decision_cache = [];
+
+	public static function instance(): self {
+		return self::$instance ??= new self();
+	}
 
 	private function __construct() {}
 
@@ -73,12 +80,17 @@ final class Renderer {
 
 	/**
 	 * Select an ad for the given zone and return its REST payload.
-	 * Returns null if the zone is unknown, retired, or no eligible ads exist.
+	 * Returns null if the zone is unknown, retired, restricted, or no eligible ads exist.
 	 *
 	 * @return array<string,mixed>|null
 	 */
 	public function select_for_zone( string $zone_slug, string $site_key = '' ): array|null {
 		if ( Policy::is_nc_zone( $zone_slug ) ) {
+			return null;
+		}
+
+		$test_only = (bool) apply_filters( 'govads_serve_test_only', 'zz_test_zone' === $zone_slug, $zone_slug );
+		if ( $test_only && ! current_user_can( 'edit_others_posts' ) && ! current_user_can( 'govads_submit_ads' ) ) {
 			return null;
 		}
 
@@ -92,8 +104,31 @@ final class Renderer {
 			return null;
 		}
 
-		$ad_id = $this->weighted_random( $pool );
-		$ad    = get_post( $ad_id );
+		$now      = time();
+		$eligible = [];
+		foreach ( $pool as $entry ) {
+			if ( ! is_array( $entry ) || count( $entry ) < 2 ) {
+				continue;
+			}
+			$cid = (int) $entry[1];
+			$key = $cid . ':' . $zone_slug;
+			if ( ! array_key_exists( $key, $this->decision_cache ) ) {
+				$state                        = Delivery::campaign_state( $cid );
+				$served                       = Delivery::served( $cid );
+				$this->decision_cache[ $key ] = Delivery::campaign_decision( $state, $served, $now, $zone_slug );
+			}
+			if ( '' === $this->decision_cache[ $key ] ) {
+				$eligible[] = $entry;
+			}
+		}
+
+		if ( empty( $eligible ) ) {
+			return null;
+		}
+
+		$picked = $eligible[ array_rand( $eligible ) ];
+		$ad_id  = (int) $picked[0];
+		$ad     = get_post( $ad_id );
 		if ( ! $ad ) {
 			return null;
 		}
@@ -108,6 +143,12 @@ final class Renderer {
 			return null;
 		}
 
+		$image_id  = (int) ( $meta['govads_ad_image_id'][0] ?? 0 );
+		$image_url = $this->local_attachment_url( $image_id );
+		if ( 'image' === $ad_type && '' === $image_url ) {
+			return null;
+		}
+
 		return [
 			'ad_id'            => $ad_id,
 			'zone_id'          => $zone['id'],
@@ -118,7 +159,7 @@ final class Renderer {
 			'label_h'          => self::LABEL_H,
 			'type'             => $ad_type,
 			// Raw values: JSON is not HTML. The loader escapes every value it inserts.
-			'image_url'        => esc_url_raw( (string) ( $meta['govads_ad_image_url'][0] ?? '' ) ),
+			'image_url'        => esc_url_raw( $image_url ),
 			'alt'              => sanitize_text_field( (string) ( $meta['govads_ad_alt'][0] ?? '' ) ),
 			'html'             => ( 'html5' === $ad_type && Policy::html5_enabled() )
 				? wp_kses_post( (string) ( $meta['govads_ad_html'][0] ?? '' ) )
@@ -133,7 +174,7 @@ final class Renderer {
 	 * Payload: base64(ad_id:zone_id:timestamp:site_key:hmac).
 	 *
 	 * The site key hash is baked into the token so /track can attribute the
-	 * event cryptographically — partner pages never see the raw API key.
+	 * event cryptographically: partner pages never see the raw API key.
 	 */
 	public function generate_token( int $ad_id, int $zone_id, string $site_key = '' ): string {
 		$ts      = time();
@@ -188,6 +229,8 @@ final class Renderer {
 		foreach ( $zone_ids as $zid ) {
 			delete_transient( 'govads_pool_' . $zid );
 			delete_transient( 'govads_pool_' . $zid . '_h5' );
+			delete_transient( 'govads_pool_v2_' . $zid );
+			delete_transient( 'govads_pool_v2_' . $zid . '_h5' );
 		}
 	}
 
@@ -234,22 +277,21 @@ final class Renderer {
 	}
 
 	/**
-	 * Build a weighted pool of ad IDs for a zone.
-	 * Only ads whose IAB size is allowed by the zone are eligible, so a
-	 * leaderboard creative can never be squeezed into a sidebar slot.
-	 * HTML5 ads are skipped while HTML5 creatives are disabled.
-	 * Each ad appears in the array once per unit of weight.
-	 * Cached 60 seconds so active ad sets rotate quickly but DB isn't hit every request.
+	 * Build a weighted pool of [ad_id, campaign_id] pairs for a zone.
+	 * Only approved ads matching the zone size, attached to a paid active
+	 * campaign owned by the same author, with a locally hosted image
+	 * attachment, and within the campaign's max_ads limit are included.
+	 * Cached 60 seconds so active ad sets rotate quickly without hitting the DB every request.
 	 *
 	 * @param string[] $sizes Allowed IAB sizes for the zone, e.g. ['300x250'].
-	 * @return int[]
+	 * @return array<int,array{0:int,1:int}>
 	 */
 	private function get_ad_pool( int $zone_id, array $sizes ): array {
 		$allow_html5 = Policy::html5_enabled();
-		$cache_key   = 'govads_pool_' . $zone_id . ( $allow_html5 ? '_h5' : '' );
+		$cache_key   = 'govads_pool_v2_' . $zone_id . ( $allow_html5 ? '_h5' : '' );
 		$cached      = get_transient( $cache_key );
-		if ( false !== $cached ) {
-			return (array) $cached;
+		if ( false !== $cached && is_array( $cached ) ) {
+			return $cached;
 		}
 
 		$today = gmdate( 'Y-m-d' );
@@ -260,6 +302,8 @@ final class Renderer {
 				'post_status'    => 'publish',
 				'posts_per_page' => 50,
 				'no_found_rows'  => true,
+				'orderby'        => 'ID',
+				'order'          => 'ASC',
 				// phpcs:disable WordPress.DB.SlowDBQuery
 				'meta_query'     => [
 					'relation' => 'AND',
@@ -290,17 +334,50 @@ final class Renderer {
 			]
 		);
 
-		$pool = [];
+		$campaign_states  = [];
+		$campaign_allowed = [];
+		$pool             = [];
+
 		foreach ( $ads as $ad ) {
-			if ( ! $allow_html5 ) {
-				$type = (string) ( get_post_meta( $ad->ID, 'govads_ad_type', true ) ?: 'image' );
-				if ( 'html5' === $type ) {
+			$type = (string) ( get_post_meta( $ad->ID, 'govads_ad_type', true ) ?: 'image' );
+			if ( ! $allow_html5 && 'html5' === $type ) {
+				continue;
+			}
+
+			$campaign_id = (int) get_post_meta( $ad->ID, 'govads_ad_campaign_id', true );
+			if ( $campaign_id <= 0 ) {
+				continue;
+			}
+
+			if ( ! array_key_exists( $campaign_id, $campaign_states ) ) {
+				$campaign_states[ $campaign_id ] = Delivery::campaign_state( $campaign_id );
+			}
+			$state = $campaign_states[ $campaign_id ];
+
+			if ( $state['owner'] <= 0 || $state['owner'] !== (int) $ad->post_author ) {
+				continue;
+			}
+			if ( 'active' !== $state['status'] || ! $state['paid'] ) {
+				continue;
+			}
+
+			$image_id = (int) get_post_meta( $ad->ID, 'govads_ad_image_id', true );
+			if ( '' === $this->local_attachment_url( $image_id ) ) {
+				continue;
+			}
+
+			if ( $state['max_ads'] > 0 ) {
+				if ( ! array_key_exists( $campaign_id, $campaign_allowed ) ) {
+					$campaign_allowed[ $campaign_id ] = $this->allowed_campaign_ad_ids( $campaign_id, $state['max_ads'] );
+				}
+				if ( ! in_array( (int) $ad->ID, $campaign_allowed[ $campaign_id ], true ) ) {
 					continue;
 				}
 			}
+
 			$weight = max( 1, (int) get_post_meta( $ad->ID, 'govads_ad_weight', true ) );
 			for ( $i = 0; $i < $weight; $i++ ) {
-				$pool[] = $ad->ID;
+				$pool[] = [ (int) $ad->ID, $campaign_id ];
 			}
 		}
 
@@ -308,12 +385,66 @@ final class Renderer {
 		return $pool;
 	}
 
-	/** Pick one ad ID from the weighted pool. */
-	private function weighted_random( array $pool ): int {
-		return $pool[ array_rand( $pool ) ];
+	/**
+	 * Return the oldest $max_ads approved ad IDs belonging to a campaign.
+	 *
+	 * @return int[]
+	 */
+	private function allowed_campaign_ad_ids( int $campaign_id, int $max_ads ): array {
+		$all_ids = get_posts(
+			[
+				'post_type'      => 'govads_ad',
+				'post_status'    => 'publish',
+				'posts_per_page' => -1,
+				'fields'         => 'ids',
+				'no_found_rows'  => true,
+				'orderby'        => [
+					'date' => 'ASC',
+					'ID'   => 'ASC',
+				],
+				// phpcs:disable WordPress.DB.SlowDBQuery
+				'meta_query'     => [
+					'relation' => 'AND',
+					[
+						'key'     => 'govads_ad_campaign_id',
+						'value'   => $campaign_id,
+						'compare' => '=',
+						'type'    => 'NUMERIC',
+					],
+					[
+						'key'     => 'govads_ad_status',
+						'value'   => 'approved',
+						'compare' => '=',
+					],
+				],
+				// phpcs:enable WordPress.DB.SlowDBQuery
+			]
+		);
+
+		return Delivery::limit_ads( array_map( 'intval', $all_ids ), $max_ads );
 	}
 
-	/** <noscript> fallback — filterable house-ad link. */
+	/**
+	 * Return the attachment URL if $image_id is a valid attachment hosted on this site,
+	 * or '' otherwise.
+	 */
+	private function local_attachment_url( int $image_id ): string {
+		if ( $image_id <= 0 ) {
+			return '';
+		}
+		$url = wp_get_attachment_url( $image_id );
+		if ( ! is_string( $url ) || '' === $url ) {
+			return '';
+		}
+		$site_host = (string) wp_parse_url( home_url(), PHP_URL_HOST );
+		$img_host  = (string) wp_parse_url( $url, PHP_URL_HOST );
+		if ( '' === $site_host || '' === $img_host || strtolower( $site_host ) !== strtolower( $img_host ) ) {
+			return '';
+		}
+		return $url;
+	}
+
+	/** <noscript> fallback: filterable house-ad link. */
 	private function noscript_fallback( string $zone_slug ): string {
 		$url = (string) apply_filters( 'govads_noscript_url', '', $zone_slug );
 		if ( ! $url ) {
