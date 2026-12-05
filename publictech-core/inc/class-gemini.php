@@ -223,10 +223,14 @@ final class Gemini {
 	/**
 	 * One-off multimodal request, for WP-CLI:
 	 *
-	 *   wp govdata-gemini ask --prompt-file=<txt> --out=<file> [--files=a.png,b.mp3] [--model=gemini-3.8-flash] [--json]
+	 *   wp govdata-gemini ask --prompt-file=<txt> --out=<file> [--files=a.png,b.mp3,c.php] [--model=gemini-3.8-flash]
+	 *       [--json] [--search] [--max-tokens=<n>] [--thinking=<n>] [--base=<dir>] [--timeout=<s>]
 	 *
-	 * Files (png, jpg, webp, mp3, wav, ogg, aac, flac, mp4) are sent inline before the prompt. With --json the reply is
-	 * requested as JSON. The text of the first candidate is written to --out. Public material only.
+	 * Media files (png, jpg, webp, mp3, wav, ogg, aac, flac, mp4, pdf) are sent inline before the prompt. Text files
+	 * (txt, md, php, js, css, json, sql, html, csv, yml, xml) are sent as text parts headed "=== FILE: <name> ===",
+	 * with the name relative to --base when given. --files may also be "@list.txt", one path per line. With --json the
+	 * reply is requested as JSON. With --search the model may use Google Search grounding; the sources it used are
+	 * written to <out>.sources.json. The text of the first candidate is written to --out. Public material only.
 	 */
 	public static function cli_ask( $args, $assoc ): void {
 		foreach ( [ 'prompt-file', 'out' ] as $k ) {
@@ -238,37 +242,76 @@ final class Gemini {
 		if ( '' === $key ) {
 			\WP_CLI::error( 'Gemini key not configured' );
 		}
-		$model = preg_match( '/^[a-z0-9.\-]+$/', (string) ( $assoc['model'] ?? '' ) ) ? (string) $assoc['model'] : 'gemini-3.8-flash';
-		$mime  = [ 'png' => 'image/png', 'jpg' => 'image/jpeg', 'jpeg' => 'image/jpeg', 'webp' => 'image/webp', 'mp3' => 'audio/mp3', 'wav' => 'audio/wav', 'ogg' => 'audio/ogg', 'aac' => 'audio/aac', 'flac' => 'audio/flac', 'mp4' => 'video/mp4' ];
+		$model = (string) preg_replace( '#^models/#', '', (string) ( $assoc['model'] ?? '' ) );
+		$model = preg_match( '/^[a-z0-9.\-]+$/', $model ) ? $model : 'gemini-3.8-flash';
+		$mime  = [ 'png' => 'image/png', 'jpg' => 'image/jpeg', 'jpeg' => 'image/jpeg', 'webp' => 'image/webp', 'mp3' => 'audio/mp3', 'wav' => 'audio/wav', 'ogg' => 'audio/ogg', 'aac' => 'audio/aac', 'flac' => 'audio/flac', 'mp4' => 'video/mp4', 'pdf' => 'application/pdf' ];
+		$text  = [ 'txt', 'md', 'php', 'js', 'css', 'json', 'sql', 'html', 'csv', 'yml', 'yaml', 'xml' ];
+		$base  = isset( $assoc['base'] ) ? rtrim( (string) $assoc['base'], '/' ) . '/' : '';
+		$list  = (string) ( $assoc['files'] ?? '' );
+		$files = 0 === strpos( $list, '@' ) && is_readable( substr( $list, 1 ) )
+			? (array) file( substr( $list, 1 ), FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES )
+			: explode( ',', $list );
 		$parts = [];
-		foreach ( array_filter( explode( ',', (string) ( $assoc['files'] ?? '' ) ) ) as $f ) {
-			$f   = trim( $f );
+		foreach ( array_filter( array_map( 'trim', $files ) ) as $f ) {
 			$ext = strtolower( pathinfo( $f, PATHINFO_EXTENSION ) );
-			if ( ! is_readable( $f ) || ! isset( $mime[ $ext ] ) ) {
+			if ( ! is_readable( $f ) || ( ! isset( $mime[ $ext ] ) && ! in_array( $ext, $text, true ) ) ) {
 				\WP_CLI::error( "unreadable or unsupported file: $f" );
 			}
-			$parts[] = [ 'inline_data' => [ 'mime_type' => $mime[ $ext ], 'data' => base64_encode( (string) file_get_contents( $f ) ) ] ];
+			$name = '' !== $base && 0 === strpos( $f, $base ) ? substr( $f, strlen( $base ) ) : basename( $f );
+			if ( isset( $mime[ $ext ] ) ) {
+				$parts[] = [ 'text' => "=== ATTACHMENT: $name ===" ];
+				$parts[] = [ 'inline_data' => [ 'mime_type' => $mime[ $ext ], 'data' => base64_encode( (string) file_get_contents( $f ) ) ] ];
+			} else {
+				$parts[] = [ 'text' => "=== FILE: $name ===\n" . (string) file_get_contents( $f ) . "\n=== END FILE: $name ===" ];
+			}
 		}
 		$parts[] = [ 'text' => (string) file_get_contents( (string) $assoc['prompt-file'] ) ];
 		$body    = [ 'contents' => [ [ 'role' => 'user', 'parts' => $parts ] ] ];
+		$gen     = [];
 		if ( isset( $assoc['json'] ) ) {
-			$body['generationConfig'] = [ 'responseMimeType' => 'application/json' ];
+			$gen['responseMimeType'] = 'application/json';
 		}
+		if ( ! empty( $assoc['max-tokens'] ) ) {
+			$gen['maxOutputTokens'] = max( 256, min( 65536, (int) $assoc['max-tokens'] ) );
+		}
+		if ( isset( $assoc['thinking'] ) ) {
+			$gen['thinkingConfig'] = [ 'thinkingBudget' => (int) $assoc['thinking'] ];
+		}
+		if ( $gen ) {
+			$body['generationConfig'] = $gen;
+		}
+		if ( isset( $assoc['search'] ) ) {
+			$body['tools'] = [ [ 'google_search' => new \stdClass() ] ];
+		}
+		$t    = microtime( true );
 		$res  = wp_remote_post( 'https://generativelanguage.googleapis.com/v1beta/models/' . $model . ':generateContent', [
-			'timeout' => 300,
+			'timeout' => max( 30, min( 1800, (int) ( $assoc['timeout'] ?? 600 ) ) ),
 			'headers' => [ 'Content-Type' => 'application/json', 'x-goog-api-key' => $key ],
 			'body'    => wp_json_encode( $body ),
 		] );
 		$code = is_wp_error( $res ) ? 0 : (int) wp_remote_retrieve_response_code( $res );
 		if ( 200 !== $code ) {
-			\WP_CLI::error( 'HTTP ' . $code . ': ' . ( is_wp_error( $res ) ? $res->get_error_message() : substr( (string) wp_remote_retrieve_body( $res ), 0, 400 ) ) );
+			\WP_CLI::error( 'HTTP ' . $code . ': ' . ( is_wp_error( $res ) ? $res->get_error_message() : substr( (string) wp_remote_retrieve_body( $res ), 0, 600 ) ) );
 		}
 		$j    = json_decode( (string) wp_remote_retrieve_body( $res ), true );
-		$text = '';
-		foreach ( (array) ( $j['candidates'][0]['content']['parts'] ?? [] ) as $p ) {
-			$text .= (string) ( $p['text'] ?? '' );
+		$cand = (array) ( $j['candidates'][0] ?? [] );
+		$out  = '';
+		foreach ( (array) ( $cand['content']['parts'] ?? [] ) as $p ) {
+			if ( empty( $p['thought'] ) ) {
+				$out .= (string) ( $p['text'] ?? '' );
+			}
 		}
-		file_put_contents( (string) $assoc['out'], $text );
-		\WP_CLI::success( sprintf( 'saved %s (%d bytes) with %s', $assoc['out'], strlen( $text ), $model ) );
+		file_put_contents( (string) $assoc['out'], $out );
+		if ( isset( $assoc['search'] ) ) {
+			$gm  = (array) ( $cand['groundingMetadata'] ?? [] );
+			$src = [
+				'queries' => (array) ( $gm['webSearchQueries'] ?? [] ),
+				'sources' => array_map( static fn( $c ) => [ 'title' => (string) ( $c['web']['title'] ?? '' ), 'uri' => (string) ( $c['web']['uri'] ?? '' ) ], (array) ( $gm['groundingChunks'] ?? [] ) ),
+			];
+			file_put_contents( (string) $assoc['out'] . '.sources.json', wp_json_encode( $src, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE ) );
+		}
+		$use = (array) ( $j['usageMetadata'] ?? [] );
+		\WP_CLI::success( sprintf( 'saved %s (%d bytes) with %s in %ds; finish %s; tokens in %d, out %d', $assoc['out'], strlen( $out ), $j['modelVersion'] ?? $model, microtime( true ) - $t,
+			$cand['finishReason'] ?? '?', (int) ( $use['promptTokenCount'] ?? 0 ), (int) ( $use['candidatesTokenCount'] ?? 0 ) ) );
 	}
 }
