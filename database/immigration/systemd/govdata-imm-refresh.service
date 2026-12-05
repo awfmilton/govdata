@@ -7,6 +7,8 @@ Wants=network-online.target
 [Service]
 Type=oneshot
 ExecStart=/opt/govdata-imm/run.sh refresh
+# Labour Force Survey by immigrant status (14-10-0471-01, monthly release): a full reload is ~170 small requests
+ExecStart=/opt/govdata-imm/run.sh lfs
 # Only reached when every source succeeded (run.py exits 1 if any failed): monitoring reads this file's age.
 ExecStartPost=/usr/bin/touch /var/lib/govdata-imm/last-ok
 Nice=10
