@@ -1,6 +1,6 @@
 <?php
 /**
- * Immigration pages: seven WordPress page templates (publictech-terminal/page-templates/template-immigration*.php)
+ * Immigration pages: eight WordPress page templates (publictech-terminal/page-templates/template-immigration*.php)
  * that the owner applies to ordinary Pages. Every figure is precomputed on govdata-serving by
  * database/immigration/govdata_imm/imm_pages.py (`run.py imm-pages`, and after each immigration, Parliament or
  * monthly country load) into grantconts.imm_report; this class only reads those JSON payloads (read-only
@@ -27,6 +27,7 @@ final class Immigration_Pages {
 		'express_entry'  => 'page-templates/template-immigration-express-entry.php',
 		'law_parliament' => 'page-templates/template-immigration-law.php',
 		'jobs'           => 'page-templates/template-immigration-jobs.php',
+		'asylum'         => 'page-templates/template-immigration-asylum.php',
 	];
 
 	/** Payloads are rebuilt on the database host when the data reloads; a page reads at most a 6-hour-old copy. */

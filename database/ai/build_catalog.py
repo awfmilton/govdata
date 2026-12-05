@@ -65,7 +65,10 @@ DESCRIPTIONS = {
                  "1964-1979 from source_key 'mp22_1966_1979' (grain year). There is no grain=year data for permanent residents after "
                  '2015. Categories (cat_main: Economic, Sponsored Family, Resettled Refugee & Protected Person in Canada, All Other '
                  'Immigration) are breakdown rows. Study and work permits: grain month from 2015 (sum months for a year); '
-                 'year-end holders (*_holders_dec31): grain year from 2000.'),
+                 'year-end holders (*_holders_dec31): grain year from 2000. Asylum claimants: source_key \'ircc_asylum_pt_office\', '
+                 "population 'asylum_claimants', grain month from January 2015, by province (where the claim was made) and "
+                 "cat_main = type of office (Airport, Border = land port of entry, Inland, Other Offices); every row is a breakdown, "
+                 'so SUM all rows for a national total; values rounded to 5, counts 1-4 suppressed (value NULL).'),
     'imm_lfs': ('Labour Force Survey (Statistics Canada table 14-10-0471-01), Canada, monthly from March 2006: employment, population, '
                 'labour force, unemployment and rates by immigrant status and age group. Columns: ref_month (DATE, the last month of a '
                 'three-month moving average, not seasonally adjusted), geo (always Canada), status (Total population, Landed immigrants, '
@@ -78,6 +81,23 @@ DESCRIPTIONS = {
     'imm_country_iso': 'Countries: name, ISO codes, slug used by govdata country pages.',
     'aid_sria': ('Global Affairs Canada Statistical Report on International Assistance: CAD by country (country_id) and fiscal '
                  'year (fy_start), fiscal years 2000-2016 ONLY. For later years use cty_oda (USD) or aid_hpds (CAD).'),
+    'imm_asylum': ('The asylum system, from official web tables and files (one row per published value). source_key: '
+                   "'ircc_rcmp' (series 'interceptions': people intercepted by the RCMP between ports of entry, grain month from "
+                   "January 2017, dim = province or 'Total'; page = '2017'..'2025' for IRCC's archived yearly pages, 'current' for its "
+                   "current page; use page 'current' where it has the month, else the yearly page); 'irb_volume' (grain month, "
+                   'series rpd_intake, rpd_finalized, rpd_pending, rad_filed, rad_finalized, rad_pending: Immigration and Refugee Board '
+                   "monthly volumes, from October 2024); 'irb_rad' (grain year from 2013, Refugee Appeal Division: series filed, "
+                   'dismissed_*, allowed_*, finalized, pending; dim \'\' = national, else Eastern/Central/Western; note = partial '
+                   "period); 'irb_ibc' (grain quarter from 2017, refugee claims by irregular border crossers: series intake, accepted, "
+                   "rejected, abandoned, withdrawn_other, finalized, pending); 'cbsa_removals' (enforced removals: series by_region "
+                   "or by_inadmissibility, dim = region or type, e.g. 'Non compliance (s. 41) – refugee claimants', 'Grand total'; "
+                   "grain year from 2020, grain month for the current year); 'pa_transfers' (Public Accounts transfer payments of "
+                   'IRCC for asylum claimants: series = payment description, e.g. Grant for the Interim Housing Assistance Program, '
+                   "grain fiscal_year, ref_period = 1 April of the first year, value in dollars); 'infobase_spending' (actual "
+                   "program spending in dollars by fiscal year: series 'IRCC: Asylum', 'IRB: Refugee Protection Decisions', 'IRB: "
+                   "Refugee Appeal Decisions', 'CBSA: Removals', and programs to 2017-18). value NULL with suppressed = 1 is a small "
+                   'count the publisher shows as --.'),
+    'imm_asylum_revisions': 'Every value in imm_asylum that a publisher later changed: old and new value, and when the change was seen.',
     'irb_rpd_claims': 'Refugee protection claims at the Immigration and Refugee Board, by country of alleged persecution and year (2013 on): referred, accepted, rejected, abandoned, withdrawn, pending.',
     'cty_oda': ("Canada's official development assistance to each recipient country (OECD DAC2a), 1960-2024, USD millions "
                 '(usd_millions). measure: 240 = gross ODA, 206 = net ODA disbursements, 201 = ODA grants, 216 = humanitarian aid, '

@@ -37,3 +37,6 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON grantconts.aid_sria            TO 'imm_l
 GRANT SELECT, INSERT, UPDATE, DELETE ON grantconts.aid_sria_sources    TO 'imm_load'@'localhost';
 GRANT SELECT, INSERT, UPDATE, DELETE ON grantconts.aid_sria_recipients TO 'imm_load'@'localhost';
 GRANT SELECT, INSERT, UPDATE, DELETE ON grantconts.irb_rpd_claims      TO 'imm_load'@'localhost';
+-- Asylum seekers page (govdata_imm/asylum.py); the tables are created by root from asylum.SCHEMA
+GRANT SELECT, INSERT, UPDATE ON grantconts.imm_asylum                TO 'imm_load'@'localhost';
+GRANT SELECT, INSERT ON grantconts.imm_asylum_revisions              TO 'imm_load'@'localhost';

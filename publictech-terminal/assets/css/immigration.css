@@ -45,3 +45,9 @@
 .pt-imm-tip { position: absolute; z-index: 3; pointer-events: none; background: var(--bg-2); color: var(--ink-1); border: 1px solid var(--line-2); padding: 6px 8px; font-size: 11px; line-height: 1.5; max-width: 240px; }
 .pt-imm-tip i { display: inline-block; width: 10px; height: 3px; margin-right: 6px; vertical-align: 3px; }
 @media (max-width: 600px) { .pt-jobs .hd .meta { display: none; } }
+
+/* Asylum seekers (template-immigration-asylum.php) */
+.pt-asy-steps { padding-left: 20px; margin-bottom: 8px; }
+.pt-asy-steps li { margin-bottom: 4px; }
+.pt-asy-toggle { margin: 4px 0 6px; }
+.pt-asy .pt-cty-table th { white-space: normal; min-width: 70px; }

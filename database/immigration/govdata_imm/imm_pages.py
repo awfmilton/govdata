@@ -12,6 +12,10 @@
                   of the immigration acts and regulations (Justice Laws)
   jobs            employment by immigrant status and age (Labour Force Survey, Statistics Canada 14-10-0471-01, 2006
                   on): trends, and each group's change split into population and employment-rate effects
+  asylum          the asylum system end to end: claimants by office type and province (IRCC open data, 2015 on), RCMP
+                  interceptions between ports of entry (2017 on), Refugee Protection Division volumes and outcomes,
+                  outcomes for people who crossed between ports of entry, Refugee Appeal Division appeals, CBSA
+                  removals, and federal spending (Public Accounts transfer payments, GC InfoBase program spending)
 
 Like report.py, everything a page shows is computed here from the loaded tables, so the site only formats numbers,
 and each payload says which source and which date it rests on. Built by `run.py imm-pages`, and after every load
@@ -25,7 +29,7 @@ from datetime import date, datetime, timezone
 
 from . import report
 
-KEYS = ('overview', 'pr_countries', 'temporary', 'refugee_claims', 'express_entry', 'law_parliament', 'jobs')
+KEYS = ('overview', 'pr_countries', 'temporary', 'refugee_claims', 'express_entry', 'law_parliament', 'jobs', 'asylum')
 
 NATIONAL = report.NATIONAL
 PROGRAMS = {'study': 'Study permits', 'tfwp': 'Temporary Foreign Worker Program', 'imp': 'International Mobility Program',
@@ -630,6 +634,242 @@ def jobs_payload(cur) -> dict:
     }
 
 
+# ── asylum (claims, interceptions, IRB, appeals, removals, spending) ─────────
+
+ASYLUM_SRC = 'ircc_asylum_pt_office'
+OFFICES = ['Airport', 'Border', 'Inland', 'Other Offices']
+STCA_PROTOCOL = '2023-03-25'     # Additional Protocol to the Safe Third Country Agreement in force, 00:01 EDT
+ASYLUM_PAGES = {
+    'ircc_rcmp': ['Asylum claims (asylum claimants processed, RCMP interceptions)', 'Immigration, Refugees and Citizenship Canada',
+                  'https://www.canada.ca/en/immigration-refugees-citizenship/corporate/reports-statistics/statistics-open-data/immigration-stats/asylum-claims.html'],
+    'irb_volume': ['Volume reports (refugee protection claims and refugee appeals by month)', 'Immigration and Refugee Board of Canada',
+                   'https://www.irb-cisr.gc.ca/en/statistics/Pages/volume-reports.aspx'],
+    'irb_ibc': ['Irregular border crosser statistics', 'Immigration and Refugee Board of Canada',
+                'https://www.irb-cisr.gc.ca/en/statistics/Pages/Irregular-border-crosser-statistics.aspx'],
+    'irb_rad': ['Refugee appeals statistics (appeals by region)', 'Immigration and Refugee Board of Canada',
+                'https://www.irb-cisr.gc.ca/en/statistics/appeals/Pages/index.aspx'],
+    'cbsa_removals': ['Removals program statistics', 'Canada Border Services Agency',
+                      'https://www.cbsa-asfc.gc.ca/agency-agence/reports-rapports/security-securite/removals-renvois-eng.html'],
+    'pa_transfers': ['Transfer payments as per the Public Accounts of Canada', 'Public Services and Procurement Canada',
+                     'https://open.canada.ca/data/en/dataset/2c408900-c540-4a98-994e-06465b15c27a'],
+    'infobase_spending': ['GC InfoBase: Federal Programs, actual and planned spending', 'Treasury Board of Canada Secretariat',
+                          'https://open.canada.ca/data/en/dataset/a35cf382-690c-4221-a971-cf0fd189a46f'],
+}
+# Licence of each source, as its publisher states it (shown on the page).
+ASYLUM_LICENCE = {
+    ASYLUM_SRC: 'Open Government Licence – Canada',
+    'ircc_rcmp': 'Canada.ca terms (non-commercial reproduction); the page is a resource of the open-data record "Asylum Claimants – Monthly IRCC Updates" (Open Government Licence – Canada)',
+    'irb_volume': 'IRB terms and conditions (non-commercial reproduction)',
+    'irb_ibc': 'IRB terms and conditions (non-commercial reproduction)',
+    'irb_rad': 'IRB terms and conditions (non-commercial reproduction)',
+    'irb_rpd': 'IRB terms and conditions (non-commercial reproduction); the same decisions are open data under the Open Government Licence – Canada',
+    'cbsa_removals': 'Canada.ca terms (non-commercial reproduction)',
+    'pa_transfers': 'Open Government Licence – Canada',
+    'infobase_spending': 'Open Government Licence – Canada',
+}
+
+
+def _asylum_rows(cur, key: str, series: str | None = None, grain: str | None = None) -> list:
+    q, args = 'SELECT page, series, dim, grain, ref_period, value, suppressed, note FROM imm_asylum WHERE source_key = %s', [key]
+    if series:
+        q += ' AND series = %s'
+        args.append(series)
+    if grain:
+        q += ' AND grain = %s'
+        args.append(grain)
+    cur.execute(q + ' ORDER BY ref_period', args)
+    return [(pg, se, dm, gr, rp, None if v is None else float(v), int(sp), nt) for pg, se, dm, gr, rp, v, sp, nt in cur.fetchall()]
+
+
+def _ym(d) -> str:
+    return d.isoformat()[:7]
+
+
+def _int(v):
+    return None if v is None else int(round(v))
+
+
+def asylum_claims(cur) -> dict | None:
+    """IRCC asylum claimants by month, office type and province: sums of IRCC's rounded cells (a cell of 1-4 counts 0)."""
+    cur.execute("SELECT ref_period, province, cat_main, value, suppressed FROM imm_fact WHERE source_key = %s ORDER BY ref_period",
+                (ASYLUM_SRC,))
+    rows = cur.fetchall()
+    if not rows:
+        return None
+    months = sorted({_ym(r[0]) for r in rows})
+    idx = {m: i for i, m in enumerate(months)}
+    offices = [o for o in OFFICES if any(r[2] == o for r in rows)] + sorted({r[2] for r in rows if r[2] not in OFFICES and r[2]})
+    by_office = {o: [0] * len(months) for o in offices}
+    prov = defaultdict(lambda: defaultdict(lambda: defaultdict(int)))      # province -> year -> office -> value
+    suppressed = defaultdict(int)
+    for ref, pv, off, v, sp in rows:
+        if sp:
+            suppressed[ref.year] += 1
+            continue
+        by_office[off][idx[_ym(ref)]] += int(v or 0)
+        prov[pv or 'Not stated'][ref.year][off] += int(v or 0)
+    nmon = defaultdict(int)
+    for m in months:
+        nmon[int(m[:4])] += 1
+    years = []
+    for y in sorted(nmon):
+        vals = {o: sum(by_office[o][idx[m]] for m in months if m.startswith(str(y))) for o in offices}
+        years.append({'year': y, 'months': nmon[y], 'offices': vals, 'total': sum(vals.values()), 'suppressed_cells': suppressed[y]})
+    provinces = []
+    for pv, by_y in prov.items():
+        provinces.append({'name': pv, 'years': {str(y): dict(v) for y, v in sorted(by_y.items())}})
+    provinces.sort(key=lambda p: -sum(sum(v.values()) for v in p['years'].values()))
+    return {'months': months, 'offices': offices, 'monthly': by_office, 'years': years, 'provinces': provinces,
+            'latest': months[-1], 'first': months[0]}
+
+
+def asylum_payload(cur) -> dict:
+    """Every chart on the Asylum seekers page, from imm_fact (IRCC claimants), imm_asylum and irb_rpd_claims."""
+    out = {'available': False}
+    claims = asylum_claims(cur)
+    cur.execute("SHOW TABLES LIKE 'imm_asylum'")
+    have_tbl = bool(cur.fetchone())
+    if not claims and not have_tbl:
+        return out
+    out.update(available=True, claims=claims, stca_protocol=STCA_PROTOCOL)
+
+    if have_tbl:
+        # RCMP interceptions: the current page (last 37 months) is the authority for the months it shows; earlier
+        # months come from the archived yearly pages. Where both show a month, differences are counted and listed.
+        rc = _asylum_rows(cur, 'ircc_rcmp', 'interceptions')
+        cur_pg = {(r[2], _ym(r[4])): r for r in rc if r[0] == 'current' and r[3] == 'month'}
+        arch = {(r[2], _ym(r[4])): r for r in rc if r[0] != 'current' and r[3] == 'month'}
+        merged = dict(arch)
+        merged.update(cur_pg)
+        differ = sorted(f'{k[1]} {k[0]}: {arch[k][5]:g} on the {arch[k][0]} page, {cur_pg[k][5]:g} on the current page'
+                        for k in cur_pg if k in arch and (arch[k][5], arch[k][6]) != (cur_pg[k][5], cur_pg[k][6]))
+        rmonths = sorted({k[1] for k in merged})
+        dims = sorted({k[0] for k in merged if k[0] != 'Total'}, key=lambda d: -sum((merged[(d, m)][5] or 0) for m in rmonths if (d, m) in merged))
+
+        def col(d):
+            return [None if (d, m) not in merged else ([merged[(d, m)][5], merged[(d, m)][6]]) for m in rmonths]
+        # Printed year totals against the sum of the printed monthly totals (the 2023 page differs by 8).
+        checks = []
+        for r in rc:
+            if r[3] == 'year' and r[2] == 'Total':
+                y = r[4].year
+                ms = sum((arch[('Total', m)][5] or 0) for m in rmonths if m.startswith(str(y)) and ('Total', m) in arch
+                         and arch[('Total', m)][0] == r[0])
+                if r[5] is not None and abs(ms - r[5]) > 0.5:
+                    checks.append(f'{y}: the months add up to {ms:g}; the printed total is {r[5]:g}')
+        out['rcmp'] = {'months': rmonths, 'total': col('Total'), 'provinces': {d: col(d) for d in dims},
+                       'differences': differ, 'total_checks': checks}
+
+        # IRB, Refugee Protection Division and Refugee Appeal Division, by month (volume reports).
+        vol = defaultdict(dict)
+        for r in _asylum_rows(cur, 'irb_volume'):
+            vol[_ym(r[4])][r[1]] = _int(r[5])
+        vm = sorted(vol)
+        out['irb_monthly'] = {'months': vm, **{k: [vol[m].get(k) for m in vm] for k in
+                              ('rpd_intake', 'rpd_finalized', 'rpd_pending', 'rad_filed', 'rad_finalized', 'rad_pending')}}
+
+        # Irregular border crossers at the RPD, by quarter.
+        q = defaultdict(dict)
+        qnote = {}
+        for r in _asylum_rows(cur, 'irb_ibc'):
+            k = r[4].isoformat()
+            q[k][r[1]] = None if r[6] else _int(r[5])
+            if r[7]:
+                qnote[k] = r[7]
+        out['ibc'] = {'columns': ['quarter', 'label'] + list(_IBC), 'rows': [
+            [k, qnote.get(k) or _qlabel(k)] + [q[k].get(c) for c in _IBC] for k in sorted(q)]}
+
+        # Refugee appeals, by year (national, and the IRB's three regions).
+        rad = defaultdict(dict)
+        rnote = {}
+        for r in _asylum_rows(cur, 'irb_rad'):
+            if r[2] == '':
+                rad[r[4].year][r[1]] = None if r[6] else _int(r[5])
+                if r[7]:
+                    rnote[r[4].year] = r[7]
+        out['rad'] = {'columns': ['year', 'period'] + list(_RAD), 'rows': [
+            [y, rnote.get(y)] + [rad[y].get(c) for c in _RAD] for y in sorted(rad)]}
+
+        # CBSA enforced removals, by type of inadmissibility: years, and months of the current year.
+        rem_y, rem_m = defaultdict(dict), defaultdict(dict)
+        types = []
+        for r in _asylum_rows(cur, 'cbsa_removals', 'by_inadmissibility'):
+            label = r[2].replace(' – ', ', ')      # the CBSA's label, with a comma for its dash (house style)
+            if label not in types and label != 'Grand total':
+                types.append(label)
+            (rem_y[r[4].year] if r[3] == 'year' else rem_m[_ym(r[4])])[label] = _int(r[5])
+        cur_year = max((int(m[:4]) for m in rem_m), default=None)
+        ytd_m = sorted(m for m in rem_m if int(m[:4]) == cur_year)
+        out['removals'] = {'types': types, 'years': [[y, [rem_y[y].get(t) for t in types], rem_y[y].get('Grand total')] for y in sorted(rem_y)],
+                           'months': [[m, [rem_m[m].get(t) for t in types], rem_m[m].get('Grand total')] for m in sorted(rem_m)],
+                           'current_year': cur_year, 'current_months': len(ytd_m),
+                           'current_total': [sum(rem_m[m].get(t) or 0 for m in ytd_m) for t in types]}
+
+        # Spending: Public Accounts transfer payments, and GC InfoBase actual spending by program.
+        tr = defaultdict(dict)
+        lines = []
+        for r in _asylum_rows(cur, 'pa_transfers'):
+            name = r[1]
+            if name not in lines:
+                lines.append(name)
+            tr[r[4].year][name] = round((r[5] or 0) / 1e6, 1)
+        prog = defaultdict(dict)
+        pnames = []
+        for r in _asylum_rows(cur, 'infobase_spending'):
+            if r[1] not in pnames:
+                pnames.append(r[1])
+            prog[r[1]][r[4].year] = round((r[5] or 0) / 1e6, 1)
+        # A line with no money in any year (a contribution authority that was never used) is left out.
+        lines = [n for n in lines if any(tr[y].get(n) for y in tr)]
+        from .asylum import INFOBASE_PROGRAMS
+        order = list(INFOBASE_PROGRAMS.values())
+        pnames.sort(key=lambda n: order.index(n) if n in order else len(order))
+        fy = sorted({y for y in tr if any(tr[y].get(n) for n in lines)} | {y for v in prog.values() for y in v})
+        out['spending'] = {'unit': 'millions of dollars', 'lines': lines, 'programs': pnames,
+                           'fiscal_years': [f'{y}-{(y + 1) % 100:02d}' for y in fy],
+                           'transfers': {n: [tr[y].get(n) for y in fy] for n in lines},
+                           'program_spending': {n: [prog[n].get(y) for y in fy] for n in pnames}}
+
+        cur.execute('SELECT source_key, COUNT(*) FROM imm_asylum_revisions GROUP BY 1')
+        out['revisions'] = dict(cur.fetchall())
+        cur.execute('SELECT source_key, MAX(fetched_at) FROM imm_asylum GROUP BY 1')
+        fetched = {k: _d(v) for k, v in cur.fetchall()}
+    else:
+        fetched = {}
+
+    # IRB, Refugee Protection Division, by year: the national rows the Refugee claims page uses (irb_rpd_claims).
+    cur.execute("SELECT year, period, referred, accepted, rejected, abandoned, withdrawn_other, finalized, pending, fetched_at "
+                "FROM irb_rpd_claims WHERE country_raw = 'Total' ORDER BY year")
+    rpd = cur.fetchall()
+    out['rpd'] = {'columns': ['year', 'period', 'referred', 'accepted', 'rejected', 'abandoned', 'withdrawn_other', 'finalized',
+                              'pending', 'complete'],
+                  'rows': [[y, p, *vals, (not p or 'December' in p)] for y, p, *vals, _f in rpd]}
+    if rpd:
+        fetched['irb_rpd'] = _d(max(r[-1] for r in rpd))
+
+    src = sources(cur, [ASYLUM_SRC])
+    for s_ in src:
+        s_.append(ASYLUM_LICENCE[ASYLUM_SRC])
+    if 'irb_rpd' in fetched:
+        src.append(['Refugee protection claims statistics', 'Immigration and Refugee Board of Canada', IRB_URL, fetched['irb_rpd'],
+                    'retrieved', ASYLUM_LICENCE['irb_rpd']])
+    for k, (title, pub, url) in ASYLUM_PAGES.items():
+        if k in fetched:
+            src.append([title, pub, url, fetched[k], 'retrieved', ASYLUM_LICENCE[k]])
+    out['sources'] = src
+    return out
+
+
+_IBC = ('intake', 'accepted', 'rejected', 'abandoned', 'withdrawn_other', 'finalized', 'pending')
+_RAD = ('filed', 'dismissed_no_jurisdiction', 'dismissed_not_perfected', 'dismissed_withdrawn_abandoned_other',
+        'dismissed_confirmed_rpd', 'allowed_referred_back', 'allowed_substituted', 'finalized', 'pending')
+_QN = ['January to March', 'April to June', 'July to September', 'October to December']
+
+
+def _qlabel(iso: str) -> str:
+    return f'{_QN[(int(iso[5:7]) - 1) // 3]} {iso[:4]}'
+
+
 # ── build ───────────────────────────────────────────────────────────────────
 
 def build_all(cur) -> dict:
@@ -648,6 +888,7 @@ def build_all(cur) -> dict:
         'pr_countries': pr_countries_payload(cur, C, pr),
         'temporary': temp, 'refugee_claims': refugee, 'express_entry': ee, 'law_parliament': law,
         'jobs': jobs_payload(cur),
+        'asylum': asylum_payload(cur),
     }
     sizes = {}
     for key in KEYS:

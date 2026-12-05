@@ -388,6 +388,19 @@
       "population": "imp_holders_dec31",
       "country_basis": "citizenship",
       "may_create": "groups"
+    },
+    {
+      "key": "ircc_asylum_pt_office",
+      "parser": "ircc_odp",
+      "grain": "month",
+      "publisher": "Immigration, Refugees and Citizenship Canada",
+      "title": "Canada - Asylum Claimants by Claim Office Type, Province / Territory of Claim and Claim Month (2015+)",
+      "url": "https://www.ircc.canada.ca/opendata-donneesouvertes/data/ODP-Asylum-PT_OfficeType.csv",
+      "landing": "https://open.canada.ca/data/en/dataset/b6cbcf4d-f763-4924-a2fb-8cc4a06e3de4",
+      "detect": "ckan",
+      "detect_ref": "b6cbcf4d-f763-4924-a2fb-8cc4a06e3de4",
+      "population": "asylum_claimants",
+      "coverage_note": "Asylum claimants by the month the claim was made, the province or territory where it was made, and the type of office (Airport, Border = land port of entry, Inland, Other Offices). cat_main holds the office type."
     }
   ]
 }

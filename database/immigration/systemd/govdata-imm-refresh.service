@@ -9,6 +9,9 @@ Type=oneshot
 ExecStart=/opt/govdata-imm/run.sh refresh
 # Labour Force Survey by immigrant status (14-10-0471-01, monthly release): a full reload is ~170 small requests
 ExecStart=/opt/govdata-imm/run.sh lfs
+# Asylum system tables that are not IRCC open-data files (RCMP interceptions, IRB volumes/appeals/irregular crossers,
+# CBSA removals, Public Accounts and GC InfoBase spending): about 16 small downloads; unchanged values are no-ops
+ExecStart=/opt/govdata-imm/run.sh asylum
 # Only reached when every source succeeded (run.py exits 1 if any failed): monitoring reads this file's age.
 ExecStartPost=/usr/bin/touch /var/lib/govdata-imm/last-ok
 Nice=10

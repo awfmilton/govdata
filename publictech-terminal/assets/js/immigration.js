@@ -29,17 +29,25 @@
 	function num(v) { return v === null || v === undefined ? '—' : fmtInt(v); }
 	function $(id) { return document.getElementById(id); }
 
-	/* Stacked vertical bars: rows [[label, [v0, v1, ...]]], names [..]; a 1px surface gap between segments. */
-	function stacked(host, rows, names, colors) {
+	/* Stacked vertical bars: rows [[label, [v0, v1, ...]]], names [..]; a 1px surface gap between segments.
+	   o (optional): {ticks(domain, width): labels to print, tickfmt, tipfmt, yfmt, padding, tiplabel(label), grid}. */
+	function stacked(host, rows, names, colors, o) {
+		o = o || {};
 		var t = C.theme(), f = C.frame(host, { t: 10, r: 8, b: 22, l: 46 });
 		if (!rows.length) { host.innerHTML = '<div class="pt-cty-empty">No data</div>'; return; }
-		var x = d3.scaleBand().domain(rows.map(function (r) { return r[0]; })).range([f.m.l, f.W - f.m.r]).padding(0.18);
+		var x = d3.scaleBand().domain(rows.map(function (r) { return r[0]; })).range([f.m.l, f.W - f.m.r]).padding(o.padding === undefined ? 0.18 : o.padding);
 		var max = d3.max(rows, function (r) { return d3.sum(r[1]); }) || 1;
 		var y = d3.scaleLinear().domain([0, max]).nice().range([f.H - f.m.b, f.m.t]);
 		var every = Math.ceil(rows.length / Math.max(2, Math.floor((f.W - f.m.l) / 44)));
+		var tv = o.ticks ? o.ticks(x.domain(), f.W - f.m.l) : x.domain().filter(function (_, i) { return i % every === 0; });
 		var gx = f.svg.append('g').attr('transform', 'translate(0,' + (f.H - f.m.b) + ')')
-			.call(d3.axisBottom(x).tickValues(x.domain().filter(function (_, i) { return i % every === 0; })));
-		var gy = f.svg.append('g').attr('transform', 'translate(' + f.m.l + ',0)').call(d3.axisLeft(y).ticks(4).tickFormat(fmtShort));
+			.call(d3.axisBottom(x).tickValues(tv).tickFormat(o.tickfmt || null));
+		var gy = f.svg.append('g').attr('transform', 'translate(' + f.m.l + ',0)').call(d3.axisLeft(y).ticks(4).tickFormat(o.yfmt || fmtShort));
+		if (o.grid) {
+			f.svg.append('g').attr('transform', 'translate(' + f.m.l + ',0)').call(d3.axisLeft(y).ticks(4).tickSize(-(f.W - f.m.l - f.m.r)).tickFormat(''))
+				.call(function (g) { g.select('.domain').remove(); }).selectAll('line').attr('stroke', t.line).attr('opacity', 0.35);
+		}
+		var tip = o.tipfmt || fmtInt, tl = o.tiplabel || function (l) { return l; };
 		[gx, gy].forEach(function (a) { a.selectAll('text').attr('fill', t.ink2).style('font-size', '10px'); a.selectAll('path,line').attr('stroke', t.line); });
 		rows.forEach(function (r) {
 			var acc = 0;
@@ -49,7 +57,7 @@
 				acc += v;
 				f.svg.append('rect').attr('x', x(r[0])).attr('width', x.bandwidth()).attr('y', y1).attr('height', Math.max(0, y0 - y1 - 1))
 					.attr('fill', colors[i % colors.length])
-					.append('title').text(r[0] + ' · ' + names[i] + ': ' + fmtInt(v) + ' (total ' + fmtInt(d3.sum(r[1])) + ')');
+					.append('title').text(tl(r[0]) + ' · ' + names[i] + ': ' + tip(v) + ' (total ' + tip(d3.sum(r[1])) + ')');
 			});
 		});
 	}
@@ -526,10 +534,296 @@
 		sync(true);
 	}
 
+	/* ── asylum seekers (claims, RCMP interceptions, IRB, appeals, removals, spending) ─────────────── */
+	function asylum() {
+		var A = D.asylum || {};
+		if (!A.available) { return; }
+		var CL = A.claims || null, RC = A.rcmp || null, VOL = A.irb_monthly || null, RPD = A.rpd || {}, IBC = A.ibc || {},
+			RAD = A.rad || {}, REM = A.removals || null, SP = A.spending || null;
+		var FMON = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+		var st = { claims: 'year', prov: null, rcmp: 'Total', vol: 'flow' };
+		function mlabel(m) { return FMON[parseInt(m.slice(5, 7), 10) - 1] + ' ' + m.slice(0, 4); }
+		function text(id, v) { var el = $(id); if (el) { el.textContent = v; } }
+		function describe(host, v) { var sv = host.querySelector('svg'); if (sv) { sv.setAttribute('aria-label', v); } }
+		/* Year ticks for a band axis of 'YYYY-MM' (or 'YYYY Qn') labels: January (or Q1) of every n-th year. */
+		function yearTicks(dom, width) {
+			var firsts = dom.filter(function (l, i) { return i === 0 || l.slice(0, 4) !== dom[i - 1].slice(0, 4); });
+			var step = Math.max(1, Math.ceil(firsts.length / Math.max(2, Math.floor(width / 46))));
+			return firsts.filter(function (_, i) { return i % step === 0; });
+		}
+		function yearOnly(l) { return l.slice(0, 4); }
+		function money(v) { return v === null || v === undefined ? '' : '$' + d3.format(',.1f')(v) + 'M'; }
+		function moneyAxis(v) { return v >= 1000 ? '$' + d3.format('~g')(v / 1000) + 'B' : '$' + d3.format('~g')(v) + 'M'; }
+		function partial(y, months) { return months && months < 12 ? y + ' (to ' + FMON[months - 1].slice(0, 3) + ')' : String(y); }
+
+		/* 1. Claimants by type of office: per year, or per month. */
+		function drawClaims(host) {
+			if (!CL) { return; }
+			var p = palette(), offs = CL.offices, rows;
+			if (st.claims === 'year') {
+				rows = CL.years.map(function (y) { return [partial(y.year, y.months), offs.map(function (o) { return y.offices[o] || 0; })]; });
+				stacked(host, rows, offs, p, { grid: true });
+			} else {
+				rows = CL.months.map(function (m, i) { return [m, offs.map(function (o) { return CL.monthly[o][i] || 0; })]; });
+				stacked(host, rows, offs, p, { grid: true, padding: 0.08, ticks: yearTicks, tickfmt: yearOnly, tiplabel: mlabel });
+			}
+			legend($('ptAsyClaimsLegend'), offs, p);
+			var ly = CL.years[CL.years.length - 1];
+			describe(host, 'Asylum claimants by type of office, ' + (st.claims === 'year' ? 'per year' : 'per month') + ', ' + mlabel(CL.first) + ' to ' + mlabel(CL.latest) + '. ' +
+				CL.years.map(function (y) { return partial(y.year, y.months) + ': ' + fmtInt(y.total); }).join('; ') + '. Latest year: ' +
+				offs.map(function (o) { return o + ' ' + fmtInt(ly.offices[o] || 0); }).join(', ') + '.');
+		}
+
+		/* 2. Claimants by province or territory, for one year, split by type of office (horizontal bars). */
+		function provRows(year) {
+			var y = String(year), rows = [];
+			(CL.provinces || []).forEach(function (pv) {
+				var v = pv.years[y];
+				if (!v) { return; }
+				var vals = CL.offices.map(function (o) { return v[o] || 0; });
+				var tot = d3.sum(vals);
+				if (tot > 0) { rows.push({ name: pv.name, vals: vals, total: tot }); }
+			});
+			return rows.sort(function (a, b) { return b.total - a.total; });
+		}
+		function drawProv(host) {
+			if (!CL) { return; }
+			var year = st.prov || CL.years[CL.years.length - 1].year, rows = provRows(year), p = palette(), t = C.theme();
+			var narrow = host.clientWidth < 480, lw = narrow ? 104 : 170, rowH = narrow ? 28 : 24;
+			host.style.height = (rows.length * rowH + 40) + 'px';
+			var f = C.frame(host, { t: 8, r: 70, b: 26, l: lw });
+			if (!rows.length) { host.innerHTML = '<div class="pt-cty-empty">No data</div>'; return; }
+			var x = d3.scaleLinear().domain([0, d3.max(rows, function (r) { return r.total; })]).nice(4).range([f.m.l, f.W - f.m.r]);
+			var y = d3.scaleBand().domain(rows.map(function (r) { return r.name; })).range([f.m.t, f.H - f.m.b]).padding(0.25);
+			var ax = f.svg.append('g').attr('transform', 'translate(0,' + (f.H - f.m.b) + ')').call(d3.axisBottom(x).ticks(Math.max(2, Math.floor((f.W - lw - 70) / 70))).tickFormat(fmtShort));
+			ax.selectAll('text').attr('fill', t.ink2).style('font-size', '10px'); ax.selectAll('path,line').attr('stroke', t.line);
+			rows.forEach(function (r) {
+				var acc = 0;
+				var words = r.name.split(' '), lines = [r.name];
+				if (r.name.length * 5.8 > lw - 10 && words.length > 1) { var h = Math.ceil(words.length / 2); lines = [words.slice(0, h).join(' '), words.slice(h).join(' ')]; }
+				var lt = f.svg.append('text').attr('x', f.m.l - 6).attr('y', y(r.name) + y.bandwidth() / 2 + 3.5 - (lines.length - 1) * 5.5).attr('text-anchor', 'end').attr('fill', t.ink1).style('font-size', '10.5px');
+				lines.forEach(function (ln, i) { lt.append('tspan').attr('x', f.m.l - 6).attr('dy', i ? 11 : 0).text(ln); });
+				r.vals.forEach(function (v, i) {
+					if (!v) { return; }
+					f.svg.append('rect').attr('x', x(acc)).attr('y', y(r.name)).attr('width', Math.max(1, x(acc + v) - x(acc) - 1)).attr('height', y.bandwidth()).attr('fill', p[i % p.length])
+						.append('title').text(r.name + ' · ' + CL.offices[i] + ': ' + fmtInt(v));
+					acc += v;
+				});
+				f.svg.append('text').attr('x', x(r.total) + 4).attr('y', y(r.name) + y.bandwidth() / 2 + 3.5).attr('fill', t.ink1).style('font-size', '10.5px').text(fmtInt(r.total));
+			});
+			var yr = CL.years.filter(function (z) { return z.year === +year; })[0] || {};
+			text('ptAsyProvTitle', 'Asylum claimants by province or territory where the claim was made, ' + (yr.months && yr.months < 12 ? 'January to ' + FMON[yr.months - 1] + ' ' : '') + year);
+			describe(host, 'Asylum claimants by province or territory, ' + year + '. ' + rows.map(function (r) { return r.name + ' ' + fmtInt(r.total); }).join('; ') + '.');
+		}
+		function provCsv() {
+			var year = st.prov || CL.years[CL.years.length - 1].year, rows = provRows(year);
+			var head = ['Province or territory'].concat(CL.offices).concat(['Total']);
+			var body = rows.map(function (r) { return [r.name].concat(r.vals).concat([r.total]); });
+			download('asylum-claimants-by-province-' + year + '.csv', [head].concat(body),
+				'Source: IRCC, Asylum Claimants by Claim Office Type, Province / Territory of Claim and Claim Month (open data, Open Government Licence - Canada). Sums of IRCC figures rounded to the nearest 5; counts of 1 to 4 are not published and count as 0.');
+		}
+
+		/* 3. RCMP interceptions per month, with the Safe Third Country Agreement protocol date marked. */
+		function drawRcmp(host) {
+			if (!RC) { return; }
+			var t = C.theme(), col = st.rcmp === 'Total' ? RC.total : RC.provinces[st.rcmp] || [];
+			var vals = RC.months.map(function (m, i) { var c = col[i]; return [ym(m), c && !c[1] ? c[0] : null]; });
+			var mk = ym(A.stca_protocol || '2023-03-25') + (parseInt((A.stca_protocol || '2023-03-25').slice(8, 10), 10) - 1) / 365;
+			C.lineChart(host, [{ name: st.rcmp === 'Total' ? 'Canada' : st.rcmp, color: palette()[0], values: vals }],
+				{ xtip: ymLabel, gap: 0.09, markers: [mk], xfmt: function (v) { return Math.abs(v - Math.round(v)) < 0.02 ? String(Math.round(v)) : ymLabel(v); } });
+			var svg = host.querySelector('svg'), pts = vals.filter(function (v) { return v[1] !== null; });
+			if (svg && pts.length) {
+				var W = host.clientWidth || 600, x = d3.scaleLinear().domain(d3.extent(pts, function (v) { return v[0]; })).range([54, W - 14]);
+				if (mk >= x.domain()[0] && mk <= x.domain()[1]) {
+					var right = x(mk) < W * 0.6, lbl = W < 480 ? ['STCA protocol', '25 March 2023'] : ['Additional Protocol to the Safe Third', 'Country Agreement, 25 March 2023'];
+					var tx = d3.select(svg).append('text').attr('x', x(mk) + (right ? 5 : -5)).attr('y', 24).attr('text-anchor', right ? 'start' : 'end').attr('fill', t.ink2).style('font-size', '10px');
+					lbl.forEach(function (ln, i) { tx.append('tspan').attr('x', x(mk) + (right ? 5 : -5)).attr('dy', i ? 12 : 0).text(ln); });
+				}
+			}
+			var last = pts[pts.length - 1];
+			describe(host, 'People intercepted by the RCMP between ports of entry, ' + (st.rcmp === 'Total' ? 'Canada' : st.rcmp) + ', per month, ' + mlabel(RC.months[0]) + ' to ' + mlabel(RC.months[RC.months.length - 1]) +
+				'. Highest month: ' + (function () { var b = pts.reduce(function (a, v) { return v[1] > a[1] ? v : a; }, pts[0] || [0, 0]); return ymLabel(b[0]) + ' ' + fmtInt(b[1]); })() +
+				(last ? '. Latest: ' + ymLabel(last[0]) + ' ' + fmtInt(last[1]) : '') + '. Marked: Additional Protocol to the Safe Third Country Agreement in force, 25 March 2023.');
+		}
+
+		/* 4. IRB Refugee Protection Division: finalized by outcome per year; received, finalized and pending per month. */
+		var RPD_OUT = [['Accepted', 3], ['Rejected', 4], ['Abandoned', 5], ['Withdrawn and other', 6]];
+		function drawRpd(host) {
+			var full = (RPD.rows || []).filter(function (r) { return r[9]; }), p = palette();
+			var cols = [p[0], p[1], p[3], p[5]];      // neutral: no outcome is drawn as good or bad
+			stacked(host, full.map(function (r) { return [String(r[0]), RPD_OUT.map(function (o) { return r[o[1]] || 0; })]; }), RPD_OUT.map(function (o) { return o[0]; }), cols, { grid: true });
+			legend($('ptAsyRpdLegend'), RPD_OUT.map(function (o) { return o[0]; }), cols);
+			if (full.length) {
+				text('ptAsyRpdSub', 'Claims finalized by outcome, per year, ' + full[0][0] + ' to ' + full[full.length - 1][0]);
+				describe(host, 'Refugee Protection Division, claims finalized by outcome per year. ' + full.map(function (r) {
+					return r[0] + ': ' + RPD_OUT.map(function (o) { return o[0].toLowerCase() + ' ' + fmtInt(r[o[1]] || 0); }).join(', '); }).join('; ') + '.');
+			}
+		}
+		function drawVol(host) {
+			if (!VOL || !VOL.months || !VOL.months.length) { host.innerHTML = '<div class="pt-cty-empty">No data</div>'; return; }
+			var p = palette(), xs = VOL.months.map(ym), opts = { xtip: ymLabel, gap: 0.09, xfmt: function (v) { return ymLabel(v); } };
+			var ser = st.vol === 'pending'
+				? [{ name: 'Pending at end of month', color: p[3], values: xs.map(function (x, i) { return [x, VOL.rpd_pending[i]]; }) }]
+				: [{ name: 'Received', color: p[0], values: xs.map(function (x, i) { return [x, VOL.rpd_intake[i]]; }) },
+					{ name: 'Finalized', color: p[1], values: xs.map(function (x, i) { return [x, VOL.rpd_finalized[i]]; }) }];
+			C.lineChart(host, ser, opts);
+			var a = mlabel(VOL.months[0]), b = mlabel(VOL.months[VOL.months.length - 1]);
+			text('ptAsyVolSub', (st.vol === 'pending' ? 'Claims pending at the end of each month, ' : 'Claims received and finalized, per month, ') + a + ' to ' + b);
+			describe(host, 'Refugee Protection Division, ' + a + ' to ' + b + '. ' + ser.map(function (s) { var l = s.values[s.values.length - 1]; return s.name + ', latest month: ' + fmtInt(l[1]); }).join('; ') + '.');
+		}
+
+		/* 5. Irregular border crossers: RPD outcomes per quarter. */
+		var IBC_OUT = [['Accepted', 3], ['Rejected', 4], ['Abandoned', 5], ['Withdrawn and other', 6]];
+		function qlabel(r) { return r[0].slice(0, 4) + ' Q' + (Math.floor((parseInt(r[0].slice(5, 7), 10) - 1) / 3) + 1); }
+		function drawIbc(host) {
+			var rows = IBC.rows || [], p = palette(), cols = [p[0], p[1], p[3], p[5]];
+			stacked(host, rows.map(function (r) { return [qlabel(r), IBC_OUT.map(function (o) { return r[o[1]] || 0; })]; }), IBC_OUT.map(function (o) { return o[0]; }), cols,
+				{ grid: true, padding: 0.12, ticks: yearTicks, tickfmt: yearOnly });
+			legend($('ptAsyIbcLegend'), IBC_OUT.map(function (o) { return o[0]; }), cols);
+			describe(host, 'Refugee Protection Division outcomes for irregular border crossers, per quarter, ' + (rows.length ? rows[0][1] + ' to ' + rows[rows.length - 1][1] : '') + '. Totals finalized: ' +
+				IBC_OUT.map(function (o) { return o[0].toLowerCase() + ' ' + fmtInt(d3.sum(rows, function (r) { return r[o[1]] || 0; })); }).join(', ') + '.');
+		}
+
+		/* 6. Refugee Appeal Division: decided by outcome per year. Row: [year, period, filed, no_juris, not_perfected, withdrawn_other, confirmed, referred_back, substituted, finalized, pending] */
+		var RAD_OUT = ['Decision confirmed', 'Decision substituted', 'Sent back', 'Ended without a decision on the merits'];
+		function drawRad(host) {
+			var rows = RAD.rows || [], p = palette(), cols = [p[1], p[0], p[3], p[5]];
+			stacked(host, rows.map(function (r) {
+				var mon = r[1] ? FMON.indexOf((r[1].match(/to (\w+)/) || [])[1]) + 1 : 0;
+				return [partial(r[0], mon || 12), [r[6] || 0, r[8] || 0, r[7] || 0, (r[3] || 0) + (r[4] || 0) + (r[5] || 0)]];
+			}), RAD_OUT, cols, { grid: true });
+			legend($('ptAsyRadLegend'), RAD_OUT, cols);
+			describe(host, 'Refugee Appeal Division, appeals finalized by outcome per year. ' + rows.map(function (r) {
+				return r[0] + ': confirmed ' + fmtInt(r[6] || 0) + ', substituted ' + fmtInt(r[8] || 0) + ', sent back ' + fmtInt(r[7] || 0); }).join('; ') + '.');
+		}
+
+		/* 7. CBSA removals by type of inadmissibility per year (the current year partial). */
+		function remRows() {
+			var rows = REM.years.map(function (r) { return [String(r[0]), r[1].map(function (v) { return v || 0; })]; });
+			if (REM.current_year && REM.current_months && !REM.years.some(function (r) { return r[0] === REM.current_year; })) {
+				rows.push([partial(REM.current_year, REM.current_months), REM.current_total]);
+			}
+			return rows;
+		}
+		function drawRem(host) {
+			if (!REM) { return; }
+			var p = palette(), cols = [p[1], p[5], p[0], p[3], p[2]], rows = remRows();
+			stacked(host, rows, REM.types, cols, { grid: true });
+			legend($('ptAsyRemLegend'), REM.types, cols);
+			describe(host, 'Removals enforced by the CBSA by type of inadmissibility, per year. ' + rows.map(function (r) { return r[0] + ': ' + REM.types.map(function (tp, i) { return tp + ' ' + fmtInt(r[1][i]); }).join(', '); }).join('; ') + '.');
+		}
+
+		/* 8. Spending: Public Accounts transfer payments (stacked), and program spending (lines). Millions of dollars. */
+		function drawTp(host) {
+			if (!SP) { return; }
+			var p = palette(), cols = [p[0], p[1], p[3], p[2], p[4]];
+			var rows = SP.fiscal_years.map(function (fy, i) { return [fy, SP.lines.map(function (l) { return SP.transfers[l][i] || 0; })]; })
+				.filter(function (r) { return d3.sum(r[1]) > 0; });
+			var first = rows.length ? SP.fiscal_years.indexOf(rows[0][0]) : 0;
+			rows = SP.fiscal_years.slice(first).map(function (fy, i) { return [fy, SP.lines.map(function (l) { return SP.transfers[l][first + i] || 0; })]; });
+			stacked(host, rows, SP.lines, cols, { grid: true, yfmt: moneyAxis, tipfmt: money });
+			legend($('ptAsyTpLegend'), SP.lines, cols);
+			describe(host, 'IRCC transfer payments named for asylum claimants, millions of dollars, per fiscal year. ' + rows.map(function (r) { return r[0] + ': ' + money(d3.sum(r[1])); }).join('; ') + '.');
+		}
+		function drawProg(host) {
+			if (!SP) { return; }
+			var p = palette().concat([C.theme().ink3]), xs = SP.fiscal_years.map(function (fy) { return parseInt(fy.slice(0, 4), 10); });
+			var ser = SP.programs.map(function (n, i) { return { name: n, color: p[i % p.length], values: xs.map(function (x, j) { return [x, SP.program_spending[n][j]]; }) }; });
+			legend($('ptAsyProgLegend'), SP.programs, p);
+			C.lineChart(host, ser, { nolegend: true, yfmt: moneyAxis, tipfmt: money, xtip: function (v) { return v + '-' + String((v + 1) % 100).padStart(2, '0'); },
+				xfmt: function (v) { return v + '-' + String((v + 1) % 100).padStart(2, '0'); } });
+			describe(host, 'Actual spending by program, millions of dollars, per fiscal year. ' + ser.map(function (s) {
+				var v = s.values.filter(function (q) { return q[1] !== null && q[1] !== undefined; }); var l = v[v.length - 1];
+				return s.name + (l ? ', ' + l[0] + '-' + String((l[0] + 1) % 100).padStart(2, '0') + ': ' + money(l[1]) : ''); }).join('; ') + '.');
+		}
+
+		/* 9. One row per calendar year, every step; CSV. */
+		function summary() {
+			var years = {};
+			function put(y, k, v) { if (v === null || v === undefined) { return; } (years[y] = years[y] || {})[k] = v; }
+			if (CL) {
+				CL.years.forEach(function (y) {
+					put(y.year, 'claimants', y.total);
+					CL.offices.forEach(function (o) { put(y.year, o, y.offices[o] || 0); });
+					if (y.months < 12) { put(y.year, '_p', 'claimants to ' + FMON[y.months - 1]); }
+				});
+			}
+			if (RC) {
+				var by = {};
+				RC.months.forEach(function (m, i) { var c = RC.total[i]; if (c && !c[1]) { by[m.slice(0, 4)] = (by[m.slice(0, 4)] || 0) + c[0]; } });
+				Object.keys(by).forEach(function (y) { put(+y, 'rcmp', by[y]); });
+			}
+			(RPD.rows || []).forEach(function (r) { put(r[0], 'referred', r[2]); put(r[0], 'finalized', r[7]); put(r[0], 'pending', r[8]); });
+			(RAD.rows || []).forEach(function (r) { put(r[0], 'rad_filed', r[2]); put(r[0], 'rad_finalized', r[9]); });
+			if (REM) {
+				var ti = REM.types.indexOf('Non compliance (s. 41), refugee claimants');
+				REM.years.forEach(function (r) { put(r[0], 'removed', ti < 0 ? null : r[1][ti]); });
+				if (REM.current_year && ti >= 0) { put(REM.current_year, 'removed', REM.current_total[ti]); }
+			}
+			var cols = [['claimants', 'Asylum claimants (IRCC)']].concat((CL ? CL.offices : []).map(function (o) { return [o, 'of which ' + o]; }))
+				.concat([['rcmp', 'RCMP interceptions between ports of entry'], ['referred', 'Claims referred to the IRB'], ['finalized', 'IRB claims finalized'],
+					['pending', 'IRB claims pending at end of period'], ['rad_filed', 'Appeals filed (RAD)'], ['rad_finalized', 'Appeals finalized (RAD)'],
+					['removed', 'Removals of refugee claimants (CBSA, s. 41)']]);
+			var ys = Object.keys(years).map(Number).sort(function (a, b) { return b - a; });
+			return { cols: cols, rows: ys.map(function (y) { return [y].concat(cols.map(function (c) { return years[y][c[0]]; })); }), years: years };
+		}
+		function drawTable() {
+			var tb = $('ptAsyTable'); if (!tb) { return; }
+			var S = summary();
+			tb.tHead.innerHTML = '<tr><th>Year</th>' + S.cols.map(function (c) { return '<th>' + esc(c[1]) + '</th>'; }).join('') + '</tr>';
+			tb.tBodies[0].innerHTML = S.rows.map(function (r) {
+				return '<tr><td class="mono">' + esc(r[0]) + '</td>' + r.slice(1).map(function (v) { return '<td class="mono">' + (v === undefined ? '' : esc(fmtInt(v))) + '</td>'; }).join('') + '</tr>';
+			}).join('');
+		}
+		function download(name, rows, note) {
+			var q = function (v) { v = v === null || v === undefined ? '' : String(v); return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
+			var out = rows.map(function (r) { return r.map(q).join(','); }).join('\r\n') + '\r\n\r\n' + q(note) + '\r\n';
+			var a = document.createElement('a');
+			a.href = URL.createObjectURL(new Blob(['﻿' + out], { type: 'text/csv;charset=utf-8' }));
+			a.download = name;
+			document.body.appendChild(a); a.click();
+			setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 500);
+		}
+		function csv() {
+			var S = summary();
+			download('asylum-system-by-year.csv', [['Year'].concat(S.cols.map(function (c) { return c[1]; }))].concat(S.rows.map(function (r) { return r.map(function (v) { return v === undefined ? '' : v; }); })),
+				'Sources: IRCC open data (asylum claimants, rounded to 5, Open Government Licence - Canada); IRCC asylum claims pages (RCMP interceptions); Immigration and Refugee Board statistics; CBSA removals statistics. Each column counts a different thing and comes from a different publisher; the newest year is partial. Built by govdata.ca.');
+		}
+
+		[['ptAsyClaims', drawClaims], ['ptAsyProv', drawProv], ['ptAsyRcmp', drawRcmp], ['ptAsyRpd', drawRpd], ['ptAsyVol', drawVol],
+			['ptAsyIbc', drawIbc], ['ptAsyRad', drawRad], ['ptAsyRem', drawRem], ['ptAsyTp', drawTp], ['ptAsyProg', drawProg]].forEach(function (r) { C.mount($(r[0]), r[1]); });
+		document.querySelectorAll('[data-pt-asy-claims]').forEach(function (b) {
+			b.addEventListener('click', function () {
+				st.claims = b.getAttribute('data-pt-asy-claims');
+				document.querySelectorAll('[data-pt-asy-claims]').forEach(function (o) { var on = o === b; o.classList.toggle('on', on); o.setAttribute('aria-pressed', on ? 'true' : 'false'); });
+				text('ptAsyClaimsTitle', 'Asylum claimants by type of office, per ' + st.claims + ', ' + (st.claims === 'year' ? CL.first.slice(0, 4) + ' to ' + CL.latest.slice(0, 4) : mlabel(CL.first) + ' to ' + mlabel(CL.latest)));
+				drawClaims($('ptAsyClaims'));
+			});
+		});
+		document.querySelectorAll('[data-pt-asy-vol]').forEach(function (b) {
+			b.addEventListener('click', function () {
+				st.vol = b.getAttribute('data-pt-asy-vol');
+				document.querySelectorAll('[data-pt-asy-vol]').forEach(function (o) { var on = o === b; o.classList.toggle('on', on); o.setAttribute('aria-pressed', on ? 'true' : 'false'); });
+				drawVol($('ptAsyVol'));
+			});
+		});
+		if ($('ptAsyProvYear')) { $('ptAsyProvYear').addEventListener('change', function () { st.prov = +this.value; drawProv($('ptAsyProv')); }); }
+		if ($('ptAsyRcmpProv')) {
+			$('ptAsyRcmpProv').addEventListener('change', function () {
+				st.rcmp = this.value;
+				text('ptAsyRcmpTitle', 'People intercepted by the RCMP between ports of entry' + (st.rcmp === 'Total' ? '' : ', ' + st.rcmp) + ', per month, ' + mlabel(RC.months[0]) + ' to ' + mlabel(RC.months[RC.months.length - 1]));
+				drawRcmp($('ptAsyRcmp'));
+			});
+		}
+		if ($('ptAsyProvCsv')) { $('ptAsyProvCsv').addEventListener('click', provCsv); }
+		if ($('ptAsyCsv')) { $('ptAsyCsv').addEventListener('click', csv); }
+		drawTable();
+	}
+
 	function boot() {
 		filters();
 		({ overview: overview, pr_countries: prCountries, temporary: temporary, refugee_claims: refugees,
-			express_entry: expressEntry, law_parliament: law, jobs: jobs }[D.page] || function () {})();
+			express_entry: expressEntry, law_parliament: law, jobs: jobs, asylum: asylum }[D.page] || function () {})();
 	}
 	if (document.readyState === 'complete') { boot(); } else { window.addEventListener('load', boot); }
 })();

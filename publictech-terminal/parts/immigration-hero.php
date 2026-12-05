@@ -17,6 +17,7 @@ $pt_imm_nav = [
 	'pr_countries'   => __( 'Permanent residents by country', 'publictech-terminal' ),
 	'temporary'      => __( 'Students and workers', 'publictech-terminal' ),
 	'refugee_claims' => __( 'Refugee claims', 'publictech-terminal' ),
+	'asylum'         => __( 'Asylum seekers', 'publictech-terminal' ),
 	'express_entry'  => __( 'Express Entry', 'publictech-terminal' ),
 	'law_parliament' => __( 'Law and Parliament', 'publictech-terminal' ),
 	'jobs'           => __( 'Jobs by immigrant status', 'publictech-terminal' ),
