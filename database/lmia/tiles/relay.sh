@@ -1,4 +1,5 @@
 #!/bin/bash
+# MANUAL FALLBACK. The tiles are normally rebuilt by the web host itself (build-on-web.sh, weekly cron).
 # Rebuild and publish the LMIA map tiles, run from a machine that can get kôdex SSH leases for all three hosts
 # (no host holds another host's key, on purpose):
 #   govdata-serving  /var/lib/govdata-lmia/out/tiles  (run.py aggregate)  --pull-->  here

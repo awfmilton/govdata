@@ -1,4 +1,5 @@
 #!/bin/bash
+# MANUAL FALLBACK. Normally the web host runs the name check after its tile build (tiles/build-on-web.sh).
 # Sole-proprietor name check for employers the rule pass could not settle (run.py persons), run from a machine that
 # can get kôdex SSH leases (no host holds another host's key):
 #   govdata-serving out/person/person-in.jsonl ({"id","name"}: employer names as ESDC publishes them, nothing else)

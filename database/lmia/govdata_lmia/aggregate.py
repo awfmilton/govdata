@@ -112,12 +112,15 @@ def build(con, out_dir: Path, stream_con, log=print) -> dict:
     pts = open(pts_tmp, 'w', encoding='utf-8')
 
     cur.execute('DELETE FROM lmia_employer_report WHERE 0')   # privilege check before the long pass
+    cur.execute('DELETE FROM lmia_map_points')                 # map points: rebuilt (the web host builds its tiles from them)
     emp_sql = ('INSERT INTO lmia_employer_report (employer_id, slug, name_display, is_person, approved_positions, refused_positions, '
                'first_year, last_year, payload, built_at) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) ON DUPLICATE KEY UPDATE '
                'slug=VALUES(slug), name_display=VALUES(name_display), is_person=VALUES(is_person), approved_positions=VALUES(approved_positions), '
                'refused_positions=VALUES(refused_positions), first_year=VALUES(first_year), last_year=VALUES(last_year), '
                'payload=VALUES(payload), built_at=VALUES(built_at)')
     emp_batch = []
+    pt_batch = []
+    pt_sql = 'INSERT INTO lmia_map_points (employer_id, lng, lat, q, props, built_at) VALUES (%s,%s,%s,%s,%s,%s)'
 
     def flush_employer(eid, rows):
         name, person, numbered, ops = emps.get(eid, ('', None, 0, None))
@@ -186,13 +189,17 @@ def build(con, out_dir: Path, stream_con, log=print) -> dict:
         for (lat, lng, prec), p in points.items():
             props = {'e': eid, 'n': name[:120], 'q': prec}
             props.update({k: v for k, v in p.items() if v})
-            pts.write(json.dumps({'type': 'Feature', 'geometry': {'type': 'Point', 'coordinates': [float(lng), float(lat)]},
-                                  'properties': props}, separators=(',', ':'), ensure_ascii=False) + '\n')
+            pj = json.dumps(props, separators=(',', ':'), ensure_ascii=False)
+            pts.write('{"type":"Feature","geometry":{"type":"Point","coordinates":[%s,%s]},"properties":%s}\n' % (float(lng), float(lat), pj))
+            pt_batch.append((eid, lng, lat, prec, pj, now))
             counts['points'] += 1
         if len(emp_batch) >= 1000:
             cur2 = con.cursor()
             cur2.executemany(emp_sql, emp_batch)
             emp_batch.clear()
+        if len(pt_batch) >= 2000:
+            con.cursor().executemany(pt_sql, pt_batch)
+            pt_batch.clear()
 
     import pymysql.cursors
     sscur = stream_con.cursor(pymysql.cursors.SSCursor)
@@ -270,6 +277,9 @@ def build(con, out_dir: Path, stream_con, log=print) -> dict:
     if emp_batch:
         cur.executemany(emp_sql, emp_batch)
         emp_batch.clear()
+    if pt_batch:
+        cur.executemany(pt_sql, pt_batch)
+        pt_batch.clear()
     cur.execute('DELETE FROM lmia_employer_report WHERE built_at < %s', (now,))
     con.commit()
     pts.close()
@@ -358,7 +368,7 @@ def build(con, out_dir: Path, stream_con, log=print) -> dict:
             'top_nocs': [[k[0], k[1], (noc_title.get(k) or (0, ''))[1], a] for k, a in nocs],
             'employer_count': len(riding_emp.get(fed, {})),
         }))
-    cur.execute('DELETE FROM lmia_report')
+    cur.execute("DELETE FROM lmia_report WHERE report_key NOT LIKE 'noncompliant%'")
     cur.executemany('INSERT INTO lmia_report (report_key, payload, built_at) VALUES (%s,%s,%s)',
                     [(k, json.dumps(v, separators=(',', ':'), ensure_ascii=False, default=str), now) for k, v in reports])
     con.commit()

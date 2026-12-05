@@ -204,6 +204,11 @@ get_header();
 		</div>
 	</div>
 
+	<div class="panel corner" id="lmia-nc-link" style="margin-bottom:14px">
+		<div class="hd"><h3>◇ <?php esc_html_e( 'Employers found non-compliant', 'publictech-terminal' ); ?></h3><span class="meta"><?php esc_html_e( 'GOVERNMENT OF CANADA LIST', 'publictech-terminal' ); ?></span></div>
+		<div class="bd"><p class="pt-cty-note" style="margin:0"><?php esc_html_e( 'The Government of Canada also publishes the employers it found did not meet the programs\' conditions, with the reasons and penalties.', 'publictech-terminal' ); ?> <a href="<?php echo esc_url( Lmia_Pages::noncompliant_url() ); ?>"><?php esc_html_e( 'See the full list, with links to the employers\' LMIA pages', 'publictech-terminal' ); ?></a>.</p></div>
+	</div>
+
 	<?php require PUBLICTECH_TERMINAL_DIR . 'parts/lmia-notes.php'; ?>
 
 	<?php endif; ?>
