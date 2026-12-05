@@ -60,6 +60,32 @@ final class Lmia_Pages {
 		add_action( 'rest_api_init', [ $this, 'rest' ] );
 		add_filter( 'rest_pre_serve_request', [ $this, 'gzip_rest' ], 30, 4 );
 		add_action( 'init', [ $this, 'sitemaps' ], 20 );
+		add_filter( 'publictech_nc_page_key', [ $this, 'nc_page_key' ] );
+	}
+
+	/**
+	 * Pages showing IRCC's list of non-compliant employers (canada.ca terms: non-commercial use only):
+	 * /foreign-workers/non-compliant/ and every employer page with a non-compliance panel. Registering them makes
+	 * Access_Tiers::nc_notice() render the notice and keeps ads off (the ad plugin checks nc_page_key()).
+	 * Access_Tiers::NC_PAGES has no LMIA entry yet: until 'lmia_nc' => [ 'ircc_web' ] is added there, the existing
+	 * 'imm_ee' entry is used, which has exactly the same source (IRCC web pages on Canada.ca).
+	 */
+	public static function nc_key(): string {
+		return isset( Access_Tiers::NC_PAGES['lmia_nc'] ) ? 'lmia_nc' : 'imm_ee';
+	}
+
+	public function nc_page_key( $key ) {
+		if ( '' !== (string) $key ) {
+			return $key;
+		}
+		if ( self::is_noncompliant() ) {
+			return self::nc_key();
+		}
+		$id = self::employer_id();
+		if ( $id > 0 && $this->employer( $id ) && $this->nc_for( $id ) ) {
+			return self::nc_key();
+		}
+		return $key;
 	}
 
 	public function add_query_vars( array $vars ): array {

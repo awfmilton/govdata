@@ -85,6 +85,7 @@ $pt_scols = array_values( array_intersect( [ 'hw', 'lw', 'ag', 'gt', 'pr', 'na',
 	<div class="panel corner" id="lmia-employer-nc" style="margin-bottom:14px">
 		<div class="hd"><h3>◇ <?php esc_html_e( 'On the list of employers found non-compliant', 'publictech-terminal' ); ?></h3><span class="meta"><?php esc_html_e( 'AS PUBLISHED', 'publictech-terminal' ); ?></span></div>
 		<div class="bd">
+			<?php echo \PublicTech\Core\Access_Tiers::nc_notice( Lmia_Pages::nc_key(), 'pt-cty-note' ); // phpcs:ignore WordPress.Security.EscapeOutput -- escaped inside ?>
 			<?php foreach ( $pt_nc as $pt_n ) : $pt_cs = array_filter( explode( ',', (string) $pt_n['reason_codes'] ) ); ?>
 				<div class="pt-lmia-nc">
 					<p class="pt-cty-note" style="margin-top:0"><?php echo esc_html( sprintf( __( 'The Government of Canada lists an employer with this name and address as non-compliant: %1$s (%2$s), %3$s.', 'publictech-terminal' ), (string) $pt_n['operating_name'] === (string) $pt_n['legal_name'] ? (string) $pt_n['legal_name'] : $pt_n['operating_name'] . ', ' . $pt_n['legal_name'], (string) $pt_n['address'], (string) ( $pt_n['decision_date'] ?: $pt_n['decision_text'] ) ) ); ?><?php if ( ! empty( $pt_n['removed_at'] ) ) : ?> <?php esc_html_e( 'This entry is no longer on the list.', 'publictech-terminal' ); ?><?php endif; ?></p>
