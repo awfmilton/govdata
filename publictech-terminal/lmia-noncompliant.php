@@ -39,6 +39,8 @@ get_header();
 
 	<?php require PUBLICTECH_TERMINAL_DIR . 'parts/lmia-hero.php'; ?>
 
+	<?php echo \PublicTech\Core\Access_Tiers::nc_notice( Lmia_Pages::nc_key(), 'pt-cty-note' ); // phpcs:ignore WordPress.Security.EscapeOutput -- escaped inside ?>
+
 	<?php if ( ! $pt_rows ) : ?>
 		<div class="panel corner"><div class="hd"><h3>◇ <?php esc_html_e( 'List being loaded', 'publictech-terminal' ); ?></h3></div>
 		<div class="bd pt-cty-note"><?php esc_html_e( 'The list is copied from the Government of Canada\'s page every week. Please check back shortly.', 'publictech-terminal' ); ?></div></div>
