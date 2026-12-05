@@ -239,3 +239,9 @@ nav.tabs ul.pt-primary-menu > li:nth-last-child(-n+2) > .sub-menu { left: auto; 
 .pt-footer .rail .menu li { margin: 0; padding: 0; }
 .pt-footer .rail .menu a { color: var(--ink-2); text-decoration: none; font-family: "JetBrains Mono", monospace; font-size: 11px; }
 .pt-footer .rail .menu a:hover, .pt-footer .rail .menu a:focus { color: var(--accent); text-decoration: underline; }
+
+/* Non-commercial data notice (Access_Tiers::nc_notice): visible, not loud. */
+.pt-nc-note { font-size: 12px; line-height: 1.6; color: var(--ink-1); margin: 10px 0 0; padding: 7px 10px; border-left: 2px solid var(--accent); background: color-mix(in srgb, var(--accent) 6%, transparent); overflow-wrap: anywhere; }
+.pt-nc-note a { color: var(--accent); }
+.pt-nc-mp { margin: 18px 0 0; }
+.pt-hs-free .pt-nc-note { margin: 6px 0 0; padding: 0; border: 0; background: none; font-size: 12px; }

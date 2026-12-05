@@ -430,7 +430,7 @@ get_header(); ?>
 							/* translators: %s: country name */
 							printf( esc_html__( 'Every House of Commons debate that mentions %s, newest first →', 'publictech-terminal' ), esc_html( (string) $pt_p['country']['name'] ) );
 						?></a><br>
-						<?php esc_html_e( 'Hansard text is free for personal use, always.', 'publictech-terminal' ); ?>
+						<?php esc_html_e( 'Hansard is always free, with no account needed.', 'publictech-terminal' ); ?>
 					</p>
 				</div>
 			</div>
@@ -526,6 +526,7 @@ get_header(); ?>
 				<div class="hd"><h3>◇ <?php esc_html_e( 'Sources', 'publictech-terminal' ); ?></h3></div>
 				<div class="bd pt-cty-note" style="margin:0">
 					<?php esc_html_e( 'Immigration: IRCC open data (permanent residents), IRCC 1980–2015 tables, Immigration Statistics MP22-1 (1964–1979, transcribed and checked against the printed totals), Statistics Canada 17-10-0040. Aid: OECD DAC2a. Grants: Government of Canada proactive disclosure. Laws: Justice Laws consolidation. Bills and votes: LEGISinfo and House of Commons divisions. Birthplaces: Wikidata (Library of Parliament).', 'publictech-terminal' ); ?>
+					<?php echo \PublicTech\Core\Access_Tiers::nc_notice( 'country' ); // phpcs:ignore WordPress.Security.EscapeOutput -- escaped inside ?>
 				</div>
 			</div>
 		</aside>

@@ -38,7 +38,9 @@ All the data on govdata.ca comes from public sources. We clean it, remove duplic
 | Postal code to riding | govdata.ca's own table, checked against Elections Canada | 2023 federal boundaries |
 | Riding boundaries | Elections Canada | 2023 boundaries (343 ridings) |
 
-Most government data is published under the [Open Government Licence – Canada](https://open.canada.ca/en/open-government-licence-canada). Hansard is reproduced for non-commercial use with attribution to the House of Commons.
+Most government data is published under the [Open Government Licence – Canada](https://open.canada.ca/en/open-government-licence-canada). Statistics Canada data is under the [Statistics Canada Open Licence](https://www.statcan.gc.ca/en/reference/licence), OECD data is reusable with credit to the OECD, and Wikidata is public domain (CC0).
+
+Some publishers allow non-commercial use only: the [House of Commons](https://www.ourcommons.ca/en/important-notices) (Hansard, votes, committee evidence, members' expense reports), [LEGISinfo](https://www.parl.ca/ImportantNotices-e.html) (bills), the [Immigration and Refugee Board](https://irb-cisr.gc.ca/en/terms-conditions) (its statistics web pages), [IRCC web pages on Canada.ca](https://www.canada.ca/en/transparency/terms.html) and the [Canada Border Services Agency](https://www.cbsa-asfc.gc.ca/help-aide/in-ai-eng.html). Data from them is always free on govdata.ca, on every plan, and never behind a paywall. Pages that show it say so. You may be asked to create a free account; that only stops bots and automated scrapers. Hansard needs no account.
 
 ## Get the official data, free
 

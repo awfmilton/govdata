@@ -20,7 +20,8 @@ Run on govdata-serving as root (unix socket, read-only queries):
     --no-pages builds the index only; --pages-only builds the transcript pages only (the index files are not touched:
     for a template change such as the share icons, then rsync site/ to the host).
 
-Owner rule: Hansard text is free for personal use, always. Every page says so at the top (LICENCE_NOTE).
+Owner rule: Hansard is always free, never behind a paywall, and needs no account. The House of Commons terms allow
+non-commercial use only; every page says both at the top (T[lang]['licence'], same words as Access_Tiers::nc_notice).
 """
 
 import argparse
@@ -79,8 +80,10 @@ def rid_base(d):
 
 T = {
     'en': {
-        'licence': 'Hansard text on govdata.ca is <strong>free for personal use, always</strong>. '
-                   'No account or subscription is needed, and that will not change.',
+        'licence': 'Hansard on govdata.ca is <strong>always free</strong>, on every plan, and never behind a paywall. '
+                   'No account or subscription is needed, and that will not change. Hansard comes from the '
+                   '<a href="https://www.ourcommons.ca/en/important-notices">House of Commons</a>, whose terms allow '
+                   'non-commercial use only.',
         'house': 'House of Commons Debates', 'committee': 'Committee evidence', 'meeting': 'Meeting',
         'search': 'Search Hansard', 'other': 'Français', 'top': 'Top',
         'source': 'Source: House of Commons of Canada (ourcommons.ca), via openparliament.ca. '
@@ -89,8 +92,10 @@ T = {
         'maker': 'govdata.ca is a product made by tbay.tk LLC, based in Helena, Montana.',
     },
     'fr': {
-        'licence': 'Le texte du hansard sur govdata.ca est <strong>gratuit pour un usage personnel, '
-                   'pour toujours</strong>. Aucun compte ni abonnement n\'est nécessaire, et cela ne changera pas.',
+        'licence': 'Le hansard sur govdata.ca est <strong>toujours gratuit</strong>, quel que soit le forfait, et '
+                   'jamais derrière un mur payant. Aucun compte ni abonnement n\'est nécessaire, et cela ne changera pas. '
+                   'Le hansard provient de la <a href="https://www.noscommunes.ca/fr/avis-importants">Chambre des '
+                   'communes</a>, dont les conditions n\'autorisent que l\'usage non commercial.',
         'house': 'Débats de la Chambre des communes', 'committee': 'Témoignages en comité', 'meeting': 'Réunion',
         'search': 'Chercher dans le hansard', 'other': 'English', 'top': 'Haut',
         'source': 'Source : Chambre des communes du Canada (noscommunes.ca), par openparliament.ca. '
@@ -248,7 +253,7 @@ def render(lang, d, kind, path, committee, meeting_no, rows, pols):
       # Social card (a shared transcript link shows a picture on X, Facebook, LinkedIn and the like)
       f'<meta property="og:type" content="article"><meta property="og:site_name" content="govdata.ca">'
       f'<meta property="og:title" content="{esc(title)}"><meta property="og:url" content="{SITE_URL}/{lang}/{path}">'
-      '<meta property="og:description" content="House of Commons Hansard on govdata.ca: free for personal use, always.">'
+      '<meta property="og:description" content="House of Commons Hansard on govdata.ca: always free, no account needed.">'
       f'<meta property="og:image" content="{MAIN_URL}/wp-content/themes/govdata/publictech-terminal/assets/img/share-default.png">'
       f'<meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="{esc(title)}">'
       f'<meta name="twitter:image" content="{MAIN_URL}/wp-content/themes/govdata/publictech-terminal/assets/img/share-default.png">'

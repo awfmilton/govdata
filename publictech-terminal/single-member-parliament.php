@@ -144,7 +144,7 @@ get_header(); ?>
 					<div class="hd"><h3>◇ <?php esc_html_e( 'Speeches in the House', 'publictech-terminal' ); ?></h3><span class="meta">HANSARD</span></div>
 					<div class="bd" style="font-size:13px;line-height:1.6">
 						<a href="<?php echo esc_url( $pt_hs_url ); ?>"><?php esc_html_e( 'Everything this member has said in the House and in committee →', 'publictech-terminal' ); ?></a>
-						<div class="dim" style="font-size:11px;margin-top:4px"><?php esc_html_e( 'Hansard text is free for personal use, always.', 'publictech-terminal' ); ?></div>
+						<div class="dim" style="font-size:11px;margin-top:4px"><?php esc_html_e( 'Hansard is always free, with no account needed.', 'publictech-terminal' ); ?></div>
 					</div>
 				</div>
 				<?php endif; ?>
@@ -300,6 +300,9 @@ get_header(); ?>
 				/* Parliamentary activity: mandates, votes, bills, committees.
 				   Data fetched client-side from /publictech/v1/mp/{id}/parliament. */
 				require PUBLICTECH_TERMINAL_DIR . 'parts/mp-parliamentary-activity.php';
+
+				/* House of Commons and LEGISinfo terms allow non-commercial use only: say it is always free here. */
+				echo \PublicTech\Core\Access_Tiers::nc_notice( 'mp', 'pt-nc-mp' ); // phpcs:ignore WordPress.Security.EscapeOutput -- escaped inside
 
 				/* Votes beside words, and lobbying beside what the member later said (precomputed weekly). */
 				require PUBLICTECH_TERMINAL_DIR . 'parts/mp-hansard-links.php';

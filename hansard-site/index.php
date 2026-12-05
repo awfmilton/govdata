@@ -13,7 +13,7 @@ $fr = $lang === 'fr';
 $other = $fr ? 'en' : 'fr';
 $e = static fn($s) => htmlspecialchars((string) $s, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
 $L = $fr ? [
-    'title' => 'Chercher dans le hansard', 'free' => 'Le texte du hansard sur govdata.ca est <strong>gratuit pour un usage personnel, pour toujours</strong>. Aucun compte ni abonnement n\'est nécessaire, et cela ne changera pas.',
+    'title' => 'Chercher dans le hansard', 'free' => 'Le hansard sur govdata.ca est <strong>toujours gratuit</strong>, quel que soit le forfait, et jamais derrière un mur payant. Aucun compte ni abonnement n\'est nécessaire, et cela ne changera pas. Le hansard provient de la <a href="https://www.noscommunes.ca/fr/avis-importants">Chambre des communes</a>, dont les conditions n\'autorisent que l\'usage non commercial.',
     'intro' => 'Débats de la Chambre des communes et témoignages en comité, de 1994 à aujourd\'hui.',
     'q' => 'Mots ou « expression exacte »', 'go' => 'Chercher', 'speaker' => 'Intervenant', 'party' => 'Parti', 'any' => 'Tous',
     'from' => 'Du', 'to' => 'Au', 'kind' => 'Source', 'house' => 'Chambre', 'committee' => 'Comités',
@@ -23,7 +23,7 @@ $L = $fr ? [
     'other' => 'English', 'by' => 'Interventions de', 'clear' => 'retirer', 'down' => 'La recherche est momentanément indisponible.',
     'source' => 'Source : Chambre des communes du Canada (noscommunes.ca), par openparliament.ca. Reproduit à des fins non commerciales, avec mention de la source. govdata.ca est un produit de tbay.tk LLC, établie à Helena, au Montana.',
 ] : [
-    'title' => 'Search Hansard', 'free' => 'Hansard text on govdata.ca is <strong>free for personal use, always</strong>. No account or subscription is needed, and that will not change.',
+    'title' => 'Search Hansard', 'free' => 'Hansard on govdata.ca is <strong>always free</strong>, on every plan, and never behind a paywall. No account or subscription is needed, and that will not change. Hansard comes from the <a href="https://www.ourcommons.ca/en/important-notices">House of Commons</a>, whose terms allow non-commercial use only.',
     'intro' => 'House of Commons debates and committee evidence, 1994 to today.',
     'q' => 'Words or "exact phrase"', 'go' => 'Search', 'speaker' => 'Speaker', 'party' => 'Party', 'any' => 'Any',
     'from' => 'From', 'to' => 'To', 'kind' => 'Source', 'house' => 'House', 'committee' => 'Committees',

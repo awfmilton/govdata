@@ -33,10 +33,10 @@ get_header(); ?>
 <main id="pt-main" tabindex="-1">
 <section class="view active pt-hansard" data-pt-view="hansard">
 
-	<div class="pt-hs-free" role="note">
-		<strong><?php esc_html_e( 'Hansard text is free for personal use, always.', 'publictech-terminal' ); ?></strong>
-		<?php esc_html_e( 'No account, no subscription and no page limit, and that will not change.', 'publictech-terminal' ); ?>
-		<span lang="fr"><?php echo esc_html( 'Le texte du hansard est gratuit pour un usage personnel, pour toujours.' ); ?></span>
+	<div class="pt-hs-free">
+		<strong><?php esc_html_e( 'Hansard is always free: no account, no subscription and no page limit, and that will not change.', 'publictech-terminal' ); ?></strong>
+		<span lang="fr"><?php echo esc_html( 'Le hansard est toujours gratuit, sans compte ni abonnement.' ); ?></span>
+		<?php echo \PublicTech\Core\Access_Tiers::nc_notice( 'hansard' ); // phpcs:ignore WordPress.Security.EscapeOutput -- escaped inside ?>
 	</div>
 
 	<div class="hero corner" style="margin-bottom:18px">
