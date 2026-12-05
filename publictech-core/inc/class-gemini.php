@@ -219,4 +219,56 @@ final class Gemini {
 		}
 		\WP_CLI::error( 'no video in the response (status ' . ( $j['status'] ?? '?' ) . ')' );
 	}
+
+	/**
+	 * One-off multimodal request, for WP-CLI:
+	 *
+	 *   wp govdata-gemini ask --prompt-file=<txt> --out=<file> [--files=a.png,b.mp3] [--model=gemini-3.8-flash] [--json]
+	 *
+	 * Files (png, jpg, webp, mp3, wav, ogg, aac, flac, mp4) are sent inline before the prompt. With --json the reply is
+	 * requested as JSON. The text of the first candidate is written to --out. Public material only.
+	 */
+	public static function cli_ask( $args, $assoc ): void {
+		foreach ( [ 'prompt-file', 'out' ] as $k ) {
+			if ( empty( $assoc[ $k ] ) ) {
+				\WP_CLI::error( "--$k is required" );
+			}
+		}
+		$key = defined( 'PUBLICTECH_GEMINI_API_KEY' ) ? (string) PUBLICTECH_GEMINI_API_KEY : '';
+		if ( '' === $key ) {
+			\WP_CLI::error( 'Gemini key not configured' );
+		}
+		$model = preg_match( '/^[a-z0-9.\-]+$/', (string) ( $assoc['model'] ?? '' ) ) ? (string) $assoc['model'] : 'gemini-3.8-flash';
+		$mime  = [ 'png' => 'image/png', 'jpg' => 'image/jpeg', 'jpeg' => 'image/jpeg', 'webp' => 'image/webp', 'mp3' => 'audio/mp3', 'wav' => 'audio/wav', 'ogg' => 'audio/ogg', 'aac' => 'audio/aac', 'flac' => 'audio/flac', 'mp4' => 'video/mp4' ];
+		$parts = [];
+		foreach ( array_filter( explode( ',', (string) ( $assoc['files'] ?? '' ) ) ) as $f ) {
+			$f   = trim( $f );
+			$ext = strtolower( pathinfo( $f, PATHINFO_EXTENSION ) );
+			if ( ! is_readable( $f ) || ! isset( $mime[ $ext ] ) ) {
+				\WP_CLI::error( "unreadable or unsupported file: $f" );
+			}
+			$parts[] = [ 'inline_data' => [ 'mime_type' => $mime[ $ext ], 'data' => base64_encode( (string) file_get_contents( $f ) ) ] ];
+		}
+		$parts[] = [ 'text' => (string) file_get_contents( (string) $assoc['prompt-file'] ) ];
+		$body    = [ 'contents' => [ [ 'role' => 'user', 'parts' => $parts ] ] ];
+		if ( isset( $assoc['json'] ) ) {
+			$body['generationConfig'] = [ 'responseMimeType' => 'application/json' ];
+		}
+		$res  = wp_remote_post( 'https://generativelanguage.googleapis.com/v1beta/models/' . $model . ':generateContent', [
+			'timeout' => 300,
+			'headers' => [ 'Content-Type' => 'application/json', 'x-goog-api-key' => $key ],
+			'body'    => wp_json_encode( $body ),
+		] );
+		$code = is_wp_error( $res ) ? 0 : (int) wp_remote_retrieve_response_code( $res );
+		if ( 200 !== $code ) {
+			\WP_CLI::error( 'HTTP ' . $code . ': ' . ( is_wp_error( $res ) ? $res->get_error_message() : substr( (string) wp_remote_retrieve_body( $res ), 0, 400 ) ) );
+		}
+		$j    = json_decode( (string) wp_remote_retrieve_body( $res ), true );
+		$text = '';
+		foreach ( (array) ( $j['candidates'][0]['content']['parts'] ?? [] ) as $p ) {
+			$text .= (string) ( $p['text'] ?? '' );
+		}
+		file_put_contents( (string) $assoc['out'], $text );
+		\WP_CLI::success( sprintf( 'saved %s (%d bytes) with %s', $assoc['out'], strlen( $text ), $model ) );
+	}
 }
