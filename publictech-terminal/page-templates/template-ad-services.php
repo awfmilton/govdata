@@ -34,11 +34,22 @@ wp_enqueue_style(
 	$pt_ads_css_ver
 );
 
+$pt_stats_js_path = get_stylesheet_directory() . '/assets/js/ad-stats-ui.js';
+$pt_stats_js_ver  = PUBLICTECH_TERMINAL_VERSION . ( file_exists( $pt_stats_js_path ) ? '.' . filemtime( $pt_stats_js_path ) : '' );
+
 wp_enqueue_script(
 	'govads-portal',
 	get_stylesheet_directory_uri() . '/assets/js/ad-services.js',
 	[],
 	$pt_ads_js_ver,
+	[ 'strategy' => 'defer', 'in_footer' => true ]
+);
+
+wp_enqueue_script(
+	'govads-stats-ui',
+	get_stylesheet_directory_uri() . '/assets/js/ad-stats-ui.js',
+	[],
+	$pt_stats_js_ver,
 	[ 'strategy' => 'defer', 'in_footer' => true ]
 );
 
@@ -256,27 +267,23 @@ get_header(); ?>
 				</div>
 
 				<div class="ads-form-row">
-					<?php if ( $pt_html5_enabled ) : ?>
-						<label>
-							<?php esc_html_e( 'Ad Type', 'publictech-terminal' ); ?>
-							<select id="adType">
-								<option value="image"><?php esc_html_e( 'Image Banner', 'publictech-terminal' ); ?></option>
-								<option value="html5"><?php esc_html_e( 'HTML5 / Rich Media', 'publictech-terminal' ); ?></option>
-							</select>
-						</label>
-					<?php else : ?>
-						<input type="hidden" id="adType" value="image">
-					<?php endif; ?>
 					<label>
+						<?php esc_html_e( 'Ad format', 'publictech-terminal' ); ?>
+						<select id="adType">
+							<option value="image"><?php esc_html_e( 'Image ad', 'publictech-terminal' ); ?></option>
+							<option value="sponsored_chart"><?php esc_html_e( 'Sponsored chart', 'publictech-terminal' ); ?></option>
+							<?php if ( $pt_html5_enabled ) : ?>
+								<option value="html5"><?php esc_html_e( 'HTML5 / Rich Media', 'publictech-terminal' ); ?></option>
+							<?php endif; ?>
+						</select>
+					</label>
+					<label id="wrapAdSize">
 						<?php esc_html_e( 'IAB Size', 'publictech-terminal' ); ?>
 						<select id="adSize">
 							<?php foreach ( $pt_ad_sizes as $sz ) : ?>
 								<option value="<?php echo esc_attr( $sz ); ?>"><?php echo esc_html( $sz ); ?></option>
 							<?php endforeach; ?>
 						</select>
-						<?php if ( ! $pt_html5_enabled ) : ?>
-							<span class="ads-help"><?php esc_html_e( 'Image ads only for now.', 'publictech-terminal' ); ?></span>
-						<?php endif; ?>
 					</label>
 				</div>
 
@@ -291,12 +298,41 @@ get_header(); ?>
 					<img id="adImagePreview" class="ads-upload-preview" src="" alt="" style="display:none">
 				</div>
 
-				<div class="ads-form-row">
+				<div class="ads-form-row" id="rowAlt">
 					<label class="full">
 						<?php esc_html_e( 'Alt text', 'publictech-terminal' ); ?>
 						<input type="text" id="adAlt" maxlength="150" placeholder="<?php esc_attr_e( 'Acme Insurance, home and auto quotes', 'publictech-terminal' ); ?>">
 						<span class="ads-help"><?php esc_html_e( 'Describe the ad for screen reader users, for example: Acme Insurance, home and auto quotes.', 'publictech-terminal' ); ?></span>
 					</label>
+				</div>
+
+				<div id="rowSponsoredChart" class="ads-sponsored-fields" style="display:none">
+					<div class="ads-form-row">
+						<label class="full">
+							<?php esc_html_e( 'Choose a chart', 'publictech-terminal' ); ?> *
+							<input type="search" id="adChartSearch" placeholder="<?php esc_attr_e( 'Search published charts by title...', 'publictech-terminal' ); ?>" autocomplete="off">
+							<input type="hidden" id="adChartId" value="">
+						</label>
+					</div>
+					<div id="adChartPicked" class="ads-chart-picked" style="display:none"></div>
+					<div id="adChartResults" class="ads-chart-results" aria-live="polite"></div>
+					<div class="ads-form-row">
+						<label class="full">
+							<?php esc_html_e( 'Sponsor name', 'publictech-terminal' ); ?> *
+							<input type="text" id="adSponsorName" maxlength="60" placeholder="<?php esc_attr_e( 'e.g. Northern Civic Foundation', 'publictech-terminal' ); ?>">
+							<span class="ads-help"><?php esc_html_e( 'Up to 60 characters.', 'publictech-terminal' ); ?></span>
+						</label>
+					</div>
+					<div class="ads-form-row">
+						<label class="full">
+							<?php esc_html_e( 'Sponsor message', 'publictech-terminal' ); ?> *
+							<textarea id="adSponsorText" rows="3" maxlength="140" placeholder="<?php esc_attr_e( 'Short plain-language note about your organisation or resource.', 'publictech-terminal' ); ?>"></textarea>
+							<span class="ads-help ads-char-count" id="adSponsorCount">0 / 140</span>
+						</label>
+					</div>
+					<p class="ads-notice info" style="margin:0">
+						<?php esc_html_e( 'The chart and its data stay as they are. An editor approves every pairing.', 'publictech-terminal' ); ?>
+					</p>
 				</div>
 
 				<?php if ( $pt_html5_enabled ) : ?>
@@ -342,11 +378,11 @@ get_header(); ?>
 						<?php esc_html_e( 'Campaign', 'publictech-terminal' ); ?> *
 						<select id="adCampaign" required></select>
 					</label>
-					<label>
+					<label id="wrapAdStart">
 						<?php esc_html_e( 'Start Date', 'publictech-terminal' ); ?>
 						<input type="date" id="adStartDate">
 					</label>
-					<label>
+					<label id="wrapAdEnd">
 						<?php esc_html_e( 'End Date', 'publictech-terminal' ); ?>
 						<input type="date" id="adEndDate">
 					</label>
@@ -439,22 +475,23 @@ get_header(); ?>
 <div class="ads-view" id="view-stats">
 
 	<div class="panel corner">
-		<div class="hd">
+		<div class="hd ads-stats-hd">
 			<h3>◇ <?php esc_html_e( 'Ad Performance', 'publictech-terminal' ); ?></h3>
-			<div style="display:flex;align-items:center;gap:8px">
-				<span class="mono" style="font-size:10px;color:var(--ink-3);text-transform:uppercase;letter-spacing:0.1em">
-					<?php esc_html_e( 'Last', 'publictech-terminal' ); ?>
-				</span>
-				<select id="statsDays" class="mono" style="font-size:11px;padding:3px 8px;background:var(--bg-3);border:1px solid var(--line-2);color:var(--ink-0);border-radius:3px">
-					<option value="7">7 <?php esc_html_e( 'days', 'publictech-terminal' ); ?></option>
-					<option value="14">14 <?php esc_html_e( 'days', 'publictech-terminal' ); ?></option>
-					<option value="30" selected>30 <?php esc_html_e( 'days', 'publictech-terminal' ); ?></option>
-					<option value="90">90 <?php esc_html_e( 'days', 'publictech-terminal' ); ?></option>
-				</select>
+			<div class="ads-stats-controls">
+				<?php if ( $pt_is_admin ) : ?>
+					<select id="statsAdvertiser" class="ads-adv-picker" aria-label="<?php esc_attr_e( 'Filter by advertiser', 'publictech-terminal' ); ?>">
+						<option value="0"><?php esc_html_e( 'All advertisers', 'publictech-terminal' ); ?></option>
+					</select>
+				<?php endif; ?>
+				<div class="ads-period-btns" role="group" aria-label="<?php esc_attr_e( 'Reporting period', 'publictech-terminal' ); ?>">
+					<button type="button" class="ads-period-btn" data-stats-days="7" aria-pressed="false"><?php esc_html_e( '7 days', 'publictech-terminal' ); ?></button>
+					<button type="button" class="ads-period-btn active" data-stats-days="30" aria-pressed="true"><?php esc_html_e( '30 days', 'publictech-terminal' ); ?></button>
+					<button type="button" class="ads-period-btn" data-stats-days="90" aria-pressed="false"><?php esc_html_e( '90 days', 'publictech-terminal' ); ?></button>
+				</div>
 				<a href="#" class="ads-btn" id="adsDownloadCsv"><?php esc_html_e( 'Download CSV', 'publictech-terminal' ); ?></a>
 			</div>
 		</div>
-		<div class="bd" id="adsStatsBody">
+		<div class="bd" id="adsStatsDashboard">
 			<div class="ads-loading"><?php esc_html_e( 'Loading', 'publictech-terminal' ); ?></div>
 		</div>
 	</div>

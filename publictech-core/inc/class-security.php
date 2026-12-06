@@ -118,8 +118,10 @@ final class Security {
 		}
 		$auth = $req->get_header( 'authorization' );
 		if ( $auth && stripos( $auth, 'Bearer ' ) === 0 ) {
-			$token = substr( $auth, 7 );
-			return (bool) Access_Tiers::instance()->resolve_token( $token );
+			// Every account may hold a key, but only for the MCP server's non-commercial tools. The data API by key
+			// stays with tiers that include API access (mcp = true).
+			$uid = Access_Tiers::instance()->resolve_token( substr( $auth, 7 ) );
+			return $uid && ! empty( Access_Tiers::instance()->quota( $uid )['mcp'] );
 		}
 		return false;
 	}

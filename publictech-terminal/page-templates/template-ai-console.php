@@ -19,6 +19,7 @@ add_action( 'wp_enqueue_scripts', static function () {
 		'rest'  => esc_url_raw( rest_url( PUBLICTECH_CORE_REST_NS ) ),
 		'nonce' => wp_create_nonce( 'wp_rest' ),
 		'pricing' => \PublicTech\Core\AI_Search::pricing_url(),
+		'chart'   => home_url( '/chart-builder/' ),
 	] ) . ';', 'before' );
 } );
 

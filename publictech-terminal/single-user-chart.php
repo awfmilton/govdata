@@ -61,6 +61,7 @@ get_header(); ?>
 		<div class="panel corner">
 			<div class="pt-billboard-mount" data-pt-chart-id="<?php echo (int) $pt_id; ?>" style="height:520px"></div>
 		</div>
+		<?php do_action( 'govads_zone', 'chart_sponsor' ); ?>
 
 		<?php
 		// Social share targets: plain web intents around the permalink, so

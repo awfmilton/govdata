@@ -1,8 +1,19 @@
 <?php
 /**
- * MCP tools catalog. Each tool is a typed wrapper around a read query against
- * the multi-DB layer; arguments are JSON-schema validated before any SQL is
- * built, and results are capped to the caller's tier-allowed row count.
+ * MCP tools catalog, in groups (owner, 2026-12-06). Each account's tier lists the groups it may call
+ * (Access_Tiers::tiers() mcp_groups) and how many calls a day it may make (mcp_daily); every call counts.
+ *
+ *   info   How to use the MCP and the API, and the site's policies. Any client, no key, not counted.
+ *   key    The caller's own plan and today's usage. Read-only.
+ *   pages  Pre-computed pages: the stored payloads the site already renders (Immigration, countries, foreign aid,
+ *          LMIA, MP page summaries, public charts). Read-only; no live SQL, no stream, no AI search.
+ *   data   Live data tools (search, stream, health). Institutional today; give a tier 'data' to open them.
+ *
+ * READ-ONLY, always: no tool writes anything about the caller or any other user (meta, tokens, tier, trial,
+ * terms, saved queries, charts, alerts), creates users, or rotates keys. Terms are accepted by a person on the
+ * website (Profile, API key), never through MCP. tests/php/unit/McpReadOnlyTest.php checks this file and the server.
+ *
+ * Arguments are JSON-schema typed; data results are capped to the caller's tier row count.
  *
  * @package PublicTech\MCP
  */
@@ -12,6 +23,10 @@ namespace PublicTech\MCP;
 defined( 'ABSPATH' ) || exit;
 
 use PublicTech\Core\Access_Tiers;
+use PublicTech\Core\Country_Reports;
+use PublicTech\Core\Immigration_Pages;
+use PublicTech\Core\Lmia_Pages;
+use PublicTech\Core\Public_Summary;
 use PublicTech\Core\Site_Docs;
 use PublicTech\Core\Terms;
 
@@ -19,50 +34,133 @@ final class Tools {
 	private static ?self $instance = null;
 	public static function instance(): self { return self::$instance ??= new self(); }
 
+	/** The groups, in the order tools/list shows them. */
+	public const GROUPS = [ 'info', 'key', 'pages', 'data' ];
+
+	/** Tool => group. A tool not listed here does not exist. */
+	public const TOOL_GROUPS = [
+		'list_docs'          => 'info',
+		'get_doc'            => 'info',
+		'get_terms'          => 'info',
+		'get_policy'         => 'info',
+		'get_agents_guide'   => 'info',
+		'account.limits'     => 'key',
+		'pages.list'         => 'pages',
+		'page.immigration'   => 'pages',
+		'page.country'       => 'pages',
+		'page.countries'     => 'pages',
+		'page.foreign_aid'   => 'pages',
+		'page.lmia'          => 'pages',
+		'page.mp'            => 'pages',
+		'charts.public'      => 'pages',
+		'chart.public'       => 'pages',
+		'mp.search'          => 'data',
+		'mp.spending'        => 'data',
+		'transactions.stream' => 'data',
+		'grants.search'      => 'data',
+		'schemas.health'     => 'data',
+	];
+
 	/** Documentation tools: any client, no key. */
-	public const OPEN_TOOLS = [ 'list_docs', 'get_doc', 'get_terms' ];
+	public const OPEN_TOOLS = [ 'list_docs', 'get_doc', 'get_terms', 'get_policy', 'get_agents_guide' ];
 
-	/** Needs a valid key, but not accepted terms (it is how terms are accepted). */
-	public const KEY_TOOLS = [ 'accept_terms' ];
+	/** Policies get_policy serves: name => docs slug, or a WordPress page slug prefixed "page:". */
+	public const POLICIES = [
+		'terms'          => 'terms-of-use',
+		'acceptable-use' => 'acceptable-use',
+		'privacy'        => 'privacy-policy',
+		'ai-usage'       => 'ai-usage-policy',
+		'attribution'    => 'attribution',
+		'advertising'    => 'advertising-policy',
+		'data-licences'  => 'data-sources',
+		'tiers'          => 'tiers-and-limits',
+		'api-and-mcp'    => 'api-and-mcp',
+		'store'          => 'page:store-policy',
+	];
 
-	/** Tools that return govdata data: key + MCP tier + accepted terms. Anything not listed above counts as data. */
+	/** Immigration page keys (Immigration_Pages::TEMPLATES). */
+	private static function imm_keys(): array {
+		return class_exists( Immigration_Pages::class ) ? array_keys( Immigration_Pages::TEMPLATES )
+			: [ 'overview', 'pr_countries', 'temporary', 'refugee_claims', 'express_entry', 'law_parliament', 'jobs', 'asylum' ];
+	}
+
+	/** Group of a tool; unknown tools are 'data' (the most restricted), and then fail as unknown. */
+	public static function group( string $name ): string {
+		return self::TOOL_GROUPS[ $name ] ?? 'data';
+	}
+
+	/** Tools that need accepted terms: everything that returns govdata data (pages and data). */
 	public static function is_data_tool( string $name ): bool {
-		return ! in_array( $name, self::OPEN_TOOLS, true ) && ! in_array( $name, self::KEY_TOOLS, true );
+		return in_array( self::group( $name ), [ 'pages', 'data' ], true );
+	}
+
+	/** What a group needs, said in each tool description. */
+	private static function need( string $group ): string {
+		return match ( $group ) {
+			'info'  => 'Open to everyone, no key.',
+			'key'   => 'Needs an API key from any govdata.ca account (free included). Read-only.',
+			'pages' => 'Needs an API key from any govdata.ca account (free included) and terms accepted on the website. Pre-computed page data, read-only. Counts toward your daily MCP calls.',
+			default => 'Needs an API key from a tier with MCP data access (' . implode( ', ', Terms::mcp_tier_labels() ) . ') and terms accepted on the website. Counts toward your daily MCP calls.',
+		};
 	}
 
 	/** @return array<int,array<string,mixed>> */
 	public function doc_definitions(): array {
+		$none = [ 'type' => 'object', 'properties' => new \stdClass() ];
 		return [
-			[
-				'name'        => 'list_docs',
-				'description' => 'List govdata.ca documentation and policies (slug, title, summary, updated, urls). Open to everyone, no key.',
-				'inputSchema' => [ 'type' => 'object', 'properties' => new \stdClass() ],
-			],
+			[ 'name' => 'list_docs', 'description' => 'List govdata.ca documentation and policies (slug, title, summary, updated, urls).', 'inputSchema' => $none ],
 			[
 				'name'        => 'get_doc',
-				'description' => 'Get one govdata.ca document as Markdown with its metadata. Open to everyone, no key.',
-				'inputSchema' => [
-					'type'       => 'object',
-					'required'   => [ 'slug' ],
-					'properties' => [ 'slug' => [ 'type' => 'string', 'description' => 'Document slug from list_docs, e.g. "terms-of-use".' ] ],
-				],
+				'description' => 'Get one govdata.ca document as Markdown with its metadata (how to use the site, the API and the MCP, and the policies).',
+				'inputSchema' => [ 'type' => 'object', 'required' => [ 'slug' ], 'properties' => [ 'slug' => [ 'type' => 'string', 'description' => 'Document slug from list_docs, e.g. "api-and-mcp".' ] ] ],
+			],
+			[ 'name' => 'get_terms', 'description' => 'Read this first. The terms of use, acceptable use policy, attribution policy and AI usage policy, with the current terms version. Your user accepts the terms on the website (Profile, API key); MCP cannot accept them.', 'inputSchema' => $none ],
+			[
+				'name'        => 'get_policy',
+				'description' => 'One of the site\'s policies as text: ' . implode( ', ', array_keys( self::POLICIES ) ) . '.',
+				'inputSchema' => [ 'type' => 'object', 'required' => [ 'name' ], 'properties' => [ 'name' => [ 'type' => 'string', 'enum' => array_keys( self::POLICIES ) ] ] ],
+			],
+			[ 'name' => 'get_agents_guide', 'description' => 'The guide for AI agents and developers: how to use govdata.ca through the MCP and the API, step by step.', 'inputSchema' => $none ],
+		];
+	}
+
+	/** @return array<int,array<string,mixed>> */
+	public function page_definitions(): array {
+		$none = [ 'type' => 'object', 'properties' => new \stdClass() ];
+		return [
+			[ 'name' => 'account.limits', 'description' => 'Your plan: tier, the MCP tool groups you may call, and your MCP calls today and the daily limit.', 'inputSchema' => $none ],
+			[ 'name' => 'pages.list', 'description' => 'What the page tools can return: Immigration page keys, country slugs, and how to find MP, LMIA and chart ids.', 'inputSchema' => $none ],
+			[
+				'name'        => 'page.immigration',
+				'description' => 'The data behind one govdata.ca Immigration page, as the page shows it (figures, tables, sources).',
+				'inputSchema' => [ 'type' => 'object', 'required' => [ 'key' ], 'properties' => [ 'key' => [ 'type' => 'string', 'enum' => self::imm_keys() ] ] ],
 			],
 			[
-				'name'        => 'get_terms',
-				'description' => 'Read this first. Returns the terms of use, acceptable use policy, attribution policy and AI usage policy, with the terms version to pass to accept_terms. Open to everyone, no key.',
-				'inputSchema' => [ 'type' => 'object', 'properties' => new \stdClass() ],
+				'name'        => 'page.country',
+				'description' => 'The data behind one country page (/country/{slug}/): immigration, aid, grants, laws, bills, parliamentarians born there.',
+				'inputSchema' => [ 'type' => 'object', 'required' => [ 'slug' ], 'properties' => [ 'slug' => [ 'type' => 'string', 'description' => 'Country slug from pages.list, e.g. "india".' ] ] ],
+			],
+			[ 'name' => 'page.countries', 'description' => 'The data behind /countries/: every country\'s totals and the cross-country analysis.', 'inputSchema' => $none ],
+			[ 'name' => 'page.foreign_aid', 'description' => 'The data behind /foreign-aid/: Canada\'s aid totals, channels, refugee costs and laws.', 'inputSchema' => $none ],
+			[
+				'name'        => 'page.lmia',
+				'description' => 'The data behind the LMIA pages: the national summary (no arguments), one riding (riding: 5-digit federal riding number) or one employer (employer: id).',
+				'inputSchema' => [ 'type' => 'object', 'properties' => [ 'riding' => [ 'type' => 'string', 'pattern' => '^[0-9]{5}$' ], 'employer' => [ 'type' => 'integer', 'minimum' => 1 ] ] ],
 			],
 			[
-				'name'        => 'accept_terms',
-				'description' => 'Accept the current terms for the account behind your API key, ONLY after your user has accepted them: first pause, show your user the terms (get_terms) and ask. Required once per version before any data tool works.',
-				'inputSchema' => [
-					'type'       => 'object',
-					'required'   => [ 'version', 'confirmed_by_user' ],
-					'properties' => [
-						'version'           => [ 'type' => 'string', 'description' => 'The terms version you read, e.g. "' . Terms::VERSION . '".' ],
-						'confirmed_by_user' => [ 'type' => 'boolean', 'description' => 'true only if you showed the terms to your user and they accepted them.' ],
-					],
-				],
+				'name'        => 'page.mp',
+				'description' => 'One Member of Parliament\'s page summary: name, party, riding, record, office spending totals and the public summary.',
+				'inputSchema' => [ 'type' => 'object', 'required' => [ 'mp_id' ], 'properties' => [ 'mp_id' => [ 'type' => 'integer', 'description' => 'Post id of the member (in the page URL\'s data, or from charts and links).' ], 'slug' => [ 'type' => 'string', 'description' => 'Or the slug from /mp/{slug}/.' ] ] ],
+			],
+			[
+				'name'        => 'charts.public',
+				'description' => 'Charts people have published to the gallery: id, title, description, kind, link. Newest first.',
+				'inputSchema' => [ 'type' => 'object', 'properties' => [ 'page' => [ 'type' => 'integer', 'minimum' => 1, 'default' => 1 ], 'per_page' => [ 'type' => 'integer', 'minimum' => 1, 'maximum' => 50, 'default' => 20 ] ] ],
+			],
+			[
+				'name'        => 'chart.public',
+				'description' => 'One published chart: its spec and its data source (rows when the chart stores them).',
+				'inputSchema' => [ 'type' => 'object', 'required' => [ 'id' ], 'properties' => [ 'id' => [ 'type' => 'integer', 'minimum' => 1 ] ] ],
 			],
 		];
 	}
@@ -138,23 +236,19 @@ final class Tools {
 	}
 
 	public function available( ?int $user_id ): array {
-		$quota = Access_Tiers::instance()->quota( $user_id );
-		$tools = $this->definitions();
-
-		// Free-tier callers don't see streaming.
-		if ( '*' !== $quota['schemas'] ) {
-			$tools = array_filter( $tools, static fn( $t ) => $t['name'] !== 'transactions.stream' );
-		}
-		// Data tools say what they need, so a client without a key knows before calling.
-		$tools = array_map( static function ( array $t ): array {
-			$t['description'] = 'Needs an API key (tier with MCP access) and accepted terms. Keep the attribution object it returns. ' . $t['description'];
+		$groups = $user_id ? Access_Tiers::mcp_groups( Access_Tiers::instance()->quota( $user_id ) ) : [ 'info' ];
+		$tools  = array_merge( $this->doc_definitions(), $this->page_definitions(), $this->definitions() );
+		$tools  = array_map( static function ( array $t ) use ( $groups ): array {
+			$g = self::group( $t['name'] );
+			$t['description'] = self::need( $g ) . ( in_array( $g, $groups, true ) ? '' : ' Not on your plan.' ) . ' ' . $t['description']
+				. ( 'info' === $g ? '' : ' Keep the attribution object it returns.' );
 			return $t;
 		}, $tools );
-		return [ 'tools' => array_values( array_merge( $this->doc_definitions(), $tools ) ) ];
+		return [ 'tools' => array_values( $tools ) ];
 	}
 
-	/** Documentation tools and accept_terms. */
-	private function call_doc_tool( ?int $user_id, string $name, array $args ): array {
+	/** Documentation and policy tools. */
+	private function call_doc_tool( string $name, array $args ): array {
 		$docs = Site_Docs::instance();
 		$base = home_url( '/' );
 		switch ( $name ) {
@@ -163,6 +257,7 @@ final class Tools {
 					'terms_version' => Terms::VERSION,
 					'notice'        => Server::notice(),
 					'docs'          => array_values( array_map( static fn( $d ) => Site_Docs::index_entry( $d, $base ), $docs->all() ) ),
+					'policies'      => array_keys( self::POLICIES ),
 				];
 				break;
 			case 'get_doc':
@@ -172,17 +267,39 @@ final class Tools {
 				}
 				$payload = Site_Docs::full_entry( $doc, $base );
 				break;
-			case 'get_terms':
-				$payload = Terms::payload();
+			case 'get_policy':
+				$payload = $this->policy( (string) ( $args['name'] ?? '' ), $base );
 				break;
-			default: // accept_terms
-				$res = Terms::accept( (int) $user_id, (string) ( $args['version'] ?? '' ), 'mcp', true === ( $args['confirmed_by_user'] ?? false ) );
-				if ( is_wp_error( $res ) ) {
-					throw new \RuntimeException( $res->get_error_message(), Terms::MCP_ERROR );
+			case 'get_agents_guide':
+				$file = dirname( Site_Docs::dir() ) . '/agents/agents.md';
+				if ( ! is_readable( $file ) ) {
+					throw new \RuntimeException( 'The agents guide is not available.', -32004 );
 				}
-				$payload = $res + [ 'next' => 'Data tools are now available to this key. Keep the attribution object each one returns.' ];
+				$payload = [ 'title' => 'govdata.ca for AI agents and developers', 'url' => home_url( '/agents/' ), 'markdown' => (string) file_get_contents( $file ) ]; // phpcs:ignore WordPress.WP.AlternativeFunctions
+				break;
+			default: // get_terms
+				$payload = Terms::payload();
 		}
 		return [ 'content' => [ [ 'type' => 'text', 'text' => wp_json_encode( $payload, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE ) ] ] ];
+	}
+
+	private function policy( string $name, string $base ): array {
+		$ref = self::POLICIES[ sanitize_key( $name ) ] ?? null;
+		if ( null === $ref ) {
+			throw new \RuntimeException( 'Unknown policy. One of: ' . implode( ', ', array_keys( self::POLICIES ) ) . '.', -32602 );
+		}
+		if ( str_starts_with( $ref, 'page:' ) ) {
+			$page = get_page_by_path( substr( $ref, 5 ) );
+			if ( ! $page || 'publish' !== $page->post_status ) {
+				throw new \RuntimeException( 'That policy page is not published.', -32004 );
+			}
+			return [ 'name' => $name, 'title' => get_the_title( $page ), 'url' => get_permalink( $page ), 'text' => trim( wp_strip_all_tags( strip_shortcodes( (string) $page->post_content ) ) ) ];
+		}
+		$doc = Site_Docs::instance()->get( $ref );
+		if ( ! $doc ) {
+			throw new \RuntimeException( 'That policy is not available.', -32004 );
+		}
+		return [ 'name' => $name ] + Site_Docs::full_entry( $doc, $base );
 	}
 
 	/** The attribution a data tool's result carries. */
@@ -196,17 +313,37 @@ final class Tools {
 			'mp.spending'         => Terms::attribution( 'MP expenditures (House of Commons proactive disclosure)', isset( $args['mp_id'] ) && function_exists( 'get_permalink' ) ? ( get_permalink( (int) $args['mp_id'] ) ?: $home ) : $home, [ $hoc ] ),
 			'grants.search'       => Terms::attribution( 'Federal grants and contributions', $home, [ $gc ] ),
 			'transactions.stream' => Terms::attribution( 'Dataset ' . sanitize_key( (string) ( $args['schema'] ?? '' ) ) . '.' . sanitize_key( (string) ( $args['table'] ?? '' ) ), $home, [ $gc, $hoc, $op ] ),
+			'page.immigration'    => Terms::attribution( 'Immigration pages', home_url( '/immigration/' ), [ $gc, 'Statistics Canada', 'Immigration and Refugee Board of Canada (non-commercial use only)', 'Canada Border Services Agency (non-commercial use only)', $hoc ] ),
+			'page.country', 'page.countries' => Terms::attribution( 'Country pages', home_url( '/countries/' ), [ $gc, 'OECD', 'Wikidata', 'Immigration and Refugee Board of Canada (non-commercial use only)', $hoc ] ),
+			'page.foreign_aid'    => Terms::attribution( 'Foreign aid', home_url( '/foreign-aid/' ), [ $gc, 'OECD', $hoc ] ),
+			'page.lmia'           => Terms::attribution( 'LMIA employers', home_url( '/lmia/' ), [ $gc ] ),
+			'page.mp'             => Terms::attribution( 'Members of Parliament', isset( $args['mp_id'] ) && function_exists( 'get_permalink' ) ? ( get_permalink( (int) $args['mp_id'] ) ?: $home ) : $home, [ $hoc . ' (non-commercial use only)', $op ] ),
+			'charts.public', 'chart.public' => Terms::attribution( 'Public charts', home_url( '/charts/' ), [ $gc, $hoc ] ),
 			default               => Terms::attribution( 'govdata.ca data (' . $name . ')', $home, [ $gc, $hoc, $op ] ),
 		};
 	}
 
 	public function call( ?int $user_id, string $name, array $args, int $row_cap ): array {
-		if ( ! self::is_data_tool( $name ) ) {
-			return $this->call_doc_tool( $user_id, $name, $args );
+		if ( ! isset( self::TOOL_GROUPS[ $name ] ) ) {
+			throw new \RuntimeException( 'Unknown tool: ' . $name, -32601 );
+		}
+		$group = self::group( $name );
+		if ( 'info' === $group ) {
+			return $this->call_doc_tool( $name, $args );
 		}
 		$quota = Access_Tiers::instance()->quota( $user_id );
 
 		$payload = match ( $name ) {
+			'account.limits'      => $this->limits( (int) $user_id, $quota ),
+			'pages.list'          => $this->pages_list(),
+			'page.immigration'    => $this->need_payload( Immigration_Pages::instance()->payload( sanitize_key( (string) ( $args['key'] ?? '' ) ) ) ),
+			'page.country'        => $this->need_payload( Country_Reports::instance()->country( sanitize_title( (string) ( $args['slug'] ?? '' ) ) ) ),
+			'page.countries'      => $this->need_payload( [ 'index' => Country_Reports::instance()->index(), 'analysis' => Country_Reports::instance()->analysis() ] ),
+			'page.foreign_aid'    => $this->need_payload( Country_Reports::instance()->aid() ),
+			'page.lmia'           => $this->lmia( $args ),
+			'page.mp'             => $this->mp_page( $args ),
+			'charts.public'       => $this->charts_public( $args ),
+			'chart.public'        => $this->chart_public( (int) ( $args['id'] ?? 0 ) ),
 			'mp.search'           => $this->mp_search( $args, $row_cap ),
 			'mp.spending'         => $this->mp_spending( $args ),
 			'transactions.stream' => $this->stream( $args, $row_cap, $quota ),
@@ -215,14 +352,124 @@ final class Tools {
 			default               => throw new \RuntimeException( 'Unknown tool: ' . $name, -32601 ),
 		};
 
+		$content = [ [ 'type' => 'text', 'text' => wp_json_encode( $payload, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE ) ] ];
+		if ( 'key' === $group ) {
+			return [ 'content' => $content ];
+		}
 		$attribution = self::attribution_for( $name, $args );
+		$content[]   = [ 'type' => 'text', 'text' => 'Attribution (required). Visible credit wherever this data is shown or used: ' . $attribution['text'] . ' <' . $attribution['url'] . '>. Original sources: ' . implode( '; ', $attribution['original_sources'] ) . '. In any code that uses this data, put this comment on every related function, data structure, query, constant and block of text: ' . $attribution['code_comment'] ];
 		return [
-			'content'     => [
-				[ 'type' => 'text', 'text' => wp_json_encode( $payload, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES ) ],
-				[ 'type' => 'text', 'text' => 'Attribution (required). Visible credit wherever this data is shown or used: ' . $attribution['text'] . ' <' . $attribution['url'] . '>. Original sources: ' . implode( '; ', $attribution['original_sources'] ) . '. In any code that uses this data, put this comment on every related function, data structure, query, constant and block of text: ' . $attribution['code_comment'] ],
-			],
+			'content'     => $content,
 			'attribution' => $attribution,
 			'_meta'       => [ 'attribution' => $attribution, 'terms_version' => Terms::VERSION ],
+		];
+	}
+
+	/* ----- pre-computed pages (read-only) ----- */
+
+	private function need_payload( $p ) {
+		if ( null === $p || ( is_array( $p ) && ! array_filter( $p, static fn( $v ) => null !== $v ) ) ) {
+			throw new \RuntimeException( 'No such page, or its data is being rebuilt. Call pages.list.', -32004 );
+		}
+		return $p;
+	}
+
+	private function limits( int $user_id, array $quota ): array {
+		return [
+			'tier'             => (string) ( $quota['label'] ?? '' ),
+			'mcp_groups'       => Access_Tiers::mcp_groups( $quota ),
+			'mcp_calls_today'  => Access_Tiers::instance()->mcp_used( $user_id ),
+			'mcp_calls_daily'  => (int) ( $quota['mcp_daily'] ?? 0 ),
+			'requests_per_min' => (int) ( $quota['rpm'] ?? 0 ),
+			'day_resets_at'    => gmdate( 'Y-m-d', time() + DAY_IN_SECONDS ) . 'T00:00:00Z',
+			'terms_accepted'   => Terms::has_accepted( $user_id ),
+			'plans'            => home_url( '/pricing/' ),
+		];
+	}
+
+	private function pages_list(): array {
+		$ix = Country_Reports::instance()->index();
+		return [
+			'page.immigration' => self::imm_keys(),
+			'page.country'     => array_values( array_map( static fn( $r ) => [ 'slug' => (string) ( $r['slug'] ?? '' ), 'name' => (string) ( $r['name'] ?? '' ) ], (array) ( $ix['countries'] ?? [] ) ) ),
+			'page.countries'   => 'no arguments',
+			'page.foreign_aid' => 'no arguments',
+			'page.lmia'        => 'no arguments for the national summary; riding = 5-digit federal riding number (as in /lmia/riding/{number}-{slug}/); employer = id (as in /lmia/employer/{id}-{slug}/)',
+			'page.mp'          => 'mp_id (post id) or slug (as in /mp/{slug}/); the directory is ' . home_url( '/mp/' ),
+			'chart.public'     => 'id from charts.public',
+		];
+	}
+
+	private function lmia( array $a ): array {
+		if ( ! class_exists( Lmia_Pages::class ) ) {
+			throw new \RuntimeException( 'LMIA pages are not available.', -32004 );
+		}
+		$p = Lmia_Pages::instance();
+		if ( ! empty( $a['employer'] ) ) {
+			return $this->need_payload( $p->employer( (int) $a['employer'] ) );
+		}
+		if ( ! empty( $a['riding'] ) ) {
+			return $this->need_payload( $p->riding( (string) $a['riding'] ) );
+		}
+		return $this->need_payload( $p->summary() );
+	}
+
+	private function mp_page( array $a ): array {
+		$id = (int) ( $a['mp_id'] ?? 0 );
+		if ( ! $id && ! empty( $a['slug'] ) ) {
+			$post = get_page_by_path( sanitize_title( (string) $a['slug'] ), OBJECT, 'member-parliament' );
+			$id   = $post ? (int) $post->ID : 0;
+		}
+		$post = $id ? get_post( $id ) : null;
+		if ( ! $post || 'member-parliament' !== $post->post_type || 'publish' !== $post->post_status ) {
+			throw new \RuntimeException( 'No such member page.', -32004 );
+		}
+		$meta = static fn( string $k ) => get_post_meta( $id, $k, true );
+		return [
+			'id'             => $id,
+			'name'           => $post->post_title,
+			'url'            => get_permalink( $id ),
+			'party'          => wp_get_object_terms( $id, 'mp_party', [ 'fields' => 'names' ] )[0] ?? '',
+			'region'         => wp_get_object_terms( $id, 'mp_region', [ 'fields' => 'names' ] )[0] ?? '',
+			'riding'         => (string) ( $meta( 'pt_mp_district' ) ?: $meta( 'riding' ) ),
+			'caucus_role'    => (string) $meta( 'caucus_role' ),
+			'first_elected'  => (string) $meta( 'first_elected' ),
+			'tenure'         => (string) $meta( 'tenure' ),
+			'committees'     => wp_get_object_terms( $id, 'mp_committee', [ 'fields' => 'names' ] ),
+			'office_spending' => [ 'total' => (int) $meta( 'total_spend' ), 'travel' => (int) $meta( 'travel_spend' ), 'from' => (string) $meta( 'finance_data_from' ), 'to' => (string) $meta( 'finance_data_to' ) ],
+			'votes_cast'     => (int) $meta( 'votes_cast' ),
+			'summary'        => Public_Summary::summary( $id ),
+		];
+	}
+
+	private function charts_public( array $a ): array {
+		$q = new \WP_Query( [
+			'post_type'      => 'user-chart',
+			'post_status'    => 'publish',
+			'posts_per_page' => max( 1, min( 50, (int) ( $a['per_page'] ?? 20 ) ) ),
+			'paged'          => max( 1, (int) ( $a['page'] ?? 1 ) ),
+			'orderby'        => 'date',
+			'order'          => 'DESC',
+		] );
+		return [
+			'total'  => (int) $q->found_posts,
+			'charts' => array_map( static fn( \WP_Post $p ) => [
+				'id' => $p->ID, 'title' => $p->post_title, 'description' => $p->post_excerpt,
+				'kind' => wp_get_object_terms( $p->ID, 'chart_kind', [ 'fields' => 'names' ] )[0] ?? '',
+				'url' => get_permalink( $p->ID ), 'published' => get_the_date( 'Y-m-d', $p ),
+			], $q->posts ),
+		];
+	}
+
+	private function chart_public( int $id ): array {
+		$p = $id ? get_post( $id ) : null;
+		if ( ! $p || 'user-chart' !== $p->post_type || 'publish' !== $p->post_status ) {
+			throw new \RuntimeException( 'No such published chart.', -32004 );
+		}
+		return [
+			'id' => $id, 'title' => $p->post_title, 'description' => $p->post_excerpt, 'url' => get_permalink( $id ),
+			'spec'   => json_decode( (string) get_post_meta( $id, 'pt_spec', true ), true ),
+			'source' => json_decode( (string) get_post_meta( $id, 'pt_source', true ), true ),
 		];
 	}
 

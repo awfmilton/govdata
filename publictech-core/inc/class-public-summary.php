@@ -1,11 +1,16 @@
 <?php
 /**
- * Public summaries for gated data pages, and paywall markup for search engines.
+ * Public summaries for gated data pages, and registration-wall markup for search engines.
+ *
+ * The gate is a registration wall, not a paywall: after a few pages, visitors are asked to create a FREE account,
+ * which only stops bots and scrapers. Nothing on a data page is ever charged for.
  *
  * Owner decision (2026-12-04): search engines index the full data pages (verified crawlers already bypass the page
- * gate, Access_Gate::is_verified_crawler). To stay within Google's rules for paywalled content (otherwise showing
- * crawlers more than visitors is "cloaking"), every gated data page carries schema.org markup saying the body is not
- * free (isAccessibleForFree false, hasPart with cssSelector .pt-paywalled). Visitors who hit the gate see the page's
+ * gate, Access_Gate::is_verified_crawler). Google's structured-data rules cover registration walls as well as
+ * paywalls ("requires a subscription or registration"; otherwise showing crawlers more than visitors is "cloaking"):
+ * https://developers.google.com/search/docs/appearance/structured-data/paywalled-content. So every gated data page
+ * carries schema.org markup saying the body needs registration (isAccessibleForFree false, hasPart with cssSelector
+ * .pt-paywalled; Google's property and class names, not a charge). Visitors who hit the gate see the page's
  * public summary above the sign-in prompt, so they still learn something. The summary is also the meta description.
  * Account pages (profile, checkout, billing) are never indexed: they are not data pages and robots.txt disallows them.
  *
@@ -48,7 +53,7 @@ final class Public_Summary {
 		return ! is_admin() && Access_Gate::instance()->is_data_page() && ! is_front_page();
 	}
 
-	/** The paywalled part: the whole page body of a gated data page. */
+	/** The registration-walled part (Google calls it paywalled): the whole page body of a gated data page. */
 	public function body_class( array $classes ): array {
 		if ( $this->gated_page() ) {
 			$classes[] = 'pt-paywalled';

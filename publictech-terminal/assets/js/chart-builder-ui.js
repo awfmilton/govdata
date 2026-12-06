@@ -183,18 +183,71 @@
 			});
 	});
 
-	/* ---------- AI source: hydrate from cached query hash ---------- */
-	$('#pt-ai-query').addEventListener('change', function (ev) {
-		const qid = ev.target.value.trim();
-		const cache = (global.PT_AI_CACHE && global.PT_AI_CACHE[qid]) || null;
-		if (!cache) {
-			ariaSay('No cached payload found — run the query in /ai first.');
-			return;
-		}
-		state.rows = cache;
-		state.source = { type: 'ai', query_id: qid };
+	/* ---------- "Chart this": rows from an AI answer, the Data Explorer or plain-English search ---------- */
+	// Numbers arrive as strings from SQL; the chart needs numbers. Rows are saved with the chart (a static source),
+	// so a saved chart keeps working after the answer expires.
+	function cleanRows(rows) {
+		return (Array.isArray(rows) ? rows : []).slice(0, 1000).map(function (r) {
+			const o = {};
+			Object.keys(r || {}).forEach(function (k0) {
+				// Same key rule as the server (sanitize_key), so the saved chart's columns match its spec.
+				const k = String(k0).toLowerCase().replace(/[^a-z0-9_\-]/g, '');
+				if (!k || Object.keys(o).length >= 32) return;
+				const v = r[k0];
+				o[k] = typeof v === 'string' && /^-?\d+(\.\d+)?$/.test(v.trim()) ? Number(v) : v;
+			});
+			return o;
+		});
+	}
+	function useRows(rows, title, label) {
+		state.rows   = cleanRows(rows);
+		state.source = { type: 'static', rows: state.rows };
+		$('#pt-static-csv').value = JSON.stringify(state.rows, null, 2);
+		setSegmented(sourceSeg, 'static');
+		state.sourceType = 'static';
+		$$('.pt-source-block').forEach(function (b) { b.hidden = b.dataset.source !== 'static'; });
+		if (title && !$('#pt-save-title').value) $('#pt-save-title').value = title;
 		rebuildSeriesList();
 		render();
+		ariaSay(state.rows.length + ' rows from ' + label);
+	}
+	function loadAiAnswer(qid) {
+		const cache = (global.PT_AI_CACHE && global.PT_AI_CACHE[qid]) || null;
+		if (cache) { useRows(cache, '', 'the AI answer'); return Promise.resolve(); }
+		ariaSay('loading the AI answer…');
+		return fetch(PT.boot.rest + '/ask/answer/' + encodeURIComponent(qid), {
+			credentials: 'same-origin',
+			headers: { 'x-wp-nonce': PT.boot.nonce || '' },
+		})
+			.then(function (r) { return r.json().then(function (j) { return { ok: r.ok, body: j }; }); })
+			.then(function (x) {
+				if (!x.ok || !x.body || !Array.isArray(x.body.rows)) {
+					ariaSay((x.body && x.body.message) || 'That AI answer is not available. Ask it again, then chart it.');
+					return;
+				}
+				useRows(x.body.rows, x.body.title || '', 'the AI answer');
+			})
+			.catch(function () { ariaSay('Could not load the AI answer.'); });
+	}
+	function loadHandoff() {
+		let h = null;
+		try {
+			h = JSON.parse(global.localStorage.getItem('pt_chart_handoff') || 'null');
+			global.localStorage.removeItem('pt_chart_handoff');
+		} catch (e) { h = null; }
+		if (!h || !Array.isArray(h.rows) || !h.rows.length) {
+			ariaSay('Nothing to chart: run a query or search first, then click "Chart this".');
+			return false;
+		}
+		useRows(h.rows, h.title || '', h.from === 'nlp' ? 'plain-English search' : 'the Data Explorer');
+		return true;
+	}
+
+	/* ---------- AI source: an answer id (query_id from AI search) ---------- */
+	$('#pt-ai-query').addEventListener('change', function (ev) {
+		const qid = ev.target.value.trim();
+		if (/^[a-f0-9]{32}$/.test(qid)) loadAiAnswer(qid);
+		else ariaSay('Paste the answer id from AI search (the "Chart this" link carries it).');
 	});
 
 	/* ---------- Stream source: hydrate from current filtered stream-table data ---------- */
@@ -370,15 +423,14 @@
 			return;
 		}
 
-		// fromAI param hydrates the AI Console cache, if present.
-		if (boot.fromAI && global.PT_AI_CACHE && global.PT_AI_CACHE[boot.fromAI]) {
-			state.rows = global.PT_AI_CACHE[boot.fromAI];
-			state.source = { type: 'ai', query_id: boot.fromAI };
-			$('#pt-ai-query').value = boot.fromAI;
-			setSegmented(sourceSeg, 'ai');
-			$$('.pt-source-block').forEach(function (b) { b.hidden = b.dataset.source !== 'ai'; });
-			rebuildSeriesList();
-			render();
+		// fromAI: an AI answer recorded on the server (or the AI Console cache, when present).
+		if (boot.fromAI) {
+			loadAiAnswer(String(boot.fromAI));
+			return;
+		}
+
+		// from=handoff: rows from the Data Explorer / Query Builder or plain-English search.
+		if (boot.from === 'handoff' && loadHandoff()) {
 			return;
 		}
 

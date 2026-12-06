@@ -2,10 +2,10 @@
 /**
  * Database table creation and management.
  *
- * Four custom tables hold raw events, pre-aggregated daily stats, and
- * real-time campaign delivery counters. Raw rows are pruned after a
- * configurable retention window; daily_stats and campaign_counters are kept
- * indefinitely for reporting and cap enforcement.
+ * Five custom tables hold raw events, pre-aggregated daily stats, real-time
+ * campaign delivery counters, and cookieless zone inventory counts. Raw rows
+ * are pruned after a configurable retention window; daily_stats,
+ * campaign_counters, and inventory are kept for reporting and cap enforcement.
  *
  * @package GovAds
  */
@@ -17,7 +17,7 @@ defined( 'ABSPATH' ) || exit;
 final class DB {
 
 	private const VERSION_KEY = 'govads_db_version';
-	private const VERSION     = 2;
+	private const VERSION     = 3;
 
 	public static function install(): void {
 		if ( (int) get_option( self::VERSION_KEY ) >= self::VERSION ) {
@@ -32,6 +32,7 @@ final class DB {
 		dbDelta( self::clicks_schema( $wpdb->prefix, $charset ) );
 		dbDelta( self::daily_stats_schema( $wpdb->prefix, $charset ) );
 		dbDelta( self::campaign_counters_schema( $wpdb->prefix, $charset ) );
+		dbDelta( self::inventory_schema( $wpdb->prefix, $charset ) );
 
 		update_option( self::VERSION_KEY, self::VERSION );
 	}
@@ -39,6 +40,7 @@ final class DB {
 	public static function uninstall(): void {
 		global $wpdb;
 		// phpcs:disable WordPress.DB.DirectDatabaseQuery
+		$wpdb->query( "DROP TABLE IF EXISTS `{$wpdb->prefix}govads_inventory`" );
 		$wpdb->query( "DROP TABLE IF EXISTS `{$wpdb->prefix}govads_campaign_counters`" );
 		$wpdb->query( "DROP TABLE IF EXISTS `{$wpdb->prefix}govads_daily_stats`" );
 		$wpdb->query( "DROP TABLE IF EXISTS `{$wpdb->prefix}govads_clicks`" );
@@ -128,6 +130,18 @@ final class DB {
 			impressions  INT UNSIGNED    NOT NULL DEFAULT 0,
 			clicks       INT UNSIGNED    NOT NULL DEFAULT 0,
 			PRIMARY KEY  (campaign_id, stat_date)
+		) {$charset};";
+	}
+
+	private static function inventory_schema( string $prefix, string $charset ): string {
+		$t = $prefix . 'govads_inventory';
+		return "CREATE TABLE {$t} (
+			stat_date    DATE            NOT NULL,
+			zone         VARCHAR(64)     NOT NULL,
+			dim          VARCHAR(16)     NOT NULL,
+			val          VARCHAR(64)     NOT NULL,
+			requests     INT UNSIGNED    NOT NULL DEFAULT 0,
+			PRIMARY KEY  (stat_date, zone, dim, val)
 		) {$charset};";
 	}
 }

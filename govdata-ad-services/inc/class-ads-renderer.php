@@ -3,10 +3,10 @@
  * Ad selection, token generation, and HTML rendering.
  *
  * Handles zone lookup (5-minute transient), ad pool selection (60-second
- * transient for weighted-random pool), delivery enforcement, and HMAC
- * impression token generation. The PHP layer only renders the placeholder div;
- * the JS loader fills it asynchronously after page load, preventing any
- * render-blocking.
+ * transient for weighted-random pool), delivery and contextual targeting
+ * enforcement, sponsored-chart serving, and HMAC impression token generation.
+ * The PHP layer only renders the placeholder div; the JS loader fills it
+ * asynchronously after page load, preventing any render-blocking.
  *
  * @package GovAds
  */
@@ -35,7 +35,7 @@ final class Renderer {
 
 	private static ?self $instance = null;
 
-	/** @var array<string,string> Per-request cache of campaign decisions keyed by campaign_id:zone_slug. */
+	/** @var array<string,string> Per-request cache of campaign decisions keyed by campaign_id:zone_slug:ctx_hash. */
 	private array $decision_cache = [];
 
 	public static function instance(): self {
@@ -46,7 +46,7 @@ final class Renderer {
 
 	/**
 	 * Echo the layout-reserved placeholder div for a zone.
-	 * Called by do_action('govads_zone', $slug). No-op if zone doesn't exist
+	 * Called by do_action('govads_zone', $slug). No-op if zone does not exist
 	 * or is retired for non-commercial pages.
 	 */
 	public function render_zone( string $zone_slug ): void {
@@ -59,6 +59,36 @@ final class Renderer {
 			return;
 		}
 
+		$ctx      = class_exists( __NAMESPACE__ . '\\Context' ) ? Context::current() : [];
+		$ctx_json = (string) wp_json_encode( $ctx );
+		$ctx_sig  = ( '' !== GOVADS_HMAC_KEY && class_exists( __NAMESPACE__ . '\\Context' ) )
+			? Context::sign( $ctx, GOVADS_HMAC_KEY )
+			: '';
+
+		$extra_attrs = (array) apply_filters( 'govads_slot_attrs', [], $zone_slug );
+		$extra_html  = '';
+		foreach ( $extra_attrs as $k => $v ) {
+			$key = sanitize_key( (string) $k );
+			if ( '' === $key || ! is_scalar( $v ) ) {
+				continue;
+			}
+			$extra_html .= sprintf( ' data-%s="%s"', $key, esc_attr( (string) $v ) );
+		}
+
+		if ( 'chart_sponsor' === $zone_slug ) {
+			printf(
+				'<div class="govads-slot" role="region" aria-label="%s" data-zone="%s" data-zone-id="%d" data-ctx="%s" data-ctx-sig="%s"%s style="max-width:100%%;height:auto;">%s</div>' . "\n",
+				esc_attr__( 'Advertisement', 'govdata-ad-services' ),
+				esc_attr( $zone_slug ),
+				(int) $zone['id'],
+				esc_attr( $ctx_json ),
+				esc_attr( $ctx_sig ),
+				$extra_html, // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+				$this->noscript_fallback( $zone_slug ) // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+			);
+			return;
+		}
+
 		$primary_size = $zone['sizes'][0] ?? '300x250';
 		$dims         = self::SIZES[ $primary_size ] ?? [ 300, 250 ];
 		$w            = (int) $dims[0];
@@ -66,15 +96,18 @@ final class Renderer {
 		$total_h      = $h + self::LABEL_H;
 
 		printf(
-			'<div class="govads-slot" role="region" aria-label="%s" data-zone="%s" data-zone-id="%d" data-w="%d" data-h="%d" style="width:%dpx;max-width:100%%;height:%dpx;">%s</div>' . "\n",
+			'<div class="govads-slot" role="region" aria-label="%s" data-zone="%s" data-zone-id="%d" data-w="%d" data-h="%d" data-ctx="%s" data-ctx-sig="%s"%s style="width:%dpx;max-width:100%%;height:%dpx;">%s</div>' . "\n",
 			esc_attr__( 'Advertisement', 'govdata-ad-services' ),
 			esc_attr( $zone_slug ),
 			(int) $zone['id'],
 			$w,
 			$h,
+			esc_attr( $ctx_json ),
+			esc_attr( $ctx_sig ),
+			$extra_html, // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
 			$w,
 			$total_h,
-			$this->noscript_fallback( $zone_slug )
+			$this->noscript_fallback( $zone_slug ) // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
 		);
 	}
 
@@ -82,9 +115,13 @@ final class Renderer {
 	 * Select an ad for the given zone and return its REST payload.
 	 * Returns null if the zone is unknown, retired, restricted, or no eligible ads exist.
 	 *
+	 * @param string              $zone_slug Zone slug.
+	 * @param string              $site_key  Partner site key hash, or '' for own site.
+	 * @param array<string,mixed> $ctx       Verified page context (empty when unverified).
+	 * @param int                 $chart_id  User-chart post ID for chart_sponsor zone.
 	 * @return array<string,mixed>|null
 	 */
-	public function select_for_zone( string $zone_slug, string $site_key = '' ): array|null {
+	public function select_for_zone( string $zone_slug, string $site_key = '', array $ctx = [], int $chart_id = 0 ): array|null {
 		if ( Policy::is_nc_zone( $zone_slug ) ) {
 			return null;
 		}
@@ -99,6 +136,13 @@ final class Renderer {
 			return null;
 		}
 
+		$norm_ctx = class_exists( __NAMESPACE__ . '\\Context' ) ? Context::normalize( $ctx ) : [];
+		$ctx_hash = md5( (string) wp_json_encode( $norm_ctx ) );
+
+		if ( 'chart_sponsor' === $zone_slug ) {
+			return $this->select_sponsored_chart( $zone, $site_key, $norm_ctx, $ctx_hash, $chart_id );
+		}
+
 		$pool = $this->get_ad_pool( $zone['id'], $zone['sizes'] );
 		if ( empty( $pool ) ) {
 			return null;
@@ -111,13 +155,7 @@ final class Renderer {
 				continue;
 			}
 			$cid = (int) $entry[1];
-			$key = $cid . ':' . $zone_slug;
-			if ( ! array_key_exists( $key, $this->decision_cache ) ) {
-				$state                        = Delivery::campaign_state( $cid );
-				$served                       = Delivery::served( $cid );
-				$this->decision_cache[ $key ] = Delivery::campaign_decision( $state, $served, $now, $zone_slug );
-			}
-			if ( '' === $this->decision_cache[ $key ] ) {
+			if ( '' === $this->campaign_decision_for( $cid, $zone_slug, $norm_ctx, $ctx_hash, $now ) ) {
 				$eligible[] = $entry;
 			}
 		}
@@ -139,6 +177,9 @@ final class Renderer {
 		$ad_type     = (string) ( $meta['govads_ad_type'][0] ?? 'image' );
 		$campaign_id = (int) ( $meta['govads_ad_campaign_id'][0] ?? 0 );
 
+		if ( 'sponsored_chart' === $ad_type ) {
+			return null;
+		}
 		if ( 'html5' === $ad_type && ! Policy::html5_enabled() ) {
 			return null;
 		}
@@ -231,10 +272,113 @@ final class Renderer {
 			delete_transient( 'govads_pool_' . $zid . '_h5' );
 			delete_transient( 'govads_pool_v2_' . $zid );
 			delete_transient( 'govads_pool_v2_' . $zid . '_h5' );
+			delete_transient( 'govads_pool_v2_' . $zid . '_sc' );
 		}
 	}
 
-	// ── Private helpers ───────────────────────────────────────────────────────
+	// Private helpers.
+
+	/**
+	 * Evaluate campaign delivery and contextual targeting, cached per request
+	 * by campaign, zone, and context hash.
+	 *
+	 * @param array<string,string[]> $norm_ctx Verified, normalized page context.
+	 */
+	private function campaign_decision_for( int $cid, string $zone_slug, array $norm_ctx, string $ctx_hash, int $now ): string {
+		$key = $cid . ':' . $zone_slug . ':' . $ctx_hash;
+		if ( array_key_exists( $key, $this->decision_cache ) ) {
+			return $this->decision_cache[ $key ];
+		}
+
+		$state    = Delivery::campaign_state( $cid );
+		$served   = Delivery::served( $cid );
+		$decision = Delivery::campaign_decision( $state, $served, $now, $zone_slug );
+
+		if ( '' === $decision && class_exists( __NAMESPACE__ . '\\Context' ) && ! Context::matches( $state['targets'], $norm_ctx ) ) {
+			$decision = 'target_mismatch';
+		}
+
+		$this->decision_cache[ $key ] = $decision;
+		return $decision;
+	}
+
+	/**
+	 * Select a sponsored_chart ad for the chart_sponsor zone.
+	 *
+	 * @param array<string,mixed>    $zone     Zone array.
+	 * @param string                 $site_key Site key hash.
+	 * @param array<string,string[]> $norm_ctx Verified, normalized context.
+	 * @param string                 $ctx_hash Context cache key hash.
+	 * @param int                    $chart_id Requested user-chart post ID.
+	 * @return array<string,mixed>|null
+	 */
+	private function select_sponsored_chart( array $zone, string $site_key, array $norm_ctx, string $ctx_hash, int $chart_id ): array|null {
+		if ( $chart_id <= 0 || ! class_exists( __NAMESPACE__ . '\\Sponsored' ) || ! method_exists( __NAMESPACE__ . '\\Sponsored', 'is_servable' ) ) {
+			return null;
+		}
+
+		$pool = $this->get_sponsored_chart_pool( (int) $zone['id'] );
+		if ( empty( $pool ) ) {
+			return null;
+		}
+
+		$now            = time();
+		$eligible       = [];
+		$servable_cache = [];
+
+		foreach ( $pool as $entry ) {
+			if ( ! is_array( $entry ) || count( $entry ) < 3 ) {
+				continue;
+			}
+			$ad_id       = (int) $entry[0];
+			$cid         = (int) $entry[1];
+			$ad_chart_id = (int) $entry[2];
+
+			if ( $ad_chart_id !== $chart_id ) {
+				continue;
+			}
+			if ( '' !== $this->campaign_decision_for( $cid, 'chart_sponsor', $norm_ctx, $ctx_hash, $now ) ) {
+				continue;
+			}
+			if ( ! array_key_exists( $ad_id, $servable_cache ) ) {
+				$servable_cache[ $ad_id ] = (bool) Sponsored::is_servable( $ad_id );
+			}
+			if ( ! $servable_cache[ $ad_id ] ) {
+				continue;
+			}
+			$eligible[] = $entry;
+		}
+
+		if ( empty( $eligible ) ) {
+			return null;
+		}
+
+		$picked = $eligible[ array_rand( $eligible ) ];
+		$ad_id  = (int) $picked[0];
+		$ad     = get_post( $ad_id );
+		if ( ! $ad ) {
+			return null;
+		}
+
+		$meta        = get_post_meta( $ad_id );
+		$campaign_id = (int) ( $meta['govads_ad_campaign_id'][0] ?? 0 );
+
+		return [
+			'ad_id'            => $ad_id,
+			'zone_id'          => (int) $zone['id'],
+			'campaign_id'      => $campaign_id,
+			'size'             => 'chart',
+			'width'            => 0,
+			'height'           => 0,
+			'label_h'          => self::LABEL_H,
+			'type'             => 'sponsored_chart',
+			'chart_id'         => $chart_id,
+			'sponsor_name'     => sanitize_text_field( (string) ( $meta['govads_ad_sponsor_name'][0] ?? '' ) ),
+			'sponsor_text'     => sanitize_text_field( (string) ( $meta['govads_ad_sponsor_text'][0] ?? '' ) ),
+			'target_url'       => esc_url_raw( (string) ( $meta['govads_ad_target_url'][0] ?? '' ) ),
+			'impression_token' => $this->generate_token( $ad_id, (int) $zone['id'], $site_key ),
+		];
+	}
 
 	/** Look up zone by slug. Cached 5 minutes. */
 	private function get_zone( string $slug ): array|null {
@@ -277,11 +421,11 @@ final class Renderer {
 	}
 
 	/**
-	 * Build a weighted pool of [ad_id, campaign_id] pairs for a zone.
-	 * Only approved ads matching the zone size, attached to a paid active
-	 * campaign owned by the same author, with a locally hosted image
-	 * attachment, and within the campaign's max_ads limit are included.
-	 * Cached 60 seconds so active ad sets rotate quickly without hitting the DB every request.
+	 * Build a weighted pool of [ad_id, campaign_id] pairs for a display zone.
+	 * Only approved non-sponsored-chart ads matching the zone size, attached to
+	 * a paid active campaign owned by the same author, with a locally hosted
+	 * image attachment, and within the campaign's max_ads limit are included.
+	 * Cached 60 seconds.
 	 *
 	 * @param string[] $sizes Allowed IAB sizes for the zone, e.g. ['300x250'].
 	 * @return array<int,array{0:int,1:int}>
@@ -340,6 +484,9 @@ final class Renderer {
 
 		foreach ( $ads as $ad ) {
 			$type = (string) ( get_post_meta( $ad->ID, 'govads_ad_type', true ) ?: 'image' );
+			if ( 'sponsored_chart' === $type ) {
+				continue;
+			}
 			if ( ! $allow_html5 && 'html5' === $type ) {
 				continue;
 			}
@@ -378,6 +525,107 @@ final class Renderer {
 			$weight = max( 1, (int) get_post_meta( $ad->ID, 'govads_ad_weight', true ) );
 			for ( $i = 0; $i < $weight; $i++ ) {
 				$pool[] = [ (int) $ad->ID, $campaign_id ];
+			}
+		}
+
+		set_transient( $cache_key, $pool, 60 );
+		return $pool;
+	}
+
+	/**
+	 * Build a weighted pool of [ad_id, campaign_id, chart_id] triples for chart_sponsor.
+	 * Includes only approved sponsored_chart ads (size 'chart'), without requiring
+	 * image attachments. Cached 60 seconds.
+	 *
+	 * @return array<int,array{0:int,1:int,2:int}>
+	 */
+	private function get_sponsored_chart_pool( int $zone_id ): array {
+		$cache_key = 'govads_pool_v2_' . $zone_id . '_sc';
+		$cached    = get_transient( $cache_key );
+		if ( false !== $cached && is_array( $cached ) ) {
+			return $cached;
+		}
+
+		$today = gmdate( 'Y-m-d' );
+
+		$ads = get_posts(
+			[
+				'post_type'      => 'govads_ad',
+				'post_status'    => 'publish',
+				'posts_per_page' => 50,
+				'no_found_rows'  => true,
+				'orderby'        => 'ID',
+				'order'          => 'ASC',
+				// phpcs:disable WordPress.DB.SlowDBQuery
+				'meta_query'     => [
+					'relation' => 'AND',
+					[
+						'key'     => 'govads_ad_status',
+						'value'   => 'approved',
+						'compare' => '=',
+					],
+					[
+						'key'     => 'govads_ad_type',
+						'value'   => 'sponsored_chart',
+						'compare' => '=',
+					],
+					[
+						'key'     => 'govads_ad_size',
+						'value'   => 'chart',
+						'compare' => '=',
+					],
+					[
+						'relation' => 'OR',
+						[ 'key' => 'govads_ad_start_date', 'compare' => 'NOT EXISTS' ],
+						[ 'key' => 'govads_ad_start_date', 'value' => '', 'compare' => '=' ],
+						[ 'key' => 'govads_ad_start_date', 'value' => $today, 'compare' => '<=', 'type' => 'DATE' ],
+					],
+					[
+						'relation' => 'OR',
+						[ 'key' => 'govads_ad_end_date', 'compare' => 'NOT EXISTS' ],
+						[ 'key' => 'govads_ad_end_date', 'value' => '', 'compare' => '=' ],
+						[ 'key' => 'govads_ad_end_date', 'value' => $today, 'compare' => '>=', 'type' => 'DATE' ],
+					],
+				],
+				// phpcs:enable WordPress.DB.SlowDBQuery
+			]
+		);
+
+		$campaign_states  = [];
+		$campaign_allowed = [];
+		$pool             = [];
+
+		foreach ( $ads as $ad ) {
+			$campaign_id = (int) get_post_meta( $ad->ID, 'govads_ad_campaign_id', true );
+			$ad_chart_id = (int) get_post_meta( $ad->ID, 'govads_ad_chart_id', true );
+			if ( $campaign_id <= 0 || $ad_chart_id <= 0 ) {
+				continue;
+			}
+
+			if ( ! array_key_exists( $campaign_id, $campaign_states ) ) {
+				$campaign_states[ $campaign_id ] = Delivery::campaign_state( $campaign_id );
+			}
+			$state = $campaign_states[ $campaign_id ];
+
+			if ( $state['owner'] <= 0 || $state['owner'] !== (int) $ad->post_author ) {
+				continue;
+			}
+			if ( 'active' !== $state['status'] || ! $state['paid'] ) {
+				continue;
+			}
+
+			if ( $state['max_ads'] > 0 ) {
+				if ( ! array_key_exists( $campaign_id, $campaign_allowed ) ) {
+					$campaign_allowed[ $campaign_id ] = $this->allowed_campaign_ad_ids( $campaign_id, $state['max_ads'] );
+				}
+				if ( ! in_array( (int) $ad->ID, $campaign_allowed[ $campaign_id ], true ) ) {
+					continue;
+				}
+			}
+
+			$weight = max( 1, (int) get_post_meta( $ad->ID, 'govads_ad_weight', true ) );
+			for ( $i = 0; $i < $weight; $i++ ) {
+				$pool[] = [ (int) $ad->ID, $campaign_id, $ad_chart_id ];
 			}
 		}
 

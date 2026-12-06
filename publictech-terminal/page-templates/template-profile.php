@@ -27,15 +27,20 @@ if ( ! empty( $_POST['_pt_profile_nonce'] ) && check_admin_referer( 'pt_profile_
 	exit;
 }
 
-// Developer API key rotation. Available to users whose tier sets mcp=true;
-// the actual indexed reverse-map is owned by Access_Tiers so the same token
-// system that the admin UI uses backs this front-end surface.
-if ( ! empty( $_POST['_pt_token_nonce'] ) && check_admin_referer( 'pt_token_rotate', '_pt_token_nonce' ) ) {
-	$pt_quota_check = \PublicTech\Core\Access_Tiers::instance()->quota( get_current_user_id() );
-	if ( ! empty( $pt_quota_check['mcp'] ) ) {
+// Developer API key. Every signed-in account may make one (owner, 2026-12-06): what it opens depends on the tier
+// (Access_Tiers mcp_groups: free = the MCP's pre-computed page tools; Institutional = everything). The person
+// accepts the current terms here, on the website; the MCP itself never writes anything about an account.
+if ( is_user_logged_in() && ! empty( $_POST['_pt_token_nonce'] ) && check_admin_referer( 'pt_token_rotate', '_pt_token_nonce' ) ) {
+	$pt_uid_key = get_current_user_id();
+	if ( ! empty( $_POST['pt_accept_terms'] ) ) {
+		\PublicTech\Core\Terms::accept( $pt_uid_key, \PublicTech\Core\Terms::VERSION, 'web', true );
+	}
+	if ( \PublicTech\Core\Terms::has_accepted( $pt_uid_key ) ) {
 		$pt_plain = 'pt_' . bin2hex( random_bytes( 24 ) );
-		\PublicTech\Core\Access_Tiers::instance()->index_token( get_current_user_id(), $pt_plain );
-		set_transient( 'pt_token_show_' . get_current_user_id(), $pt_plain, 120 );
+		\PublicTech\Core\Access_Tiers::instance()->index_token( $pt_uid_key, $pt_plain );
+		set_transient( 'pt_token_show_' . $pt_uid_key, $pt_plain, 120 );
+	} else {
+		set_transient( 'pt_token_terms_' . $pt_uid_key, 1, 120 );
 	}
 	wp_safe_redirect( add_query_arg( 'pt_tab', 'security', remove_query_arg( 'pt_tab' ) ) );
 	exit;
@@ -85,7 +90,7 @@ get_header(); ?>
 						<div class="kv"><span class="k"><?php esc_html_e( 'Requests / min', 'publictech-terminal' ); ?></span><span class="v"><?php echo esc_html( number_format_i18n( (int) $pt_quota['rpm'] ) ); ?></span></div>
 						<div class="kv"><span class="k"><?php esc_html_e( 'Requests / day', 'publictech-terminal' ); ?></span><span class="v"><?php echo esc_html( number_format_i18n( (int) $pt_quota['rpd'] ) ); ?></span></div>
 						<div class="kv"><span class="k"><?php esc_html_e( 'Max rows / call', 'publictech-terminal' ); ?></span><span class="v"><?php echo esc_html( number_format_i18n( (int) $pt_quota['max_rows'] ) ); ?></span></div>
-						<div class="kv"><span class="k"><?php esc_html_e( 'API & MCP', 'publictech-terminal' ); ?></span><span class="v" style="color:<?php echo $pt_quota['mcp'] ? 'var(--pos)' : 'var(--ink-3)'; ?>"><?php echo $pt_quota['mcp'] ? 'enabled' : 'locked'; ?></span></div>
+						<div class="kv"><span class="k"><?php esc_html_e( 'API & MCP', 'publictech-terminal' ); ?></span><span class="v" style="color:var(--pos)"><?php echo $pt_quota['mcp'] ? esc_html__( 'all tools', 'publictech-terminal' ) : esc_html__( 'MCP page tools', 'publictech-terminal' ); ?></span></div>
 						<div class="kv"><span class="k"><?php esc_html_e( 'Hansard text', 'publictech-terminal' ); ?></span><span class="v" style="color:var(--pos)"><a href="<?php echo esc_url( home_url( '/hansard/' ) ); ?>" style="color:inherit"><?php esc_html_e( 'always free', 'publictech-terminal' ); ?></a></span></div>
 					</div>
 					<p class="dim" style="font-size:11px;margin:8px 0 0"><?php echo esc_html( \PublicTech\Core\Access_Tiers::hansard_note() ); ?></p>
@@ -173,12 +178,42 @@ get_header(); ?>
 						</div>
 					<?php endif; ?>
 
-					<?php if ( ! empty( $pt_quota['mcp'] ) ) : ?>
+					<?php
+					$pt_terms_ok   = \PublicTech\Core\Terms::has_accepted( $pt_user->ID );
+					$pt_terms_miss = get_transient( 'pt_token_terms_' . $pt_user->ID );
+					if ( $pt_terms_miss ) {
+						delete_transient( 'pt_token_terms_' . $pt_user->ID );
+					}
+					?>
+					<?php /* Every signed-in account may make a key; the tier decides what it opens. */ ?>
+						<div class="setting-row pt-key-scope">
+							<div class="desc" style="line-height:1.6">
+								<?php if ( ! empty( $pt_quota['mcp'] ) ) :
+									esc_html_e( 'Your plan includes every MCP tool and the data API by key.', 'publictech-terminal' );
+								else :
+									esc_html_e( 'On your plan, your API key opens the MCP’s documentation and policy tools and its pre-computed page tools: the data behind the Immigration, country, foreign aid, LMIA and MP pages, and public charts, read-only. Live data tools and the data API by key come with the Institutional tier.', 'publictech-terminal' );
+								endif; ?>
+								<?php printf( esc_html__( 'MCP calls a day on your plan: %s. The MCP is read-only: it never changes anything about your account.', 'publictech-terminal' ), esc_html( number_format_i18n( (int) ( $pt_quota['mcp_daily'] ?? 0 ) ) ) ); ?>
+								<a href="<?php echo esc_url( home_url( '/docs/api-and-mcp/' ) ); ?>"><?php esc_html_e( 'API and MCP guide →', 'publictech-terminal' ); ?></a>
+							</div>
+						</div>
 						<form method="post" class="setting-row">
 							<?php wp_nonce_field( 'pt_token_rotate', '_pt_token_nonce' ); ?>
 							<div>
 								<div class="label"><?php echo $pt_has_token ? esc_html__( 'Rotate API key', 'publictech-terminal' ) : esc_html__( 'Generate API key', 'publictech-terminal' ); ?></div>
-								<div class="desc"><?php esc_html_e( 'Used as a Bearer token to authenticate against /publictech/v1/* and the MCP server (/wp-json/publictech-mcp/v1/rpc). Tier rate limits and read-only enforcement apply to every call.', 'publictech-terminal' ); ?></div>
+								<div class="desc"><?php esc_html_e( 'Used as a Bearer token for the MCP server (/wp-json/publictech-mcp/v1/rpc) and, on tiers with data API access, for /publictech/v1/*. Tier rate limits, daily MCP limits and read-only enforcement apply to every call.', 'publictech-terminal' ); ?></div>
+								<?php if ( ! $pt_terms_ok ) : ?>
+									<label class="desc" style="display:block;margin-top:6px"><input type="checkbox" name="pt_accept_terms" value="1" required>
+										<?php printf(
+											/* translators: 1: terms link, 2: version */
+											esc_html__( 'I have read and accept the %1$s (version %2$s).', 'publictech-terminal' ),
+											'<a href="' . esc_url( home_url( '/docs/terms-of-use/' ) ) . '" target="_blank" rel="noopener">' . esc_html__( 'terms of use', 'publictech-terminal' ) . '</a>',
+											esc_html( \PublicTech\Core\Terms::VERSION )
+										); // phpcs:ignore WordPress.Security.EscapeOutput -- built from escaped parts ?></label>
+								<?php endif; ?>
+								<?php if ( $pt_terms_miss ) : ?>
+									<div class="desc" style="color:var(--warn)"><?php esc_html_e( 'Accept the terms to create a key.', 'publictech-terminal' ); ?></div>
+								<?php endif; ?>
 							</div>
 							<button type="submit" class="cta"><?php echo $pt_has_token ? '↻ ' . esc_html__( 'Rotate', 'publictech-terminal' ) : '＋ ' . esc_html__( 'Generate', 'publictech-terminal' ); ?></button>
 						</form>
@@ -201,12 +236,6 @@ get_header(); ?>
 							</div>
 							<code style="font-family:JetBrains Mono,monospace;font-size:11px;color:var(--ink-0)"><?php echo esc_html( esc_url_raw( rest_url( 'publictech-mcp/v1/rpc' ) ) ); ?></code>
 						</div>
-					<?php else : ?>
-						<div class="setting-row pt-tier-locked">
-							<?php esc_html_e( 'Developer API access is included with the Institutional tier. Upgrade to issue an API key.', 'publictech-terminal' ); ?>
-							<a href="<?php echo esc_url( home_url( '/pricing' ) ); ?>" style="margin-left:6px"><?php esc_html_e( 'See plans →', 'publictech-terminal' ); ?></a>
-						</div>
-					<?php endif; ?>
 				</div>
 			</div>
 		</div>

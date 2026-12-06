@@ -46,6 +46,7 @@ $gov_zones = [
 	'entity_report_sidebar'     => [ 'Entity Report Sidebar',   'sidebar', [ '300x250' ] ],
 	'dashboard_below_hero'      => [ 'Dashboard Leaderboard',   'content', [ '970x90' ] ],
 	'global_footer'             => [ 'Global Footer',           'footer',  [ '728x90' ] ],
+	'chart_sponsor'             => [ 'Chart Sponsor',           'content', [ '300x250' ] ],
 ];
 
 $gov_nc_zones = class_exists( 'GovAds\Policy' ) ? \GovAds\Policy::NC_ZONES : [];

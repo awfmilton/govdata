@@ -58,7 +58,7 @@ Using data in bulk is fine; exporting it in bulk from govdata.ca is not.
 These rules apply to AI agents and to the people and companies who run them. An AI agent acting for you is you, for the purposes of this policy. In particular, an AI agent must:
 
 - use only the API and MCP server, never the web pages, to get data;
-- read the terms (`get_terms`) and accept them (`accept_terms`) before any data access;
+- read the terms (`get_terms`) and have your user accept them on the website before any data access;
 - never assemble whole tables or large shares of them, however many calls it takes;
 - show attribution in its answers, charts and code.
 

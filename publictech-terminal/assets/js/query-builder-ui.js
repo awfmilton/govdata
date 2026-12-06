@@ -864,6 +864,7 @@
 	const elRun          = $( 'pt-qb-run' );
 	const elClear        = $( 'pt-qb-clear' );
 	const elExport       = $( 'pt-qb-export' );
+	const elChart        = $( 'pt-qb-chart' );
 	const elStatus       = $( 'pt-qb-status' );
 	const elResultsWrap  = $( 'pt-qb-results-wrap' );
 	const elNLInput      = $( 'pt-qb-nl-input' );
@@ -1162,6 +1163,7 @@
 				renderResultsTable( lastRows );
 				setStatus( `${lastRows.length} row${lastRows.length === 1 ? '' : 's'} returned.`, false );
 				if ( elExport ) elExport.disabled = lastRows.length === 0;
+				if ( elChart )  elChart.disabled  = lastRows.length === 0;
 				// Notify data-explorer.js (and any other listener) that results are ready.
 				document.dispatchEvent( new CustomEvent( 'pt:qb:results', {
 					detail: {
@@ -1293,6 +1295,21 @@
 		URL.revokeObjectURL( objUrl );
 	}
 
+	// ── Chart this: hand the result rows to the chart builder (same browser) ──
+	function chartThis() {
+		if ( ! lastRows.length ) return;
+		const table = elTable ? elTable.value.trim() : '';
+		try {
+			localStorage.setItem( 'pt_chart_handoff', JSON.stringify( {
+				rows: lastRows.slice( 0, 1000 ), title: table ? 'Query: ' + table : '', from: 'query-builder', at: Date.now(),
+			} ) );
+		} catch ( e ) {
+			setStatus( 'Your browser blocked the hand-off to the chart builder.', true );
+			return;
+		}
+		window.location.href = ( elChart && elChart.dataset.href ) || '/chart-builder/?from=handoff';
+	}
+
 	// ── Clear all ─────────────────────────────────────────────────────────────
 	function clearAll() {
 		if ( elConditions ) {
@@ -1307,6 +1324,7 @@
 		if ( elResultsWrap ) elResultsWrap.innerHTML = '';
 		lastRows = [];
 		if ( elExport ) elExport.disabled = true;
+		if ( elChart )  elChart.disabled  = true;
 		setStatus( '', false );
 		if ( elNLInput )   elNLInput.value   = '';
 		setNLPreview( '', false );
@@ -1385,6 +1403,7 @@
 		if ( elRun    ) elRun.addEventListener(    'click', runQuery );
 		if ( elClear  ) elClear.addEventListener(  'click', clearAll );
 		if ( elExport ) elExport.addEventListener( 'click', exportCSV );
+		if ( elChart )  elChart.addEventListener( 'click', chartThis );
 		if ( elNLApply ) elNLApply.addEventListener( 'click', applyNL );
 		if ( elNLInput  ) {
 			elNLInput.addEventListener( 'keydown', e => {

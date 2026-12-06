@@ -5,6 +5,16 @@
 (function () {
 	'use strict';
 	var cfg = window.PT_ASK || {};
+	var CHART_URL = cfg.chart || '/chart-builder/';
+	var nlpSections = [];
+
+	/* "Chart this": hand rows to the chart builder (same browser) and open it. AI answers go by their server id. */
+	function chartRows(rows, title, from) {
+		try {
+			localStorage.setItem('pt_chart_handoff', JSON.stringify({ rows: (rows || []).slice(0, 1000), title: title || '', from: from, at: Date.now() }));
+		} catch (e) { return; }
+		window.location.href = CHART_URL + '?from=handoff';
+	}
 	var $ = function (id) { return document.getElementById(id); };
 	var input = $('askInput'), out = $('askOut'), status = $('askStatus'), bAi = $('askAi'), bNlp = $('askNlp');
 	if (!input || !out || !cfg.rest) return;
@@ -122,7 +132,7 @@
 	function refreshStatus() {
 		fetch(cfg.rest + '/ask/status', { credentials: 'same-origin', headers: { 'X-WP-Nonce': cfg.nonce } })
 			.then(function (r) { return r.json(); }).then(function (s) {
-				if (!s.ai) status.textContent = s.message || '';
+				if (!s.ai) status.textContent = (s.message || '') + (s.nc_note ? ' ' + s.nc_note : '');
 				else if (s.remaining == null) status.textContent = 'AI questions: unlimited';
 				else if (s.trial) status.textContent = 'Trial: ' + s.trial.remaining + ' of ' + s.trial.limit + ' AI questions left today';
 				else status.textContent = s.free ? 'You have one free AI question' : 'AI questions left today: ' + s.remaining;
@@ -131,6 +141,7 @@
 
 	function renderAi(d) {
 		var h = '';
+		if (d.nc_note) h += '<p class="pt-nc-note" role="note" style="margin:0 0 8px">' + esc(d.nc_note) + '</p>';
 		if (d.title) h += '<h3 style="margin:0 0 6px;font-size:15px">' + esc(d.title) + '</h3>';
 		if (d.explanation) h += '<p style="margin:0 0 8px;line-height:1.6">' + esc(d.explanation) + '</p>';
 		if (d.columns_explained && d.columns_explained.length) {
@@ -146,6 +157,7 @@
 				(d.rows.length >= (d.row_limit || 100) ? ' (the limit; the query may have more)' : '') + ' · amounts formatted for reading; the CSV has the exact values' +
 				(d.rows.length ? ' · ' + csvLink(d.fields, d.rows) : '') + '</p>' + table(d.fields, d.rows);
 		}
+		if (d.query_id && d.rows && d.rows.length && !d.withheld) h += '<p style="margin:8px 0 0"><a class="btn ghost pt-chart-this" href="' + esc(CHART_URL + '?fromAI=' + encodeURIComponent(d.query_id)) + '">Chart this →</a></p>';
 		if (d.search_url) h += '<p style="margin:8px 0 0"><a href="' + esc(d.search_url) + '">Open this search in Hansard →</a></p>';
 		if (d.query) h += '<details style="margin:10px 0 0"><summary class="dim" style="cursor:pointer">The query</summary><pre style="white-space:pre-wrap;font-size:11px;margin:6px 0 0">' + esc(d.query) + '</pre></details>';
 		if (d.next) h += '<p style="margin:12px 0 0;padding:8px 10px;border:1px solid var(--accent)">' + esc(d.next) + ' <a href="' + esc(cfg.pricing || '/profile/') + '">See plans →</a></p>';
@@ -154,12 +166,14 @@
 
 	function renderNlp(d, question) {
 		var h = '<p style="margin:0 0 8px;line-height:1.6">' + esc(d.explanation || '') + '</p>';
-		(d.sections || []).forEach(function (s) {
+		nlpSections = d.sections || [];
+		(d.sections || []).forEach(function (s, i) {
 			if (s.answer) h += '<p style="margin:14px 0 4px;font-size:15px;line-height:1.5"><strong>' + esc(s.answer) + '</strong></p>';
 			h += '<div style="margin:14px 0 0"><h4 style="margin:0 0 2px;font-size:13px">' + esc(s.title) + '</h4>' +
 				(s.description ? '<div class="dim" style="font-size:11px;margin:0 0 4px">' + esc(s.description) + '</div>' : '') +
 				table(s.fields, s.rows) +
-				(s.more ? '<button type="button" class="btn" data-table="' + esc(s.table) + '" style="margin-top:6px">Show up to 100 rows from ' + esc(s.table) + '</button>' : '') + '</div>';
+				(s.more ? '<button type="button" class="btn" data-table="' + esc(s.table) + '" style="margin-top:6px">Show up to 100 rows from ' + esc(s.table) + '</button>' : '') +
+				(s.rows && s.rows.length ? ' <button type="button" class="btn ghost pt-chart-this" data-chart-section="' + i + '" style="margin-top:6px">Chart this →</button>' : '') + '</div>';
 		});
 		if (d.hansard_url) h += '<p style="margin:14px 0 0"><a href="' + esc(d.hansard_url) + '">Search what was said in the House for these words →</a></p>';
 		return h;
@@ -186,12 +200,12 @@
 				if (d.trial) trialPopup(d.trial);   // held until the tour ends
 			} else if (code === 402 || d.error === 'paywall') {
 				out.innerHTML = '<p style="padding:10px 12px;border:1px solid var(--accent);line-height:1.6">' + esc(d.message) +
-					' <a href="' + esc(d.pricing || cfg.pricing || '/profile/') + '">See plans →</a></p><p class="dim">Plain-English search is free: try the Search button.</p>';
+					' <a href="' + esc(d.pricing || cfg.pricing || '/profile/') + '">See plans →</a></p><p class="dim">Plain-English search is free: try the Search button.' + (d.nc_note ? ' ' + esc(d.nc_note) : '') + '</p>';
 				if (d.trial) trialPopup(d.trial);
 			} else if (d.mode === 'nlp' || mode === 'nlp') {
 				out.innerHTML = d.error ? '<p>' + esc(d.message) + '</p>' : renderNlp(d, q);
 			} else {
-				out.innerHTML = d.error && !d.rows ? '<p style="color:var(--warn)">' + esc(d.message) + '</p>' + (d.query ? '<pre style="white-space:pre-wrap;font-size:11px">' + esc(d.query) + '</pre>' : '') : renderAi(d);
+				out.innerHTML = d.error && !d.rows ? (d.nc_note ? '<p class="pt-nc-note" role="note" style="margin:0 0 8px">' + esc(d.nc_note) + '</p>' : '') + '<p style="color:var(--warn)">' + esc(d.message) + '</p>' + (d.query ? '<pre style="white-space:pre-wrap;font-size:11px">' + esc(d.query) + '</pre>' : '') : renderAi(d);
 				if (d.trial) trialPopup(d.trial);
 			}
 		}).catch(function () {
@@ -205,7 +219,20 @@
 	bAi.addEventListener('click', function () { ask('ai'); });
 	bNlp.addEventListener('click', function () { ask('nlp'); });
 	input.addEventListener('keydown', function (e) { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); ask('nlp'); } });
-	out.addEventListener('click', function (e) { var t = e.target && e.target.getAttribute('data-table'); if (t) ask('nlp', t); });
+	out.addEventListener('click', function (e) {
+		var el = e.target;
+		var t = el && el.getAttribute('data-table');
+		if (t) { ask('nlp', t); return; }
+		var c = el && el.getAttribute('data-chart-section');
+		if (c !== null && c !== undefined && nlpSections[+c]) {
+			var s = nlpSections[+c];
+			var rows = (s.rows || []).map(function (r) {
+				if (!Array.isArray(r)) return r;
+				var o = {}; (s.fields || []).forEach(function (f, j) { o[f] = r[j]; }); return o;
+			});
+			chartRows(rows, s.title || input.value.trim(), 'nlp');
+		}
+	});
 	document.querySelectorAll('[data-ask]').forEach(function (b) { b.addEventListener('click', function () { input.value = b.getAttribute('data-ask'); input.focus(); }); });
 	refreshStatus();
 	/* Links from elsewhere (e.g. the Data Explorer): /ai/?q=...&mode=nlp fills the box and runs the free search. */

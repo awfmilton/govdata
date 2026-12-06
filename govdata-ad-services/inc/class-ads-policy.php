@@ -188,6 +188,8 @@ final class Policy {
 				(string) get_post_meta( $ad_id, 'govads_ad_image_url', true ),
 				(string) get_post_meta( $ad_id, 'govads_ad_alt', true ),
 				(string) get_post_meta( $ad_id, 'govads_ad_html', true ),
+				(string) get_post_meta( $ad_id, 'govads_ad_sponsor_name', true ),
+				(string) get_post_meta( $ad_id, 'govads_ad_sponsor_text', true ),
 			]
 		);
 	}
@@ -230,6 +232,24 @@ final class Policy {
 				return [
 					'code'    => 'no_image',
 					'message' => __( 'This image ad does not have a valid uploaded image on this site.', 'govdata-ad-services' ),
+					'flags'   => [],
+				];
+			}
+		} elseif ( 'sponsored_chart' === $type ) {
+			$chart_id = (int) get_post_meta( $ad_id, 'govads_ad_chart_id', true );
+			if ( ! class_exists( __NAMESPACE__ . '\\Sponsored' ) || ! Sponsored::chart_is_open( $chart_id ) ) {
+				return [
+					'code'    => 'chart_not_open',
+					'message' => __( 'This chart is not published or uses data that does not allow commercial ads.', 'govdata-ad-services' ),
+					'flags'   => [],
+				];
+			}
+			$stored_hash = (string) get_post_meta( $ad_id, 'govads_ad_chart_hash', true );
+			$live_hash   = Sponsored::current_chart_hash( $chart_id );
+			if ( '' === $stored_hash || ! hash_equals( $stored_hash, $live_hash ) ) {
+				return [
+					'code'    => 'chart_changed',
+					'message' => __( 'The chart changed after this ad was submitted. Ask the advertiser to review and submit it again.', 'govdata-ad-services' ),
 					'flags'   => [],
 				];
 			}
