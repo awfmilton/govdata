@@ -339,9 +339,70 @@ final class REST_API {
 		}
 
 		$filters = json_decode( (string) $req->get_param( 'filters' ), true ) ?: [];
-		$limit   = min( (int) ( $req['limit'] ?? 100 ), $tier['max_rows'] );
+		$limit   = max( 1, min( (int) ( $req['limit'] ?? 100 ), (int) $tier['max_rows'] ) );
 		$offset  = max( 0, (int) ( $req['offset'] ?? 0 ) );
 		$order   = (string) ( $req['order'] ?? '' );
+
+		if ( class_exists( Query_Cache::class ) && $limit <= Query_Cache::QB_MAX_ROWS ) {
+			$spec = [
+				'schema'  => $schema,
+				'table'   => $table,
+				'filters' => is_array( $filters ) ? $filters : [],
+				'order'   => $order,
+				'offset'  => $offset,
+			];
+			$qkey = Query_Cache::qb_key( $spec );
+			$hit  = Query_Cache::instance()->get_exact( 'qb', $qkey );
+			if ( $hit && ! empty( $hit['fresh'] ) && is_array( $hit['payload'] ?? null ) ) {
+				$complete  = ! empty( $hit['complete'] );
+				$row_count = (int) ( $hit['row_count'] ?? 0 );
+				if ( $complete || $row_count >= $limit ) {
+					$rows  = array_slice( (array) ( $hit['payload']['rows'] ?? [] ), 0, $limit );
+					$as_of = class_exists( Data_Versions::class ) ? Data_Versions::as_of( (array) ( $hit['versions'] ?? [] ) ) : '';
+					$note  = (string) preg_replace( '/[^\x20-\x7E]/', '', Query_Cache::status_line( 'qb', $as_of ) );
+					Query_Cache::instance()->touch( (int) ( $hit['id'] ?? 0 ) );
+					if ( ! headers_sent() ) {
+						header( 'Content-Type: application/json; charset=utf-8' );
+						header( 'X-Accel-Buffering: no' );
+						header( 'Cache-Control: private, no-store' );
+						header( 'Vary: Authorization, Cookie' );
+						header( 'X-PT-Cache: hit' );
+						header( 'X-PT-Cache-Note: ' . $note );
+					}
+					echo wp_json_encode( array_values( $rows ) );
+					exit;
+				}
+			}
+
+			try {
+				$stmt = publictech_db( $schema )->find( $table, $filters, $columns, $order, $limit, $offset );
+				$rows = $stmt->fetchAll( \PDO::FETCH_ASSOC );
+			} catch ( \Throwable $e ) {
+				error_log( '[PublicTech] stream_rows failed: ' . $e->getMessage() );
+				wp_send_json( [ 'message' => 'Stream failed.' ], 500 );
+				exit;
+			}
+			if ( ! headers_sent() ) {
+				header( 'Content-Type: application/json; charset=utf-8' );
+				header( 'X-Accel-Buffering: no' );
+				header( 'Cache-Control: private, no-store' );
+				header( 'Vary: Authorization, Cookie' );
+			}
+			echo wp_json_encode( $rows );
+			try {
+				Query_Cache::instance()->store( 'qb', $qkey, [
+					'spec'          => $spec,
+					'refs'          => [ $schema . '.' . $table ],
+					'payload'       => [ 'rows' => $rows ],
+					'row_count'     => count( $rows ),
+					'complete'      => count( $rows ) < $limit,
+					'fetched_limit' => $limit,
+				] );
+			} catch ( \Throwable $e ) {
+				error_log( '[PublicTech] qb cache store failed: ' . $e->getMessage() );
+			}
+			exit;
+		}
 
 		try {
 			$stmt = publictech_db( $schema )->find( $table, $filters, $columns, $order, $limit, $offset );

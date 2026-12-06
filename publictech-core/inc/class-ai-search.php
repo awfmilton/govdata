@@ -124,6 +124,11 @@ final class AI_Search {
 			'permission_callback' => '__return_true',
 			'callback'            => [ $this, 'ask' ],
 		] );
+		register_rest_route( PUBLICTECH_CORE_REST_NS, '/ask/cached', [
+			'methods'             => \WP_REST_Server::CREATABLE,
+			'permission_callback' => '__return_true',
+			'callback'            => [ $this, 'ask_cached' ],
+		] );
 		// A recorded answer, for the chart builder ("Chart this" on an AI answer). Signed-in accounts only.
 		register_rest_route( PUBLICTECH_CORE_REST_NS, '/ask/answer/(?P<qid>[a-f0-9]{32})', [
 			'methods'             => 'GET',
@@ -243,7 +248,7 @@ final class AI_Search {
 	}
 
 	/** SQL condition for usage rows that count toward a quota: answered, not non-commercial, not turned away. */
-	private const COUNTED = "status NOT IN ('refused', 'paywall') AND nc = 0";
+	private const COUNTED = "status NOT IN ('refused', 'paywall', 'cache', 'similar_offered') AND nc = 0";
 
 	/**
 	 * May this visitor ask a non-commercial question now? The same throttle on every tier: NC_DAILY a day per account
@@ -253,7 +258,7 @@ final class AI_Search {
 		global $wpdb;
 		self::install();
 		$t    = self::table();
-		$used = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM $t WHERE day = %s AND mode = 'ai' AND ( nc = 1 OR status = 'paywall' ) AND status <> 'refused' AND ( ip_hash = %s OR ( %d > 0 AND user_id = %d ) )", gmdate( 'Y-m-d' ), self::ip_hash( $ip ), $uid, $uid ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		$used = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM $t WHERE day = %s AND mode = 'ai' AND ( nc = 1 OR status = 'paywall' ) AND status NOT IN ('refused', 'cache', 'similar_offered') AND ( ip_hash = %s OR ( %d > 0 AND user_id = %d ) )", gmdate( 'Y-m-d' ), self::ip_hash( $ip ), $uid, $uid ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 		return ! self::is_blocked( $ip ) && $used < self::NC_DAILY;
 	}
 
@@ -322,17 +327,113 @@ final class AI_Search {
 		if ( '' === $question || mb_strlen( $question ) > 600 ) {
 			return new \WP_REST_Response( [ 'error' => 'question', 'message' => __( 'Ask a question of up to 600 characters.', 'publictech-core' ) ], 400 );
 		}
-		$uid = get_current_user_id();
-		$ip  = client_ip();
+		$uid   = get_current_user_id();
+		$ip    = client_ip();
+		$fresh = ! empty( $body['fresh'] );
+		if ( self::is_blocked( $ip ) ) {
+			return new \WP_REST_Response( [ 'error' => 'blocked', 'message' => self::paywall_message( 'blocked' ) ], 403 );
+		}
+		$qc_on = class_exists( Query_Cache::class );
 		if ( 'nlp' === $mode ) {
-			if ( self::is_blocked( $ip ) ) {
-				return new \WP_REST_Response( [ 'error' => 'blocked', 'message' => self::paywall_message( 'blocked' ) ], 403 );
+			$t0       = microtime( true );
+			$only     = preg_match( '/^[a-z0-9_]{1,64}$/', (string) ( $body['table'] ?? '' ) ) ? (string) $body['table'] : '';
+			$nlp_tier = Access_Tiers::instance()->user_tier( $uid ?: null );
+			$nlp_norm = $qc_on ? Query_Cache::normalize_question( $question ) : '';
+			$nlp_key  = $qc_on ? Query_Cache::exact_key( 'nlp', $nlp_norm . '|' . $only ) : '';
+			if ( $qc_on && ! $fresh ) {
+				$hit = Query_Cache::instance()->get_exact( 'nlp', $nlp_key );
+				if ( $hit && ! empty( $hit['fresh'] ) && is_array( $hit['payload'] ?? null ) ) {
+					$out   = $hit['payload'];
+					$as_of = class_exists( Data_Versions::class ) ? Data_Versions::as_of( (array) ( $hit['versions'] ?? [] ) ) : '';
+					$out['cache'] = [
+						'how'        => 'exact',
+						'note'       => Query_Cache::status_line( 'exact', $as_of ),
+						'data_as_of' => $as_of,
+					];
+					Query_Cache::instance()->touch( (int) ( $hit['id'] ?? 0 ) );
+					$this->log( $uid, $ip, $nlp_tier, false, 'nlp', $question, (string) ( $out['action'] ?? '' ), null, 'cache', (int) ( $hit['row_count'] ?? 0 ), $t0 );
+					return new \WP_REST_Response( $out, 200 );
+				}
 			}
-			$t0  = microtime( true );
-			$only = preg_match( '/^[a-z0-9_]{1,64}$/', (string) ( $body['table'] ?? '' ) ) ? (string) $body['table'] : '';
-			$out  = NLP_Search::instance()->answer( $question, $only );
-			$this->log( $uid, $ip, Access_Tiers::instance()->user_tier( $uid ?: null ), false, 'nlp', $question, $out['action'] ?? '', $out['query'] ?? null, isset( $out['error'] ) ? 'error' : 'ok', count( (array) ( $out['rows'] ?? [] ) ), $t0 );
+			$out = NLP_Search::instance()->answer( $question, $only );
+			if ( $qc_on && ! isset( $out['error'] ) && ! Query_Cache::has_personal_info( $question ) ) {
+				$src_alias  = Riding_Cache_Warmer::source_alias();
+				$nlp_tables = [];
+				$nlp_rows   = 0;
+				foreach ( (array) ( $out['sections'] ?? [] ) as $sec ) {
+					if ( is_array( $sec ) ) {
+						$tname = strtolower( trim( (string) ( $sec['table'] ?? '' ) ) );
+						if ( '' !== $tname && preg_match( '/^[a-z0-9_]{1,64}$/', $tname ) ) {
+							$nlp_tables[ $src_alias . '.' . $tname ] = true;
+						}
+						$nlp_rows += count( (array) ( $sec['rows'] ?? [] ) );
+					}
+				}
+				if ( $nlp_tables ) {
+					try {
+						Query_Cache::instance()->store( 'nlp', $nlp_key, [
+							'question'  => $question,
+							'norm'      => $nlp_norm,
+							'sig'       => Query_Cache::hard_signature( $question ),
+							'refs'      => array_keys( $nlp_tables ),
+							'payload'   => $out,
+							'row_count' => $nlp_rows,
+						] );
+					} catch ( \Throwable $e ) {
+						error_log( '[publictech] nlp cache store: ' . $e->getMessage() ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions
+					}
+				}
+			}
+			$this->log( $uid, $ip, $nlp_tier, false, 'nlp', $question, $out['action'] ?? '', $out['query'] ?? null, isset( $out['error'] ) ? 'error' : 'ok', count( (array) ( $out['rows'] ?? [] ) ), $t0 );
 			return new \WP_REST_Response( $out, isset( $out['error'] ) ? 422 : 200 );
+		}
+
+		$t0          = microtime( true );
+		$ai_norm     = $qc_on ? Query_Cache::normalize_question( $question ) : '';
+		$ai_key      = $qc_on ? Query_Cache::exact_key( 'ai', $ai_norm ) : '';
+		$has_pii     = $qc_on ? Query_Cache::has_personal_info( $question ) : false;
+		$ai_vec      = null;
+		$ai_embedded = false;
+
+		if ( $qc_on && ! $fresh ) {
+			$hit = Query_Cache::instance()->get_exact( 'ai', $ai_key );
+			if ( $hit && ! empty( $hit['fresh'] ) ) {
+				return $this->serve_cached_ai( $hit, 'exact', $uid, $ip, $t0, $question );
+			}
+			if ( ! $has_pii ) {
+				$ai_vec      = Query_Cache::instance()->embed( $question );
+				$ai_embedded = true;
+				if ( is_array( $ai_vec ) && $ai_vec ) {
+					$sim = Query_Cache::instance()->find_similar( $question, $ai_vec );
+					if ( is_array( $sim ) && ! empty( $sim['id'] ) ) {
+						$sim_versions = ( isset( $sim['versions'] ) && is_array( $sim['versions'] ) )
+							? $sim['versions']
+							: ( ( $se = Query_Cache::instance()->get( (int) $sim['id'] ) ) ? (array) ( $se['versions'] ?? [] ) : [] );
+						$as_of    = class_exists( Data_Versions::class ) ? Data_Versions::as_of( $sim_versions ) : '';
+						$asked_at = self::nice_date( (string) ( $sim['created'] ?? '' ) );
+						$sim_q    = (string) ( $sim['question'] ?? '' );
+						$sim_end  = preg_match( '/[?.!]$/u', rtrim( $sim_q ) ) ? '' : '.';   // no "?." when the question ends a sentence
+						$tier_now = self::ai_tier( $uid );
+						$free_now = ! array_key_exists( $tier_now, self::AI_TIER_DAILY );
+						$this->log( $uid, $ip, $tier_now, $free_now, 'ai', $question, 'similar', null, 'similar_offered', 0, $t0 );
+						return new \WP_REST_Response( [
+							'mode'    => 'ai',
+							'action'  => 'similar',
+							'similar' => [
+								'cache_id'   => (int) $sim['id'],
+								'question'   => $sim_q,
+								'asked_at'   => $asked_at,
+								'data_as_of' => $as_of,
+							],
+							'message' => sprintf(
+								/* translators: %s: similar question previously asked */
+								__( 'Similar question answered before: %s Use it?', 'publictech-core' ),
+								rtrim( $sim_q ) . $sim_end
+							),
+						], 200 );
+					}
+				}
+			}
 		}
 
 		if ( ! self::configured() ) {
@@ -349,7 +450,6 @@ final class AI_Search {
 		if ( function_exists( 'set_time_limit' ) ) {
 			@set_time_limit( 180 ); // phpcs:ignore WordPress.PHP.NoSilencedErrors
 		}
-		$t0      = microtime( true );
 		$catalog = $this->catalog();
 		if ( ! $catalog ) {
 			return new \WP_REST_Response( [ 'error' => 'unavailable', 'message' => __( 'Search is temporarily unavailable.', 'publictech-core' ) ], 503 );
@@ -458,6 +558,156 @@ final class AI_Search {
 		$out['trial']     = 'trial' === $tier ? $this->trial_info( $uid, $after[2] ) : null;
 		$out['ms']        = (int) round( ( microtime( true ) - $t0 ) * 1000 );
 		if ( 'sql' === $plan['action'] && ! empty( $out['rows'] ) && empty( $out['withheld'] ) ) {
+			$out['query_id'] = self::remember_answer( $uid, $out );
+		}
+		if ( $qc_on && 'sql' === $plan['action'] && empty( $out['withheld'] ) && empty( $out['error'] ) && ! $has_pii ) {
+			if ( ! $ai_embedded ) {
+				$ai_vec = Query_Cache::instance()->embed( $question );
+			}
+			$src_alias   = Riding_Cache_Warmer::source_alias();
+			$bills_alias = class_exists( Bills_DB::class ) ? Bills_DB::ALIAS : 'pt-bills';
+			$refs        = [];
+			foreach ( (array) ( $nc_tables ?? [] ) as $tname => $tdb ) {
+				$refs[] = ( 'bills' === $tdb ? $bills_alias : $src_alias ) . '.' . $tname;
+			}
+			$stored_rows = array_slice( array_values( (array) ( $out['rows'] ?? [] ) ), 0, self::ROW_LIMIT );
+			try {
+				Query_Cache::instance()->store( 'ai', $ai_key, [
+					'question'  => $question,
+					'norm'      => $ai_norm,
+					'sig'       => Query_Cache::hard_signature( $question ),
+					'embedding' => is_array( $ai_vec ) ? $ai_vec : null,
+					'sql'       => (string) ( $out['query'] ?? '' ),
+					'refs'      => $refs,
+					'payload'   => [
+						'title'             => (string) ( $out['title'] ?? '' ),
+						'explanation'       => (string) ( $out['explanation'] ?? '' ),
+						'columns_explained' => (array) ( $out['columns_explained'] ?? [] ),
+						'caveats'           => (array) ( $out['caveats'] ?? [] ),
+						'fields'            => array_values( (array) ( $out['fields'] ?? [] ) ),
+						'rows'              => $stored_rows,
+						'query'             => (string) ( $out['query'] ?? '' ),
+						'action'            => 'sql',
+						'raw_table'         => $raw_table,
+					],
+					'row_count' => count( $stored_rows ),
+				] );
+			} catch ( \Throwable $e ) {
+				error_log( '[publictech] ai cache store: ' . $e->getMessage() ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions
+			}
+		}
+		return new \WP_REST_Response( $out );
+	}
+
+	/** "2026-12-06 06:20:04" (UTC) => "December 6, 2026"; '' when unparseable. */
+	private static function nice_date( string $utc ): string {
+		$ts = '' !== $utc ? strtotime( $utc . ' UTC' ) : false;
+		return false !== $ts ? gmdate( 'F j, Y', $ts ) : '';
+	}
+
+	/** POST /ask/cached { cache_id }: serve a fresh cached AI answer chosen from a similar-question offer. */
+	public function ask_cached( \WP_REST_Request $req ): \WP_REST_Response {
+		if ( ( $gate = Throttle::instance()->enforce_rest( $req ) ) instanceof \WP_Error ) {
+			return new \WP_REST_Response( [ 'error' => 'rate_limited', 'message' => $gate->get_error_message() ], 429 );
+		}
+		$uid = get_current_user_id();
+		$ip  = client_ip();
+		if ( self::is_blocked( $ip ) ) {
+			return new \WP_REST_Response( [ 'error' => 'blocked', 'message' => self::paywall_message( 'blocked' ) ], 403 );
+		}
+		$t0 = microtime( true );
+		if ( ! class_exists( Query_Cache::class ) ) {
+			return new \WP_REST_Response( [ 'error' => 'gone', 'message' => __( 'That cached answer is no longer available. Ask the question again.', 'publictech-core' ) ], 404 );
+		}
+		$body  = (array) $req->get_json_params();
+		$cid   = (int) ( $body['cache_id'] ?? 0 );
+		$entry = $cid > 0 ? Query_Cache::instance()->get( $cid ) : null;
+		if ( ! is_array( $entry ) || 'ai' !== ( $entry['kind'] ?? '' ) ) {
+			return new \WP_REST_Response( [ 'error' => 'gone', 'message' => __( 'That cached answer is no longer available. Ask the question again.', 'publictech-core' ) ], 404 );
+		}
+		if ( empty( $entry['fresh'] ) ) {
+			return new \WP_REST_Response( [ 'error' => 'stale', 'message' => __( 'The data has changed since that answer. Ask again for a fresh one.', 'publictech-core' ) ], 409 );
+		}
+		return $this->serve_cached_ai( $entry, 'similar', $uid, $ip, $t0 );
+	}
+
+	/** Serve a fresh cached AI answer (exact hit or chosen similar answer) with anti-bulk and nc rules applied. */
+	private function serve_cached_ai( array $entry, string $how, int $uid, string $ip, float $t0, string $logged_question = '' ): \WP_REST_Response {
+		$payload   = is_array( $entry['payload'] ?? null ) ? $entry['payload'] : [];
+		$rows      = array_slice( array_values( (array) ( $payload['rows'] ?? [] ) ), 0, self::ROW_LIMIT );
+		$fields    = array_values( (array) ( $payload['fields'] ?? [] ) );
+		$raw_table = (string) ( $payload['raw_table'] ?? '' );
+		$query     = (string) ( $payload['query'] ?? ( $entry['sql_text'] ?? '' ) );
+		$log_q     = '' !== $logged_question ? $logged_question : (string) ( $entry['question'] ?? '' );
+		$tier      = self::ai_tier( $uid );
+		$free      = ! array_key_exists( $tier, self::AI_TIER_DAILY );
+
+		$bills_alias = class_exists( Bills_DB::class ) ? Bills_DB::ALIAS : 'pt-bills';
+		$nc_tables   = [];
+		foreach ( (array) ( $entry['refs'] ?? [] ) as $ref ) {
+			$ref = (string) $ref;
+			if ( str_contains( $ref, '.' ) ) {
+				[ $alias, $tname ] = explode( '.', $ref, 2 );
+			} else {
+				$alias = '';
+				$tname = $ref;
+			}
+			$tname = strtolower( trim( $tname ) );
+			if ( '' !== $tname ) {
+				$nc_tables[ $tname ] = ( $bills_alias === $alias || 'govdata_bills' === $alias || 'bills' === $alias ) ? 'bills' : 'grantconts';
+			}
+		}
+		$nc = self::nc_scope( $nc_tables );
+
+		$versions = (array) ( $entry['versions'] ?? [] );
+		$as_of    = class_exists( Data_Versions::class ) ? Data_Versions::as_of( $versions ) : '';
+		$asked_at = self::nice_date( (string) ( $entry['created'] ?? '' ) );
+
+		$out = [
+			'mode'              => 'ai',
+			'action'            => 'sql',
+			'title'             => (string) ( $payload['title'] ?? '' ),
+			'explanation'       => (string) ( $payload['explanation'] ?? '' ),
+			'columns_explained' => array_slice( (array) ( $payload['columns_explained'] ?? [] ), 0, 40 ),
+			'caveats'           => array_slice( array_map( 'strval', (array) ( $payload['caveats'] ?? [] ) ), 0, 6 ),
+			'row_limit'         => self::ROW_LIMIT,
+			'query'             => $query,
+			'cache'             => [
+				'how'        => $how,
+				'note'       => Query_Cache::status_line( $how, $as_of ),
+				'asked_at'   => $asked_at,
+				'data_as_of' => $as_of,
+			],
+		];
+
+		if ( '' !== $raw_table ) {
+			$catalog = $this->catalog() ?: [ 'tables' => [] ];
+			if ( ! $this->raw_allowed( $raw_table, count( $rows ), $catalog, $uid, $ip ) ) {
+				$out += [
+					'withheld'      => true,
+					'message'       => __( self::BULK_MESSAGE, 'publictech-core' ), // phpcs:ignore WordPress.WP.I18n.NonSingularStringLiteralText
+					'withheld_rows' => count( $rows ),
+					'fields'        => $fields,
+					'rows'          => [],
+				] + self::nc_fields( $nc );
+				$this->log( $uid, $ip, $tier, $free, 'ai', $log_q, 'sql', $query, 'withheld', 0, $t0, true, $raw_table, '' !== $nc );
+				$out['trial'] = 'trial' === $tier ? $this->trial_info( $uid, $this->allowance( $uid, $ip )[2] ) : null;
+				$out['ms']    = (int) round( ( microtime( true ) - $t0 ) * 1000 );
+				return new \WP_REST_Response( $out );
+			}
+		}
+
+		$out['fields'] = $fields;
+		$out['rows']   = $rows;
+		$out          += self::nc_fields( $nc );
+		Query_Cache::instance()->touch( (int) ( $entry['id'] ?? 0 ) );
+		$this->log( $uid, $ip, $tier, $free, 'ai', $log_q, 'sql', $query, 'cache', count( $rows ), $t0, '' !== $raw_table, $raw_table, '' !== $nc );
+		$after            = $this->allowance( $uid, $ip );
+		$out['remaining'] = $after[2];
+		$out['next']      = $after[0] || '' !== $nc ? '' : self::paywall_message( $after[1], $tier );
+		$out['trial']     = 'trial' === $tier ? $this->trial_info( $uid, $after[2] ) : null;
+		$out['ms']        = (int) round( ( microtime( true ) - $t0 ) * 1000 );
+		if ( ! empty( $out['rows'] ) ) {
 			$out['query_id'] = self::remember_answer( $uid, $out );
 		}
 		return new \WP_REST_Response( $out );
@@ -890,8 +1140,9 @@ TXT;
 		if ( $rows > 0 && $rows <= 4 * self::RAW_SMALL_TABLE && $n >= self::RAW_SMALL_TABLE ) {
 			return false;
 		}
+		self::install();
 		$t    = self::table();
-		$used = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COALESCE(SUM(rows_returned), 0) FROM $t WHERE raw = 1 AND main_table = %s AND status = 'ok' AND created > %s AND ( ip_hash = %s OR ( %d > 0 AND user_id = %d ) )", $table, gmdate( 'Y-m-d H:i:s', time() - 30 * DAY_IN_SECONDS ), self::ip_hash( $ip ), $uid, $uid ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		$used = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COALESCE(SUM(rows_returned), 0) FROM $t WHERE raw = 1 AND main_table = %s AND status IN ('ok', 'cache') AND created > %s AND ( ip_hash = %s OR ( %d > 0 AND user_id = %d ) )", $table, gmdate( 'Y-m-d H:i:s', time() - 30 * DAY_IN_SECONDS ), self::ip_hash( $ip ), $uid, $uid ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 		return $used + $n <= self::RAW_BUDGET_30D;
 	}
 

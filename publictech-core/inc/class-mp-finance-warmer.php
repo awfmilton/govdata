@@ -79,6 +79,9 @@ final class MP_Finance_Warmer {
 		set_transient( self::LOCK_KEY, time(), HOUR_IN_SECONDS );
 		try {
 			( new self() )->run();
+			if ( class_exists( Data_Versions::class ) ) {
+				Data_Versions::bump( 'mp_finance', [ self::cache_alias() . '.mp_%' ] );
+			}
 		} catch ( \Throwable $e ) {
 			error_log( '[PublicTech] mp-finance warm failed: ' . $e->getMessage() );
 		} finally {
@@ -335,8 +338,10 @@ final class MP_Finance_Warmer {
 		foreach ( $posts as $post_id ) {
 			$ext_id = (string) get_post_meta( $post_id, 'external_mp_id', true );
 
-			// Fallback: resolve via op_politician_id for new MPs without external_mp_id.
-			if ( '' === $ext_id && ! empty( $op_pol_to_mp_id ) ) {
+			// Fallback: resolve via op_politician_id for new MPs without external_mp_id, and for posts whose stored id
+			// no longer exists in the source (the retired HIST- ids, some of which were whole-riding totals: their
+			// posts kept stale or another member's figures, e.g. Morneau and Levitt, until 2026-12-06).
+			if ( ( '' === $ext_id || ! isset( $kpi_map[ $ext_id ] ) ) && ! empty( $op_pol_to_mp_id ) ) {
 				$op_pol_id = (int) get_post_meta( $post_id, 'op_politician_id', true );
 				if ( $op_pol_id > 0 && isset( $op_pol_to_mp_id[ $op_pol_id ] ) ) {
 					$ext_id = $op_pol_to_mp_id[ $op_pol_id ];

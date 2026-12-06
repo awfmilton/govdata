@@ -66,6 +66,9 @@ final class Riding_Cache {
 		try {
 			( new Riding_Cache_Warmer() )->run();
 			$this->flush_memo();
+			if ( class_exists( Data_Versions::class ) ) {
+				Data_Versions::bump( 'riding_cache', [ Riding_Cache_Warmer::cache_alias() . '.%' ] );
+			}
 		} catch ( \Throwable $e ) {
 			error_log( '[PublicTech] riding-cache warm failed: ' . $e->getMessage() );
 		} finally {

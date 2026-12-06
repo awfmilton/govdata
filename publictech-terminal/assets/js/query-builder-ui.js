@@ -1139,12 +1139,16 @@
 			elResultsWrap.innerHTML = '<div class="pt-loading" style="padding:20px 0 8px">Streaming…</div>';
 		}
 
+		let cacheNote = '';
 		fetch( url.toString(), {
 			credentials: 'same-origin',
 			headers: { 'x-wp-nonce': boot.nonce },
 		} )
 			.then( r => {
-				if ( r.ok ) return r.json();
+				if ( r.ok ) {
+					cacheNote = r.headers.get( 'X-PT-Cache-Note' ) || '';
+					return r.json();
+				}
 				if ( r.status === 429 ) throw new Error( ( boot.i18n && boot.i18n.rateLimit ) || 'Rate limit reached.' );
 				// Explain the refusal instead of a bare status: a stale page token (the visitor signed in or out since
 				// this page loaded) needs a reload; a missing sign-in gets the server's own message.
@@ -1161,7 +1165,8 @@
 				if ( elRun ) elRun.disabled = false;
 				lastRows = Array.isArray( rows ) ? rows : [];
 				renderResultsTable( lastRows );
-				setStatus( `${lastRows.length} row${lastRows.length === 1 ? '' : 's'} returned.`, false );
+				const countMsg = `${lastRows.length} row${lastRows.length === 1 ? '' : 's'} returned.`;
+				setStatus( cacheNote ? `${countMsg} ${cacheNote}` : countMsg, false );
 				if ( elExport ) elExport.disabled = lastRows.length === 0;
 				if ( elChart )  elChart.disabled  = lastRows.length === 0;
 				// Notify data-explorer.js (and any other listener) that results are ready.

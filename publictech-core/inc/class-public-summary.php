@@ -803,7 +803,8 @@ final class Public_Summary {
 				$ss = $p->prepare( "SELECT COUNT(*) n, SUM(outcome='law') law FROM bills WHERE sponsor_politician_id = ?" );
 				$ss->execute( [ $pid ] );
 				$s                             = $ss->fetch();
-				$facts['house_votes_on_bills'] = (int) ( $v['n'] ?? 0 ) ? [ 'votes' => (int) $v['n'], 'yea' => (int) $v['y'], 'nay' => (int) $v['nn'], 'from' => $v['f'], 'to' => $v['t'] ] : null;
+				// "62 recorded votes on bills", never "votes on 62 bills": one bill can have several recorded votes.
+				$facts['house_recorded_votes'] = (int) ( $v['n'] ?? 0 ) ? [ 'recorded_votes_on_bills' => (int) $v['n'], 'voted_yea' => (int) $v['y'], 'voted_nay' => (int) $v['nn'], 'first_vote' => $v['f'], 'last_vote' => $v['t'], 'note' => 'counts recorded House votes, not bills' ] : null;
 				$facts['bills_sponsored']      = (int) ( $s['n'] ?? 0 ) ? [ 'bills' => (int) $s['n'], 'became_law' => (int) $s['law'] ] : null;
 			} catch ( \Throwable $e ) {
 				// The summary is still useful without the bill record.

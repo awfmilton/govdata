@@ -374,6 +374,9 @@ final class Bills_Sync {
 			$this->log( sprintf( '%-13s %8s rows  %5.1fs', $step, number_format( $n ), microtime( true ) - $t ) );
 		}
 		$this->set_state( 'last_sync', gmdate( 'Y-m-d H:i:s' ) );
+		if ( class_exists( Data_Versions::class ) ) {
+			Data_Versions::bump( 'bills', [ Bills_DB::ALIAS . '.%' ], 'bills sync' );
+		}
 	}
 
 	private function sync_lookups(): int {

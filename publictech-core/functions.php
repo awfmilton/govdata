@@ -47,6 +47,12 @@ require_once PUBLICTECH_CORE_DIR . 'inc/class-site-nav.php';
 require_once PUBLICTECH_CORE_DIR . 'inc/class-site-card.php';
 require_once PUBLICTECH_CORE_DIR . 'inc/class-hansard.php';
 require_once PUBLICTECH_CORE_DIR . 'inc/class-ai-search.php';
+if ( file_exists( PUBLICTECH_CORE_DIR . 'inc/class-data-versions.php' ) ) {
+	require_once PUBLICTECH_CORE_DIR . 'inc/class-data-versions.php';
+}
+if ( file_exists( PUBLICTECH_CORE_DIR . 'inc/class-query-cache.php' ) ) {
+	require_once PUBLICTECH_CORE_DIR . 'inc/class-query-cache.php';
+}
 require_once PUBLICTECH_CORE_DIR . 'inc/class-markdown.php';
 require_once PUBLICTECH_CORE_DIR . 'inc/class-site-docs.php';
 require_once PUBLICTECH_CORE_DIR . 'inc/class-agents.php';
@@ -127,10 +133,19 @@ add_action( 'after_setup_theme', static function () {
 	\PublicTech\Core\Lmia_CLI::register();
 	\PublicTech\Core\Hansard::instance();
 	\PublicTech\Core\AI_Search::instance();
+	if ( class_exists( \PublicTech\Core\Query_Cache::class ) ) {
+		\PublicTech\Core\Query_Cache::instance();
+	}
 	\PublicTech\Core\Billing::instance();
 	\PublicTech\Core\Bills_DB::register();
 	\PublicTech\Core\Bills_Sync::register_cli();
 	\PublicTech\Core\Ridings::register_cli();
+	if ( class_exists( \PublicTech\Core\Data_Versions::class ) ) {
+		\PublicTech\Core\Data_Versions::register_cli();
+	}
+	if ( class_exists( \PublicTech\Core\Query_Cache::class ) ) {
+		\PublicTech\Core\Query_Cache::register_cli();
+	}
 	\PublicTech\Core\Public_Summary::instance();
 	\PublicTech\Core\Site_Nav::register();
 	\PublicTech\Core\Site_Card::register();
