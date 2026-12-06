@@ -25,7 +25,9 @@ $comm     = get_the_terms( $mp_id, 'mp_committee' ) ?: [];
 $party_n  = $party  && ! is_wp_error( $party )  ? $party[0]->name  : '';
 $region_n = $region && ! is_wp_error( $region ) ? $region[0]->name : '';
 $pclass   = $party_n ? sanitize_html_class( strtolower( $party_n ) ) : 'unknown';
-$riding   = (string) ( get_post_meta( $mp_id, 'pt_mp_district',  true ) ?: get_post_meta( $mp_id, 'riding',       true ) );
+$riding   = ( class_exists( \PublicTech\Core\Ridings::class ) && method_exists( \PublicTech\Core\Ridings::class, 'display_riding_name' ) )
+	? \PublicTech\Core\Ridings::display_riding_name( $mp_id )
+	: (string) ( get_post_meta( $mp_id, 'pt_mp_district', true ) ?: get_post_meta( $mp_id, 'riding', true ) );
 $postals  = (string) ( get_post_meta( $mp_id, 'pt_mp_postal_code', true ) ?: get_post_meta( $mp_id, 'postal_codes', true ) );
 $role     = (string) get_post_meta( $mp_id, 'caucus_role',    true );
 $elected  = (string) get_post_meta( $mp_id, 'first_elected',  true );
@@ -101,12 +103,11 @@ get_header(); ?>
 					?>
 					<h2><?php the_title(); ?></h2>
 					<div class="ttl"><?php
+						$pt_hero_riding = $riding ?: $region_n;
 						if ( $pt_is_former ) {
-							$pt_hero_riding = ( ! empty( $pt_terms[0]['riding_name'] ) ? (string) $pt_terms[0]['riding_name'] : '' ) ?: ( $riding ?: $region_n );
 							/* translators: %s: riding name */
 							printf( esc_html__( 'Former Member of Parliament for %s', 'publictech-terminal' ), esc_html( $pt_hero_riding ) );
 						} else {
-							$pt_hero_riding = ( is_array( $pt_riding_rec ) && ! empty( $pt_riding_rec['name_en'] ) ? (string) $pt_riding_rec['name_en'] : '' ) ?: ( $riding ?: $region_n );
 							/* translators: %s: riding name */
 							printf( esc_html__( 'Member of Parliament for %s', 'publictech-terminal' ), esc_html( $pt_hero_riding ) );
 						}

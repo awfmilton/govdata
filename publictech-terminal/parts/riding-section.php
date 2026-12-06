@@ -100,6 +100,14 @@ $pt_lmia = class_exists( \PublicTech\Core\Lmia_Pages::class )
 			<?php else : ?>
 				<p style="margin:0"><?php esc_html_e( 'This section belongs to the riding, not to the member. It stays with the riding when its MP changes.', 'publictech-terminal' ); ?></p>
 			<?php endif; ?>
+			<?php
+			$pt_r_summary = ( class_exists( \PublicTech\Core\Public_Summary::class ) && method_exists( \PublicTech\Core\Public_Summary::class, 'for_key' ) )
+				? \PublicTech\Core\Public_Summary::for_key( 'riding:' . $pt_r_code )
+				: '';
+			if ( '' !== $pt_r_summary ) :
+				?>
+				<p style="margin:8px 0 0;color:var(--ink-1)"><?php echo esc_html( $pt_r_summary ); ?></p>
+			<?php endif; ?>
 		</div>
 		<div class="kvs">
 			<?php foreach ( $pt_kv_rows as $pt_row ) :

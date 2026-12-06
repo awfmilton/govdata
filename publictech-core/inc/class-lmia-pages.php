@@ -236,18 +236,28 @@ final class Lmia_Pages {
 			$desc = __( 'Map of the employers that ESDC approved or refused to hire temporary foreign workers (Labour Market Impact Assessments), by federal riding and employer, 2014 to the latest quarter.', 'publictech-core' );
 		} elseif ( '' !== self::riding_number() && ( $r = $this->riding( self::riding_number() ) ) ) {
 			$url  = self::riding_url( (string) $r['fed'], (string) $r['slug'] );
-			$desc = sprintf(
-				/* translators: 1: riding, 2: positions, 3: refused positions */
-				__( '%1$s: %2$s foreign worker positions approved and %3$s refused in Labour Market Impact Assessments since 2014, by year, stream, employer and occupation.', 'publictech-core' ),
-				(string) $r['name'], number_format_i18n( (int) $r['approved'] ), number_format_i18n( (int) $r['refused'] )
-			);
+			$desc = ( class_exists( Public_Summary::class ) && method_exists( Public_Summary::class, 'for_key' ) )
+				? Public_Summary::for_key( 'lmia_riding:' . (string) $r['fed'] )
+				: '';
+			if ( '' === $desc ) {
+				$desc = sprintf(
+					/* translators: 1: riding, 2: positions, 3: refused positions */
+					__( '%1$s: %2$s foreign worker positions approved and %3$s refused in Labour Market Impact Assessments since 2014, by year, stream, employer and occupation.', 'publictech-core' ),
+					(string) $r['name'], number_format_i18n( (int) $r['approved'] ), number_format_i18n( (int) $r['refused'] )
+				);
+			}
 		} elseif ( self::employer_id() > 0 && ( $e = $this->employer( self::employer_id() ) ) ) {
 			$url  = self::employer_url( (int) $e['id'], (string) $e['slug'] );
-			$desc = sprintf(
-				/* translators: 1: employer, 2: positions, 3: refused positions */
-				__( '%1$s in ESDC\'s Labour Market Impact Assessment lists: %2$s positions approved and %3$s refused, by year, stream, occupation and location.', 'publictech-core' ),
-				(string) $e['name'], number_format_i18n( (int) $e['approved'] ), number_format_i18n( (int) $e['refused'] )
-			);
+			$desc = ( class_exists( Public_Summary::class ) && method_exists( Public_Summary::class, 'for_key' ) )
+				? Public_Summary::for_key( 'lmia_employer:' . (int) $e['id'] )
+				: '';
+			if ( '' === $desc ) {
+				$desc = sprintf(
+					/* translators: 1: employer, 2: positions, 3: refused positions */
+					__( '%1$s in ESDC\'s Labour Market Impact Assessment lists: %2$s positions approved and %3$s refused, by year, stream, occupation and location.', 'publictech-core' ),
+					(string) $e['name'], number_format_i18n( (int) $e['approved'] ), number_format_i18n( (int) $e['refused'] )
+				);
+			}
 		}
 		if ( $desc ) {
 			echo '<meta name="description" content="' . esc_attr( $desc ) . '">' . "\n";
