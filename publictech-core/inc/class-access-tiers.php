@@ -49,19 +49,24 @@ final class Access_Tiers {
 	 *   rpm:int, rpd:int, max_rows:int,
 	 *   schemas:array<int,string>|string,
 	 *   mcp:bool, concurrent:int,
-	 *   mcp_groups:array<int,string>, mcp_daily:int,
+	 *   mcp_groups:array<int,string>, mcp_daily:int, mcp_monthly:?int, mcp_data_monthly:?int,
 	 *   charts.create:bool
 	 * }>
 	 *
 	 * MCP (owner, 2026-12-06):
-	 *   mcp         the data API by key and the MCP's live data tools (the "data" group). Institutional only.
-	 *   mcp_groups  the MCP tool groups this tier may call (\PublicTech\MCP\Tools::GROUPS):
-	 *                 info   how to use the MCP and the API, and the site's policies (no key needed)
-	 *                 key    the caller's own plan and usage (read-only)
-	 *                 pages  pre-computed pages: the stored payloads the site renders, read-only (no live SQL)
-	 *                 data   live data tools (search, stream); also needs mcp = true for the data API by key
-	 *               Opening fuller tools to a tier later is adding 'data' here (and setting mcp = true).
-	 *   mcp_daily   MCP calls a day per account (tools/call and resources/read), counted on every tier.
+	 *   mcp              the data API by key (REST with a bearer token). Institutional only.
+	 *   mcp_groups       the MCP tool groups this tier may call (\PublicTech\MCP\Tools::GROUPS):
+	 *                      info   how to use the MCP and the API, and the site's policies (no key needed)
+	 *                      key    the caller's own plan and usage (read-only)
+	 *                      pages  pre-computed pages: the stored payloads the site renders, read-only (no live SQL)
+	 *                      data   live data tools (search, stream), within the tier's max_rows
+	 *   mcp_daily        MCP calls a day per account (tools/call and resources/read), UTC. Counts every group,
+	 *                    except live-data calls on a tier that has its own mcp_data_monthly budget.
+	 *   mcp_monthly      MCP calls a calendar month (UTC) in total; null = no monthly total.
+	 *   mcp_data_monthly live-data ("data" group) calls a calendar month (UTC), a budget separate from the daily
+	 *                    limit; null = live-data calls count toward mcp_daily / mcp_monthly like the rest.
+	 * Owner, 2026-12-06: Analyst 100 and Newsroom 500 live-data calls a month; Institutional 30,000 calls a day and
+	 * 100,000 a month in total. More than that is a quoted Enterprise plan (Access_Tiers::ENTERPRISE_CONTACT).
 	 */
 	public function tiers(): array {
 		$defaults = [
@@ -72,7 +77,7 @@ final class Access_Tiers {
 				'rpm' => 10, 'rpd' => 200, 'max_rows' => 100,
 				'schemas' => [ 'pt-grantconts-01', 'pt-finance-01' ],
 				'mcp' => false, 'concurrent' => 1,
-				'mcp_groups' => [ 'info' ], 'mcp_daily' => 0,
+				'mcp_groups' => [ 'info' ], 'mcp_daily' => 0, 'mcp_monthly' => null, 'mcp_data_monthly' => 0,
 				'charts.create' => false,
 			],
 			'free' => [
@@ -80,28 +85,28 @@ final class Access_Tiers {
 				'rpm' => 20, 'rpd' => 500, 'max_rows' => 500,
 				'schemas' => [ 'pt-grantconts-01', 'pt-finance-01', 'pt-grants-02' ],
 				'mcp' => false, 'concurrent' => 1,
-				'mcp_groups' => [ 'info', 'key', 'pages' ], 'mcp_daily' => 200,
+				'mcp_groups' => [ 'info', 'key', 'pages' ], 'mcp_daily' => 200, 'mcp_monthly' => null, 'mcp_data_monthly' => 0,
 				'charts.create' => true,    // owner, 2026-12-06: every signed-in account may build and save charts
 			],
 			'analyst' => [
 				'label' => 'Analyst', 'price_monthly' => 19,
 				'rpm' => 120, 'rpd' => 10_000, 'max_rows' => 5_000,
 				'schemas' => '*', 'mcp' => false, 'concurrent' => 3,   // API and MCP: Institutional only (owner, 2026-11-30)
-				'mcp_groups' => [ 'info', 'key', 'pages' ], 'mcp_daily' => 1_000,
+				'mcp_groups' => [ 'info', 'key', 'pages', 'data' ], 'mcp_daily' => 1_000, 'mcp_monthly' => null, 'mcp_data_monthly' => 100,
 				'charts.create' => true,
 			],
 			'newsroom' => [
 				'label' => 'Newsroom', 'price_monthly' => 79,
 				'rpm' => 600, 'rpd' => 100_000, 'max_rows' => 50_000,
 				'schemas' => '*', 'mcp' => false, 'concurrent' => 8,   // API and MCP: Institutional only (owner, 2026-11-30)
-				'mcp_groups' => [ 'info', 'key', 'pages' ], 'mcp_daily' => 5_000,
+				'mcp_groups' => [ 'info', 'key', 'pages', 'data' ], 'mcp_daily' => 5_000, 'mcp_monthly' => null, 'mcp_data_monthly' => 500,
 				'charts.create' => true,
 			],
 			'institutional' => [
 				'label' => 'Institutional', 'price_monthly' => 499,
 				'rpm' => 3_000, 'rpd' => 1_000_000, 'max_rows' => 250_000,
 				'schemas' => '*', 'mcp' => true, 'concurrent' => 32,
-				'mcp_groups' => [ 'info', 'key', 'pages', 'data' ], 'mcp_daily' => 100_000,
+				'mcp_groups' => [ 'info', 'key', 'pages', 'data' ], 'mcp_daily' => 30_000, 'mcp_monthly' => 100_000, 'mcp_data_monthly' => null,
 				'charts.create' => true,
 			],
 		];
@@ -120,25 +125,113 @@ final class Access_Tiers {
 		return array_values( array_map( 'strval', (array) ( $quota['mcp_groups'] ?? [ 'info' ] ) ) );
 	}
 
-	/**
-	 * Count one MCP call for this account today (UTC) and say whether it is within the tier's mcp_daily.
-	 * Returns [allowed, used (this call included when allowed), limit]. A refused call is not counted.
-	 */
-	public function mcp_use( int $user_id ): array {
-		$limit = (int) ( $this->quota( $user_id )['mcp_daily'] ?? 0 );
-		$key   = 'pt_mcp_n_' . $user_id . '_' . gmdate( 'Ymd' );
-		$used  = (int) get_transient( $key );
-		if ( $used >= $limit ) {
-			return [ false, $used, $limit ];
+	/** Where usage above Institutional goes: a quoted Enterprise plan. */
+	public const ENTERPRISE_CONTACT = 'alex@tbay.tk';
+
+	/** Labels of the tiers whose MCP includes the live data tools. */
+	public function data_tier_labels(): array {
+		$out = [];
+		foreach ( $this->tiers() as $def ) {
+			if ( in_array( 'data', self::mcp_groups( $def ), true ) ) {
+				$out[] = (string) $def['label'];
+			}
 		}
-		set_transient( $key, $used + 1, DAY_IN_SECONDS + HOUR_IN_SECONDS );
-		return [ true, $used + 1, $limit ];
+		return $out;
 	}
 
-	/** MCP calls this account has made today (UTC), without counting one. */
-	public function mcp_used( int $user_id ): int {
-		return (int) get_transient( 'pt_mcp_n_' . $user_id . '_' . gmdate( 'Ymd' ) );
+	/**
+	 * Transient keys of one account's MCP counters at time $now (UTC): day, month (all groups), month (live data).
+	 * The date is part of the key, so a counter "resets" when the UTC day or calendar month changes.
+	 */
+	public static function mcp_keys( int $user_id, int $now ): array {
+		return [
+			'day'        => 'pt_mcp_n_' . $user_id . '_' . gmdate( 'Ymd', $now ),
+			'month'      => 'pt_mcp_m_' . $user_id . '_' . gmdate( 'Ym', $now ),
+			'data_month' => 'pt_mcp_d_' . $user_id . '_' . gmdate( 'Ym', $now ),
+		];
 	}
+
+	/** When the counters reset (ISO 8601, UTC): the next UTC midnight and the first of next month. */
+	public static function mcp_resets( int $now ): array {
+		return [
+			'day'   => gmdate( 'Y-m-d\T00:00:00\Z', $now + DAY_IN_SECONDS ),
+			'month' => gmdate( 'Y-m-01\T00:00:00\Z', gmmktime( 0, 0, 0, (int) gmdate( 'n', $now ) + 1, 1, (int) gmdate( 'Y', $now ) ) ),
+		];
+	}
+
+	/**
+	 * Decide one MCP call (pure, unit-tested). $used = counts so far [day, month, data_month].
+	 * Returns [ok, which limit refused it ('' | 'daily' | 'monthly' | 'data_monthly'), counters to add [day, month,
+	 * data_month] (all 0 when refused)].
+	 *   - A live-data call on a tier with mcp_data_monthly counts only toward that monthly budget.
+	 *   - Every other call counts toward the day and the month, and must fit mcp_daily and mcp_monthly.
+	 */
+	public static function mcp_decide( array $quota, string $group, array $used ): array {
+		$data_budget = $quota['mcp_data_monthly'] ?? null;
+		if ( 'data' === $group && null !== $data_budget ) {
+			return (int) ( $used['data_month'] ?? 0 ) < (int) $data_budget
+				? [ true, '', [ 'day' => 0, 'month' => 0, 'data_month' => 1 ] ]
+				: [ false, 'data_monthly', [ 'day' => 0, 'month' => 0, 'data_month' => 0 ] ];
+		}
+		if ( (int) ( $used['day'] ?? 0 ) >= (int) ( $quota['mcp_daily'] ?? 0 ) ) {
+			return [ false, 'daily', [ 'day' => 0, 'month' => 0, 'data_month' => 0 ] ];
+		}
+		$monthly = $quota['mcp_monthly'] ?? null;
+		if ( null !== $monthly && (int) ( $used['month'] ?? 0 ) >= (int) $monthly ) {
+			return [ false, 'monthly', [ 'day' => 0, 'month' => 0, 'data_month' => 0 ] ];
+		}
+		return [ true, '', [ 'day' => 1, 'month' => 1, 'data_month' => 'data' === $group ? 1 : 0 ] ];
+	}
+
+	/**
+	 * Count one MCP call of tool group $group for this account, if the tier's limits allow it.
+	 * Returns [ok, refused-by ('' when ok), usage()] where usage() is after this call.
+	 */
+	public function mcp_use( int $user_id, string $group = 'pages' ): array {
+		$quota = $this->quota( $user_id );
+		$now   = time();
+		$keys  = self::mcp_keys( $user_id, $now );
+		$used  = array_map( static fn( $k ) => (int) get_transient( $k ), $keys );
+		[ $ok, $why, $add ] = self::mcp_decide( $quota, $group, $used );
+		if ( $ok ) {
+			$ttl = [ 'day' => DAY_IN_SECONDS + HOUR_IN_SECONDS, 'month' => 32 * DAY_IN_SECONDS, 'data_month' => 32 * DAY_IN_SECONDS ];
+			foreach ( $add as $k => $n ) {
+				if ( $n ) {
+					set_transient( $keys[ $k ], $used[ $k ] + $n, $ttl[ $k ] );
+				}
+			}
+		}
+		return [ $ok, $why, $this->mcp_usage( $user_id ) ];
+	}
+
+	/**
+	 * This account's MCP usage and limits now: [day|month|data_month => [used, limit|null]] plus 'resets'.
+	 * A null limit means none (for example no monthly total below Institutional).
+	 */
+	public function mcp_usage( int $user_id ): array {
+		$quota = $this->quota( $user_id );
+		$now   = time();
+		$keys  = self::mcp_keys( $user_id, $now );
+		return [
+			'day'        => [ (int) get_transient( $keys['day'] ), (int) ( $quota['mcp_daily'] ?? 0 ) ],
+			'month'      => [ (int) get_transient( $keys['month'] ), $quota['mcp_monthly'] ?? null ],
+			'data_month' => [ (int) get_transient( $keys['data_month'] ), in_array( 'data', self::mcp_groups( $quota ), true ) ? ( $quota['mcp_data_monthly'] ?? null ) : 0 ],
+			'resets'     => self::mcp_resets( $now ),
+		];
+	}
+
+	/** The 429 message for a refused MCP call: which limit, when it resets, and the Enterprise option. */
+	public static function mcp_limit_message( string $why, array $quota, array $usage ): string {
+		$tier = (string) ( $quota['label'] ?? '' );
+		$n    = static fn( $v ) => number_format( (int) $v );
+		$msg  = match ( $why ) {
+			'data_monthly' => sprintf( 'Monthly live-data MCP limit reached for tier %1$s (%2$s live-data calls a calendar month, UTC). It resets on %3$s. The documentation and pre-computed page tools still work within your daily limit.', $tier, $n( $usage['data_month'][1] ?? 0 ), $usage['resets']['month'] ),
+			'monthly'      => sprintf( 'Monthly MCP limit reached for tier %1$s (%2$s calls a calendar month, UTC). It resets on %3$s.', $tier, $n( $usage['month'][1] ?? 0 ), $usage['resets']['month'] ),
+			default        => sprintf( 'Daily MCP limit reached for tier %1$s (%2$s calls a day, UTC). It resets at %3$s.', $tier, $n( $usage['day'][1] ?? 0 ), $usage['resets']['day'] ),
+		};
+		return $msg . ' Higher volumes are available through a quoted Enterprise plan: write to ' . self::ENTERPRISE_CONTACT . '.';
+	}
+
 
 	/**
 	 * The sentence every tier carries: Hansard and other data whose terms allow non-commercial use only is always free.

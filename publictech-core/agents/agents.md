@@ -7,7 +7,7 @@ This file is the one place that lists what govdata.ca tells AI agents. The same 
 ## Read this first
 
 1. Reading the documentation is open to everyone: no key, no account.
-2. Getting data needs an API key AND accepted terms (version {{terms_version}}). Any account, free included, can make a key for the pre-computed page tools; live data tools need the Institutional tier.
+2. Getting data needs an API key AND accepted terms (version {{terms_version}}). Any account, free included, can make a key for the pre-computed page tools; live data tools come with Analyst, Newsroom and Institutional.
 3. Your user accepts the terms on the website. The MCP is read-only: it never accepts terms or changes anything about any account.
 4. Use the MCP server first, then the REST API. Do not scrape web pages.
 5. No bulk export, ever. Credit govdata.ca wherever its data is shown or used.
@@ -38,7 +38,7 @@ With a key from any account (free included), after the terms are accepted: the p
 | `page.immigration`, `page.country`, `page.countries`, `page.foreign_aid`, `page.lmia`, `page.mp` | The data behind those pages, as the site shows it |
 | `charts.public`, `chart.public` | Published charts and their data |
 
-With a key from the Institutional tier, also the live data tools:
+With a key from Analyst (100 calls a month), Newsroom (500 a month) or Institutional, also the live data tools (rows capped by the tier):
 
 | Tool | What it does |
 |---|---|
@@ -130,10 +130,14 @@ Prices are in US dollars a month. Paid tiers are sold by tbay.tk LLC.
 | Requests a day | 200 | 500 | 10,000 | 100,000 | 1,000,000 |
 | Rows per query | 100 | 500 | 5,000 | 50,000 | 250,000 |
 | MCP pre-computed page tools (API key) | No | Yes | Yes | Yes | Yes |
-| MCP live data tools, data API by key | No | No | No | No | Yes |
-| MCP calls a day | none | 200 | 1,000 | 5,000 | 100,000 |
+| MCP live data tools | No | No | 100 calls a month | 500 calls a month | Yes |
+| Data API by key | No | No | No | No | Yes |
+| MCP calls a day (Analyst, Newsroom: not counting live data) | none | 200 | 1,000 | 5,000 | 30,000 |
+| MCP calls a month in total | none | no total | no total | no total | 100,000 |
 
-- Any account can make an API key for the MCP's pre-computed page tools. Only the Institutional tier gets the live data tools and the data API by key. Free trials do not.
+- Any account can make an API key for the MCP's pre-computed page tools. Analyst and Newsroom also get the live data tools, with a monthly budget; Institutional gets them and the data API by key. Days and months are UTC.
+- Over an MCP limit you get status `429` with a message naming the limit (daily, monthly, or monthly live data) and when it resets. `account.limits` and the `X-PT-MCP-*` headers show the counters.
+- More than Institutional: a quoted Enterprise plan, alex@tbay.tk.
 - Hansard text is free on every tier, always.
 - Every call counts against the tier's rate limits and row limits.
 - When you are over a limit you get status `429`. Wait for the time in the `Retry-After` header. Do not retry fast.

@@ -100,8 +100,19 @@ final class Billing {
 		}
 		$out[] = __( 'Free plain-English search across every table', 'publictech-core' );
 		$out[] = ! empty( $def['charts.create'] ) ? __( 'Build, save and share charts', 'publictech-core' ) : __( 'Browse the chart gallery', 'publictech-core' );
-		if ( ! empty( $def['mcp'] ) ) {
-			$out[] = __( 'API key and MCP access for your programs and AI agents', 'publictech-core' );
+		$groups = Access_Tiers::mcp_groups( $def );
+		if ( in_array( 'pages', $groups, true ) ) {
+			/* translators: %s: calls a day */
+			$out[] = sprintf( __( 'API key for AI agents: MCP documentation and pre-computed page tools, %s calls a day', 'publictech-core' ), $n( $def['mcp_daily'] ?? 0 ) );
+		}
+		if ( in_array( 'data', $groups, true ) ) {
+			if ( null !== ( $def['mcp_data_monthly'] ?? null ) ) {
+				/* translators: %s: calls a month */
+				$out[] = sprintf( __( 'MCP live data tools: %s calls a month', 'publictech-core' ), $n( $def['mcp_data_monthly'] ) );
+			} else {
+				/* translators: 1: calls a day, 2: calls a month */
+				$out[] = sprintf( __( 'All MCP tools and the data API by key: %1$s calls a day, %2$s a month', 'publictech-core' ), $n( $def['mcp_daily'] ?? 0 ), $n( $def['mcp_monthly'] ?? 0 ) );
+			}
 		}
 		$out[] = __( 'Hansard: free, always', 'publictech-core' );
 		return $out;

@@ -1,7 +1,7 @@
 ---
 title: API and MCP for AI agents
 slug: api-and-mcp
-summary: What any program or AI can read with no key (the docs, the terms and the policies), what any account's API key can read (pre-computed pages), what needs the Institutional tier (live data), daily MCP limits, and an example session for MCP and REST.
+summary: What any program or AI can read with no key (the docs, the terms and the policies), what any account's API key can read (pre-computed pages), which tiers get the live data tools, the daily and monthly MCP limits, and an example session for MCP and REST.
 updated: 2026-12-06
 audience: developers, AI agents
 section: machines
@@ -46,21 +46,28 @@ Any govdata.ca account can create an API key on its profile. With it, and with t
 | `page.mp` | One MP's page summary (`mp_id` or `slug`) |
 | `charts.public`, `chart.public` | Published charts and their data |
 
-## Needs the Institutional tier
+## Live data tools: Analyst, Newsroom and Institutional
 
-- MCP live data tools: `mp.search`, `mp.spending`, `grants.search`, `schemas.health`, `transactions.stream`;
-- REST data endpoints called with an API key, such as `/stream/<schema>/<table>` and `/export/<id>`. A key from another tier does not open them.
+- MCP live data tools: `mp.search`, `mp.spending`, `grants.search`, `schemas.health`, `transactions.stream`. Their results are capped by your tier's rows per query (Analyst 5,000, Newsroom 50,000, Institutional 250,000).
+- The data API by key (REST data endpoints such as `/stream/<schema>/<table>` and `/export/<id>` called with an API key) is for the Institutional tier. A key from another tier does not open them.
 
-## Daily MCP limits
+## MCP limits
 
-Every MCP call with a key (`tools/call`, `resources/read`) counts toward your tier's daily MCP limit, on every tier, and toward its rate limits. The limits reset at midnight UTC. Each answer carries the `X-PT-MCP-Daily-Used` and `X-PT-MCP-Daily-Limit` headers.
+Every MCP call with a key (`tools/call`, `resources/read`) counts, on every tier, and also counts toward the tier's rate limits. Days and months are UTC: daily limits reset at midnight UTC, monthly limits on the first of the month.
 
-| Tier | MCP tools | MCP calls a day |
-|---|---|---|
-| Free | docs, policies, pre-computed pages | 200 |
-| Analyst | docs, policies, pre-computed pages | 1,000 |
-| Newsroom | docs, policies, pre-computed pages | 5,000 |
-| Institutional | everything, including live data | 100,000 |
+| Tier | MCP tools | MCP calls a day (docs, pages; Institutional: all) | Live-data MCP calls a month | MCP calls a month in total |
+|---|---|---|---|---|
+| Free | docs, policies, pre-computed pages | 200 | none (not on the plan) | no monthly total |
+| Analyst | the above, plus live data | 1,000 | 100 | no monthly total |
+| Newsroom | the above, plus live data | 5,000 | 500 | no monthly total |
+| Institutional | everything, plus the data API by key | 30,000 | counted in the totals | 100,000 |
+| Enterprise | quoted for each company | by agreement | by agreement | by agreement |
+
+- On Analyst and Newsroom, live-data calls use their own monthly budget and do not count toward the daily limit; when the budget runs out, the page and documentation tools keep working.
+- On Institutional, every call counts toward both the daily and the monthly total.
+- Need more? Higher volumes are available through a quoted **Enterprise** plan: write to [alex@tbay.tk](mailto:alex@tbay.tk).
+
+Each answer carries the counters: `X-PT-MCP-Daily-Used`, `X-PT-MCP-Daily-Limit`, `X-PT-MCP-Monthly-Used`, `X-PT-MCP-Monthly-Limit`, `X-PT-MCP-Data-Monthly-Used`, `X-PT-MCP-Data-Monthly-Limit` (`none` when there is no such limit) and `X-PT-MCP-Resets`. The `account.limits` tool returns the same numbers. Over a limit, you get status `429`, MCP error `-32002`, a message saying which limit (daily, monthly, or monthly live data) and when it resets, a `Retry-After` header and `X-PT-MCP-Limit-Reached`.
 
 ## MCP is read-only
 
@@ -77,7 +84,7 @@ No MCP tool changes anything about your account or anyone else's: no keys, tiers
 The terms have a version, currently **2026-11-30**. You accept a version once per account, on the website, when you create your key (or from the same panel when the version changes). The MCP cannot accept terms.
 
 - AI agents: call `get_terms`, **show the terms to your user and ask them to accept them on the website**.
-- REST, with an Institutional key: `GET /wp-json/publictech/v1/terms`, then `POST /wp-json/publictech/v1/terms/accept` with the key and the body `{"version": "2026-11-30", "confirmed_by_user": true}`, only after your user agrees.
+- REST, with a key from a tier with the data API (Institutional): `GET /wp-json/publictech/v1/terms`, then `POST /wp-json/publictech/v1/terms/accept` with the key and the body `{"version": "2026-11-30", "confirmed_by_user": true}`, only after your user agrees.
 
 We record the version you accepted and when. Accepting is a legal agreement on behalf of the account holder. See the [Terms of use](/docs/terms-of-use/).
 

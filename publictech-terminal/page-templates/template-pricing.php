@@ -20,9 +20,9 @@ $pt_current = Access_Tiers::instance()->user_tier( $pt_uid ?: null );
 $pt_show    = [ 'free', 'analyst', 'newsroom', 'institutional' ];
 $pt_blurb   = [
 	'free'          => __( 'A free account: no page limit, the free searches, and one AI question.', 'publictech-terminal' ),
-	'analyst'       => __( 'For researchers and engaged citizens who want more rows, charts and daily AI questions.', 'publictech-terminal' ),
-	'newsroom'      => __( 'For journalists and teams: much larger queries and 50 AI questions a day.', 'publictech-terminal' ),
-	'institutional' => __( 'For organisations: the largest limits, unlimited AI questions, and API and MCP access for your programs and AI agents.', 'publictech-terminal' ),
+	'analyst'       => __( 'For researchers and engaged citizens who want more rows, daily AI questions and some live data for their AI agents.', 'publictech-terminal' ),
+	'newsroom'      => __( 'For journalists and teams: much larger queries, 50 AI questions a day and more live data for AI agents.', 'publictech-terminal' ),
+	'institutional' => __( 'For organisations: the largest limits, unlimited AI questions, and the data API and every MCP tool for your programs and AI agents.', 'publictech-terminal' ),
 ];
 
 get_header(); ?>
@@ -80,6 +80,21 @@ get_header(); ?>
 				</div>
 			</div>
 		<?php endforeach; ?>
+		<?php // Enterprise: quoted per company, for usage above Institutional. Not sold online. ?>
+		<div class="panel corner pt-plan-card pt-plan-enterprise">
+			<div class="bd">
+				<div class="mono uc" style="font-size:11px;letter-spacing:0.16em;color:var(--accent)"><?php esc_html_e( 'Enterprise', 'publictech-terminal' ); ?></div>
+				<div style="margin:8px 0 2px"><span style="font-size:30px;font-weight:700"><?php esc_html_e( 'Quoted', 'publictech-terminal' ); ?></span></div>
+				<p style="font-size:12px;line-height:1.55;color:var(--ink-1);min-height:3.2em"><?php esc_html_e( 'For organisations that need more than Institutional: more MCP and API calls a day or a month, larger queries, or terms of their own. Each plan is quoted for the company.', 'publictech-terminal' ); ?></p>
+				<ul style="list-style:none;padding:0;margin:10px 0 14px;font-size:12px;line-height:1.7">
+					<li><span aria-hidden="true" style="color:var(--accent)">▸</span> <?php esc_html_e( 'Everything in Institutional', 'publictech-terminal' ); ?></li>
+					<li><span aria-hidden="true" style="color:var(--accent)">▸</span> <?php esc_html_e( 'MCP and API volumes above 30,000 calls a day or 100,000 a month', 'publictech-terminal' ); ?></li>
+					<li><span aria-hidden="true" style="color:var(--accent)">▸</span> <?php esc_html_e( 'Price and limits agreed with each company', 'publictech-terminal' ); ?></li>
+				</ul>
+				<a class="btn" href="<?php echo esc_url( 'mailto:' . Access_Tiers::ENTERPRISE_CONTACT . '?subject=' . rawurlencode( 'govdata.ca Enterprise plan' ) ); ?>"><?php esc_html_e( 'Contact us', 'publictech-terminal' ); ?></a>
+				<div class="dim" style="font-size:11px;margin-top:8px"><?php echo esc_html( Access_Tiers::ENTERPRISE_CONTACT ); ?></div>
+			</div>
+		</div>
 	</div>
 
 	<div class="panel corner" style="margin-top:18px">

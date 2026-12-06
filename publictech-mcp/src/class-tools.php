@@ -100,7 +100,7 @@ final class Tools {
 			'info'  => 'Open to everyone, no key.',
 			'key'   => 'Needs an API key from any govdata.ca account (free included). Read-only.',
 			'pages' => 'Needs an API key from any govdata.ca account (free included) and terms accepted on the website. Pre-computed page data, read-only. Counts toward your daily MCP calls.',
-			default => 'Needs an API key from a tier with MCP data access (' . implode( ', ', Terms::mcp_tier_labels() ) . ') and terms accepted on the website. Counts toward your daily MCP calls.',
+			default => 'Needs an API key from a tier with MCP live data tools (' . implode( ', ', Access_Tiers::instance()->data_tier_labels() ) . ') and terms accepted on the website. Results are capped by your tier\'s rows per query. Counts toward your monthly live-data calls (Analyst, Newsroom) or your daily and monthly MCP calls (Institutional).',
 		};
 	}
 
@@ -375,15 +375,24 @@ final class Tools {
 	}
 
 	private function limits( int $user_id, array $quota ): array {
+		$u = Access_Tiers::instance()->mcp_usage( $user_id );
 		return [
-			'tier'             => (string) ( $quota['label'] ?? '' ),
-			'mcp_groups'       => Access_Tiers::mcp_groups( $quota ),
-			'mcp_calls_today'  => Access_Tiers::instance()->mcp_used( $user_id ),
-			'mcp_calls_daily'  => (int) ( $quota['mcp_daily'] ?? 0 ),
-			'requests_per_min' => (int) ( $quota['rpm'] ?? 0 ),
-			'day_resets_at'    => gmdate( 'Y-m-d', time() + DAY_IN_SECONDS ) . 'T00:00:00Z',
-			'terms_accepted'   => Terms::has_accepted( $user_id ),
-			'plans'            => home_url( '/pricing/' ),
+			'tier'                    => (string) ( $quota['label'] ?? '' ),
+			'mcp_groups'              => Access_Tiers::mcp_groups( $quota ),
+			'mcp_calls_today'         => $u['day'][0],
+			'mcp_calls_daily'         => $u['day'][1],
+			'mcp_calls_this_month'    => $u['month'][0],
+			'mcp_calls_monthly'       => $u['month'][1],
+			'live_data_calls_this_month' => $u['data_month'][0],
+			'live_data_calls_monthly' => $u['data_month'][1],
+			'rows_per_query'          => (int) ( $quota['max_rows'] ?? 0 ),
+			'requests_per_min'        => (int) ( $quota['rpm'] ?? 0 ),
+			'day_resets_at'           => $u['resets']['day'],
+			'month_resets_at'         => $u['resets']['month'],
+			'note'                    => 'null means no limit of that kind on your plan. Live-data calls on Analyst and Newsroom use their own monthly budget, not the daily limit.',
+			'terms_accepted'          => Terms::has_accepted( $user_id ),
+			'plans'                   => home_url( '/pricing/' ),
+			'enterprise'              => 'Higher volumes: a quoted Enterprise plan, ' . Access_Tiers::ENTERPRISE_CONTACT,
 		];
 	}
 
