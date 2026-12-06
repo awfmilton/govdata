@@ -63,7 +63,7 @@ Any program or AI agent that connects to the service by API or MCP must read the
 
 1. **Read.** MCP `get_terms`, or REST `GET /wp-json/publictech/v1/terms`.
 2. **Pause and ask the user.** On first use, and whenever the terms version changes, an AI agent must stop, present these terms to the person it is acting for (the summary from `get_terms` and a link to this page), and ask them to accept. It must not accept on its own.
-3. **Accept, only after the user agrees.** MCP `accept_terms` with the current version and `"confirmed_by_user": true`, or REST `POST /wp-json/publictech/v1/terms/accept` with your API key, the current version and `"confirmed_by_user": true`. Calls without the user's confirmation are refused.
+3. **Accept, only after the user agrees.** The user accepts on the website (Profile, Security, Developer Settings), or, with an Institutional API key, by REST `POST /wp-json/publictech/v1/terms/accept` with the current version and `"confirmed_by_user": true`. Calls without the user's confirmation are refused. The MCP is read-only and cannot accept terms.
 
 The user's acceptance, given through their agent and recorded against their API key, is the account holder's acceptance of these terms. We record the version accepted and when. Data tools refuse requests until the current version is accepted. When we change these terms in a way that matters, the version changes and you must accept again.
 

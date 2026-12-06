@@ -1,7 +1,7 @@
 <?php
 /**
- * Tier gate on the chart builder. Anonymous + free must be rejected with a
- * "needs paid tier" code; Analyst/Newsroom/Institutional must pass.
+ * Tier gate on the chart builder. Anonymous visitors are rejected; every signed-in tier, free included, passes
+ * (owner, 2026-12-06). The REST routes also require a signed-in user (Charts_REST::require_tier).
  *
  * @package PublicTech\Tests
  */
@@ -35,15 +35,15 @@ final class ChartSecurityGateTest extends TestCase {
 		}
 	}
 
-	public function test_anonymous_and_free_cannot_create_charts(): void {
+	public function test_anonymous_cannot_create_charts_free_can(): void {
 		$tiers = $this->tiers();
 		$this->assertFalse(
 			\PublicTech\Core\Chart_Spec::user_can_create( $tiers['anonymous'] ),
 			'Anonymous tier must not pass the chart-builder gate.'
 		);
-		$this->assertFalse(
+		$this->assertTrue(
 			\PublicTech\Core\Chart_Spec::user_can_create( $tiers['free'] ),
-			'Free tier must not pass the chart-builder gate.'
+			'Signed-in free accounts may build and save charts (owner, 2026-12-06).'
 		);
 	}
 

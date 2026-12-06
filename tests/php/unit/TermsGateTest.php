@@ -42,7 +42,9 @@ final class TermsGateTest extends TestCase {
 			$this->assertSame( 403, $r['data']['status'] );
 			$this->assertSame( Terms::VERSION, $r['data']['terms_version'] );
 			$this->assertStringContainsString( 'get_terms', $r['message'] );
-			$this->assertStringContainsString( 'accept_terms {"version":"' . Terms::VERSION . '","confirmed_by_user":true}', $r['message'] );
+			// Terms are accepted by a person on the website; MCP cannot accept them (owner, 2026-12-06).
+			$this->assertStringContainsString( 'on the website', $r['message'] );
+			$this->assertStringNotContainsString( 'accept_terms', $r['message'] );
 		}
 		$this->assertNull( Terms::refusal( Terms::VERSION ) );
 	}
@@ -107,12 +109,17 @@ final class TermsGateTest extends TestCase {
 		foreach ( Tools::instance()->definitions() as $def ) {
 			$this->assertTrue( Tools::is_data_tool( $def['name'] ), $def['name'] . ' must require accepted terms' );
 		}
-		foreach ( [ 'list_docs', 'get_doc', 'get_terms', 'accept_terms' ] as $t ) {
+		foreach ( Tools::instance()->page_definitions() as $def ) {
+			if ( 'key' !== Tools::group( $def['name'] ) ) {
+				$this->assertTrue( Tools::is_data_tool( $def['name'] ), $def['name'] . ' must require accepted terms' );
+			}
+		}
+		foreach ( [ 'list_docs', 'get_doc', 'get_terms', 'get_policy', 'get_agents_guide', 'account.limits' ] as $t ) {
 			$this->assertFalse( Tools::is_data_tool( $t ), $t );
 		}
 		$this->assertTrue( Tools::is_data_tool( 'some.future_tool' ), 'unknown tools default to gated' );
 		$names = array_column( Tools::instance()->doc_definitions(), 'name' );
-		$this->assertSame( [ 'list_docs', 'get_doc', 'get_terms', 'accept_terms' ], $names );
+		$this->assertSame( [ 'list_docs', 'get_doc', 'get_terms', 'get_policy', 'get_agents_guide' ], $names );
 	}
 
 	public function test_initialize_notice(): void {

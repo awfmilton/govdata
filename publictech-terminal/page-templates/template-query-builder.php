@@ -107,6 +107,9 @@ get_header(); ?>
 		<button class="btn ghost" id="pt-qb-export" disabled>
 			⤓ <?php esc_html_e( 'Export CSV', 'publictech-terminal' ); ?>
 		</button>
+		<button class="btn ghost" id="pt-qb-chart" disabled data-href="<?php echo esc_url( add_query_arg( 'from', 'handoff', home_url( '/chart-builder/' ) ) ); ?>">
+			◇ <?php esc_html_e( 'Chart this', 'publictech-terminal' ); ?>
+		</button>
 		<span id="pt-qb-status" class="mono dim" style="font-size:11px;margin-left:auto" role="status" aria-live="polite"></span>
 	</div>
 

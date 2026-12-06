@@ -18,6 +18,17 @@ final class Resources {
 	private static ?self $instance = null;
 	public static function instance(): self { return self::$instance ??= new self(); }
 
+	/** Resource => MCP tool group (Tools::GROUPS): what a tier needs to read it. Read-only, all of them. */
+	public const URI_GROUPS = [
+		'publictech://glossary' => 'info',
+		'publictech://tier'     => 'key',
+		'publictech://schemas'  => 'data',
+	];
+
+	public static function group( string $uri ): string {
+		return self::URI_GROUPS[ $uri ] ?? 'data';
+	}
+
 	public function available( ?int $user_id ): array {
 		$out = [
 			[ 'uri' => 'publictech://schemas', 'name' => 'Connected schemas', 'mimeType' => 'application/json' ],

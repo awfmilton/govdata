@@ -53,6 +53,29 @@ final class AccessTiersTest extends TestCase {
 		$this->assertFalse( $tiers['free']['mcp']      ?? true, 'Free must not have MCP.' );
 	}
 
+	/** MCP (owner, 2026-12-06): free gets docs and pre-computed pages, never live data; every tier has a daily MCP cap. */
+	public function test_mcp_groups_and_daily_limits(): void {
+		$tiers = $this->load_tiers();
+		$this->assertSame( [ 'info' ], $tiers['anonymous']['mcp_groups'] );
+		$this->assertSame( 0, $tiers['anonymous']['mcp_daily'] );
+		foreach ( [ 'free', 'analyst', 'newsroom' ] as $slug ) {
+			$this->assertContains( 'pages', $tiers[ $slug ]['mcp_groups'], "{$slug} gets the pre-computed page tools." );
+			$this->assertNotContains( 'data', $tiers[ $slug ]['mcp_groups'], "{$slug} must not get live data tools." );
+		}
+		$this->assertContains( 'data', $tiers['institutional']['mcp_groups'] );
+		foreach ( $tiers as $slug => $def ) {
+			$this->assertIsInt( $def['mcp_daily'], "{$slug} needs a daily MCP limit." );
+			$this->assertSame( ! empty( $def['mcp'] ), in_array( 'data', $def['mcp_groups'], true ), "{$slug}: data tools and the data API by key go together." );
+		}
+		$this->assertGreaterThan( $tiers['free']['mcp_daily'], $tiers['analyst']['mcp_daily'] );
+	}
+
+	/** Only staff may change a tier from the profile screen (the self-upgrade hole, fixed 2026-12-06). */
+	public function test_tier_is_only_saved_by_staff(): void {
+		$src = (string) file_get_contents( dirname( __DIR__, 3 ) . '/publictech-core/inc/class-access-tiers.php' );
+		$this->assertMatchesRegularExpression( "/isset\\( \\\$_POST\\['pt_tier'\\] \\) && current_user_can\\( 'edit_users' \\)/", $src );
+	}
+
 	public function test_paid_tiers_strictly_dominate_free(): void {
 		$tiers = $this->load_tiers();
 		$free  = $tiers['free'];

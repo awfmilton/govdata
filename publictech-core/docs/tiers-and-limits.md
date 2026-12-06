@@ -2,7 +2,7 @@
 title: Tiers and limits
 slug: tiers-and-limits
 summary: Every tier side by side, then one table per tier: price, rate limits, rows per query, AI questions, API and MCP access, charts. Trials, and why Hansard is always free.
-updated: 2026-11-30
+updated: 2026-12-06
 audience: everyone
 section: access
 order: 200
@@ -22,14 +22,20 @@ govdata.ca has five tiers. The first two are free. Hansard text is free on every
 | Requests a day | 200 | 500 | 10,000 | 100,000 | 1,000,000 |
 | Rows per query (Data Explorer, API) | 100 | 500 | 5,000 | 50,000 | 250,000 |
 | AI questions | 1 free, ever | 1 free, ever | 10 a day | 50 a day | No daily limit |
+| AI questions about non-commercial data (Parliament, refugee claims, border data) | Free, 50 a day | Free, 50 a day | Free, 50 a day | Free, 50 a day | Free, 50 a day |
 | Plain-English search | Yes | Yes | Yes | Yes | Yes |
-| API key and MCP data access | No | No | No | No | Yes |
-| Build and save charts | No | No | Yes | Yes | Yes |
+| MCP: docs and policies (no key) | Yes | Yes | Yes | Yes | Yes |
+| MCP: pre-computed page tools (API key from your profile) | No | Yes | Yes | Yes | Yes |
+| MCP: live data tools, and the data API by key | No | No | No | No | Yes |
+| MCP calls a day | none | 200 | 1,000 | 5,000 | 100,000 |
+| Build and save charts | No | Yes | Yes | Yes | Yes |
 | Hansard | Free, always | Free, always | Free, always | Free, always | Free, always |
 
 Prices are in US dollars (USD). Paid tiers and data licences are sold by tbay.tk LLC, Helena, Montana.
 
-API keys and MCP data access are for the Institutional tier only. The documentation is open to everyone, people and AI agents alike.
+Every account, free included, can create an API key on its profile for the MCP's pre-computed page tools: the data behind the Immigration, country, foreign aid, LMIA and MP pages, and public charts, read-only. The MCP's live data tools and the data API by key are for the Institutional tier. Every MCP call counts toward the tier's daily MCP limit. The documentation is open to everyone, people and AI agents alike.
+
+AI questions that use non-commercial data (House of Commons, LEGISinfo, Immigration and Refugee Board, CBSA and IRCC web pages) never count toward your AI question limit, on any tier. Everyone gets up to 50 of them a day, to stop bots.
 
 ## Rules that apply to every tier
 
@@ -48,7 +54,7 @@ API keys and MCP data access are for the Institutional tier only. The documentat
 | Rows per query | 100 |
 | AI questions | 1 free question per IP address, ever (50 free questions a day across the site) |
 | Data available | Grants and contributions, and MP finance tables |
-| API and MCP | No. The docs are open: see [API and MCP](/docs/api-and-mcp/) |
+| API and MCP | No key. The docs are open: see [API and MCP](/docs/api-and-mcp/) |
 | Charts | View only |
 
 ## Free account
@@ -61,8 +67,8 @@ API keys and MCP data access are for the Institutional tier only. The documentat
 | Rows per query | 500 |
 | AI questions | 1 free question per account, ever (shared 50 a day across the site) |
 | Data available | As above, plus the grants database |
-| API and MCP | No |
-| Charts | View only |
+| API and MCP | API key for the MCP's pre-computed page tools, 200 MCP calls a day |
+| Charts | Build, save, publish, fork |
 
 ## Analyst
 
@@ -73,7 +79,7 @@ API keys and MCP data access are for the Institutional tier only. The documentat
 | Rows per query | 5,000 |
 | AI questions | 10 a day |
 | Data available | All tables |
-| API and MCP | No. Institutional tier only; the docs are open: see [API and MCP](/docs/api-and-mcp/) |
+| API and MCP | API key for the MCP's pre-computed page tools, 1,000 MCP calls a day. Live data tools: Institutional only |
 | Charts | Build, save, publish, fork |
 | Free trial | 14 days |
 
@@ -86,7 +92,7 @@ API keys and MCP data access are for the Institutional tier only. The documentat
 | Rows per query | 50,000 |
 | AI questions | 50 a day |
 | Data available | All tables |
-| API and MCP | No. Institutional tier only; the docs are open: see [API and MCP](/docs/api-and-mcp/) |
+| API and MCP | API key for the MCP's pre-computed page tools, 5,000 MCP calls a day. Live data tools: Institutional only |
 | Charts | Build, save, publish, fork |
 | Free trial | 14 days |
 
@@ -99,7 +105,7 @@ API keys and MCP data access are for the Institutional tier only. The documentat
 | Rows per query | 250,000 |
 | AI questions | No daily limit |
 | Data available | All tables |
-| API and MCP | Yes, with an API key and accepted terms |
+| API and MCP | Yes: all MCP tools and the data API by key, with accepted terms; 100,000 MCP calls a day |
 | Charts | Build, save, publish, fork |
 
 ## Free trials

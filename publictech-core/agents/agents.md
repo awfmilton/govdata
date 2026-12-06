@@ -7,8 +7,8 @@ This file is the one place that lists what govdata.ca tells AI agents. The same 
 ## Read this first
 
 1. Reading the documentation is open to everyone: no key, no account.
-2. Getting data needs an API key from the Institutional tier AND accepted terms (version {{terms_version}}).
-3. Ask your user before you accept any terms for them.
+2. Getting data needs an API key AND accepted terms (version {{terms_version}}). Any account, free included, can make a key for the pre-computed page tools; live data tools need the Institutional tier.
+3. Your user accepts the terms on the website. The MCP is read-only: it never accepts terms or changes anything about any account.
 4. Use the MCP server first, then the REST API. Do not scrape web pages.
 5. No bulk export, ever. Credit govdata.ca wherever its data is shown or used.
 
@@ -17,7 +17,7 @@ This file is the one place that lists what govdata.ca tells AI agents. The same 
 - Endpoint: `{{base}}/wp-json/publictech-mcp/v1/rpc`
 - Transport: JSON-RPC 2.0 over HTTP POST (streamable HTTP). Protocol version 2024-11-05.
 - Server description: `GET {{base}}/wp-json/publictech-mcp/v1/manifest`
-- Authentication: header `Authorization: Bearer <your API key>`. The key is only needed for data tools and `accept_terms`.
+- Authentication: header `Authorization: Bearer <your API key>`. The key is only needed for page and data tools. Every call with a key counts toward the account's daily MCP limit.
 
 Without a key you can call `initialize`, `ping`, `tools/list` and the open tools:
 
@@ -26,12 +26,22 @@ Without a key you can call `initialize`, `ping`, `tools/list` and the open tools
 | `list_docs` | Lists the documentation and policies |
 | `get_doc` | Returns one document as Markdown (argument `slug`) |
 | `get_terms` | Returns the terms and policies, with the version to accept |
+| `get_policy` | One policy: terms, acceptable-use, privacy, ai-usage, attribution, advertising, data-licences, tiers, api-and-mcp, store |
+| `get_agents_guide` | This guide |
 
-With a key from an eligible tier, and after the terms are accepted:
+With a key from any account (free included), after the terms are accepted: the pre-computed page tools, read-only.
 
 | Tool | What it does |
 |---|---|
-| `accept_terms` | Records acceptance (arguments `version` and `confirmed_by_user`) |
+| `account.limits` | Your tier, the tools on your plan, MCP calls today and the daily limit |
+| `pages.list` | The keys, slugs and ids the page tools take |
+| `page.immigration`, `page.country`, `page.countries`, `page.foreign_aid`, `page.lmia`, `page.mp` | The data behind those pages, as the site shows it |
+| `charts.public`, `chart.public` | Published charts and their data |
+
+With a key from the Institutional tier, also the live data tools:
+
+| Tool | What it does |
+|---|---|
 | `mp.search` | Searches Members of Parliament by name, party, region or postal-code prefix |
 | `mp.spending` | Spending of one Member of Parliament by fiscal year and category |
 | `grants.search` | Searches federal grants and contributions (recipient, region, category, amount, dates) |
@@ -43,9 +53,8 @@ MCP resources (`resources/list`, `resources/read`): `publictech://schemas`, `pub
 Steps for a new session:
 
 1. Call `initialize`. Its instructions repeat the rules on this page.
-2. Call `get_terms`. Show the summary and the link {{base}}/docs/terms-of-use/ to your user and ask them to accept.
-3. Only after they agree, call `accept_terms` with `{"version":"{{terms_version}}","confirmed_by_user":true}`. Do this again whenever the version changes.
-4. Call the data tools. If one answers "terms not accepted" (MCP error code `-32010`), go back to step 2. Do not try another route.
+2. Call `get_terms`. Show the summary and the link {{base}}/docs/terms-of-use/ to your user and ask them to accept them on the website (Profile, Security, Developer Settings). Again whenever the version changes.
+3. Call the page or data tools. If one answers "terms not accepted" (MCP error code `-32010`), go back to step 2. Do not try another route.
 
 ## Use the REST API
 
@@ -120,15 +129,17 @@ Prices are in US dollars a month. Paid tiers are sold by tbay.tk LLC.
 | Requests a minute | 10 | 20 | 120 | 600 | 3,000 |
 | Requests a day | 200 | 500 | 10,000 | 100,000 | 1,000,000 |
 | Rows per query | 100 | 500 | 5,000 | 50,000 | 250,000 |
-| API key and MCP data access | No | No | No | No | Yes |
+| MCP pre-computed page tools (API key) | No | Yes | Yes | Yes | Yes |
+| MCP live data tools, data API by key | No | No | No | No | Yes |
+| MCP calls a day | none | 200 | 1,000 | 5,000 | 100,000 |
 
-- Only the Institutional tier gets an API key and MCP data access. Free trials do not.
+- Any account can make an API key for the MCP's pre-computed page tools. Only the Institutional tier gets the live data tools and the data API by key. Free trials do not.
 - Hansard text is free on every tier, always.
 - Every call counts against the tier's rate limits and row limits.
 - When you are over a limit you get status `429`. Wait for the time in the `Retry-After` header. Do not retry fast.
 - Details: {{base}}/docs/tiers-and-limits/
 
-To get a key, an Institutional subscriber opens their profile, Security tab, Developer Settings, and clicks Generate. The key is shown once.
+To get a key, a signed-in user opens their profile, Security tab, Developer Settings, accepts the terms and clicks Generate. The key is shown once.
 
 ## Data sources and licences
 
@@ -165,7 +176,7 @@ Visible credit is required wherever govdata.ca data is shown or used: answers, r
 
 - No scraping, crawling, mining or other automated access outside the documented MCP server, REST API and documentation endpoints. Do not fetch data pages in bulk. This includes hansard.govdata.ca.
 - Do not use the website's own page endpoints without the page.
-- Before any data access, show the terms to your user and ask them to accept. Call `accept_terms` with `confirmed_by_user: true` only after they agree. Do this on first use and whenever the version changes.
+- Before any data access, show the terms to your user and ask them to accept them on the website. Do this on first use and whenever the version changes.
 - Do not use the data to profile, harass or target private individuals.
 - Breaking the rules can lead to throttling, withheld results, blocked addresses, revoked keys and closed accounts.
 - Documents: {{base}}/docs/terms-of-use/, {{base}}/docs/acceptable-use/, {{base}}/docs/ai-usage-policy/, {{base}}/docs/privacy-policy/

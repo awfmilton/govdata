@@ -29,7 +29,7 @@ You can keep a chart **private** or **publish** it to the gallery. You can also 
 | Tier | View charts | Build, save, fork |
 |---|---|---|
 | Not signed in | Yes | No |
-| Free | Yes | No |
+| Free (signed in) | Yes | Yes |
 | Analyst, Newsroom, Institutional | Yes | Yes |
 | Free trial of Analyst or Newsroom | Yes | Yes, during the trial |
 

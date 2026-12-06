@@ -35,7 +35,7 @@ During a trial you get that tier's limits, except AI search, which is 10 questio
 
 ## Developer settings: your API key
 
-If your tier includes API and MCP access, the **Developer Settings** panel (in the Security tab) lets you:
+Every account, free included, has a **Developer Settings** panel (in the Security tab). It lets you:
 
 - **Generate** an API key. It is shown **once**. Copy it and keep it safe. We keep only a scrambled form (a hash), so we cannot show it again.
 - **Rotate** the key (replace it with a new one).

@@ -49,8 +49,19 @@ final class Access_Tiers {
 	 *   rpm:int, rpd:int, max_rows:int,
 	 *   schemas:array<int,string>|string,
 	 *   mcp:bool, concurrent:int,
+	 *   mcp_groups:array<int,string>, mcp_daily:int,
 	 *   charts.create:bool
 	 * }>
+	 *
+	 * MCP (owner, 2026-12-06):
+	 *   mcp         the data API by key and the MCP's live data tools (the "data" group). Institutional only.
+	 *   mcp_groups  the MCP tool groups this tier may call (\PublicTech\MCP\Tools::GROUPS):
+	 *                 info   how to use the MCP and the API, and the site's policies (no key needed)
+	 *                 key    the caller's own plan and usage (read-only)
+	 *                 pages  pre-computed pages: the stored payloads the site renders, read-only (no live SQL)
+	 *                 data   live data tools (search, stream); also needs mcp = true for the data API by key
+	 *               Opening fuller tools to a tier later is adding 'data' here (and setting mcp = true).
+	 *   mcp_daily   MCP calls a day per account (tools/call and resources/read), counted on every tier.
 	 */
 	public function tiers(): array {
 		$defaults = [
@@ -61,6 +72,7 @@ final class Access_Tiers {
 				'rpm' => 10, 'rpd' => 200, 'max_rows' => 100,
 				'schemas' => [ 'pt-grantconts-01', 'pt-finance-01' ],
 				'mcp' => false, 'concurrent' => 1,
+				'mcp_groups' => [ 'info' ], 'mcp_daily' => 0,
 				'charts.create' => false,
 			],
 			'free' => [
@@ -68,24 +80,28 @@ final class Access_Tiers {
 				'rpm' => 20, 'rpd' => 500, 'max_rows' => 500,
 				'schemas' => [ 'pt-grantconts-01', 'pt-finance-01', 'pt-grants-02' ],
 				'mcp' => false, 'concurrent' => 1,
-				'charts.create' => false,
+				'mcp_groups' => [ 'info', 'key', 'pages' ], 'mcp_daily' => 200,
+				'charts.create' => true,    // owner, 2026-12-06: every signed-in account may build and save charts
 			],
 			'analyst' => [
 				'label' => 'Analyst', 'price_monthly' => 19,
 				'rpm' => 120, 'rpd' => 10_000, 'max_rows' => 5_000,
 				'schemas' => '*', 'mcp' => false, 'concurrent' => 3,   // API and MCP: Institutional only (owner, 2026-11-30)
+				'mcp_groups' => [ 'info', 'key', 'pages' ], 'mcp_daily' => 1_000,
 				'charts.create' => true,
 			],
 			'newsroom' => [
 				'label' => 'Newsroom', 'price_monthly' => 79,
 				'rpm' => 600, 'rpd' => 100_000, 'max_rows' => 50_000,
 				'schemas' => '*', 'mcp' => false, 'concurrent' => 8,   // API and MCP: Institutional only (owner, 2026-11-30)
+				'mcp_groups' => [ 'info', 'key', 'pages' ], 'mcp_daily' => 5_000,
 				'charts.create' => true,
 			],
 			'institutional' => [
 				'label' => 'Institutional', 'price_monthly' => 499,
 				'rpm' => 3_000, 'rpd' => 1_000_000, 'max_rows' => 250_000,
 				'schemas' => '*', 'mcp' => true, 'concurrent' => 32,
+				'mcp_groups' => [ 'info', 'key', 'pages', 'data' ], 'mcp_daily' => 100_000,
 				'charts.create' => true,
 			],
 		];
@@ -97,6 +113,31 @@ final class Access_Tiers {
 		}
 		unset( $pt_tier_def );
 		return apply_filters( 'publictech_tiers', $defaults );
+	}
+
+	/** The MCP tool groups a tier may call (see tiers()). */
+	public static function mcp_groups( array $quota ): array {
+		return array_values( array_map( 'strval', (array) ( $quota['mcp_groups'] ?? [ 'info' ] ) ) );
+	}
+
+	/**
+	 * Count one MCP call for this account today (UTC) and say whether it is within the tier's mcp_daily.
+	 * Returns [allowed, used (this call included when allowed), limit]. A refused call is not counted.
+	 */
+	public function mcp_use( int $user_id ): array {
+		$limit = (int) ( $this->quota( $user_id )['mcp_daily'] ?? 0 );
+		$key   = 'pt_mcp_n_' . $user_id . '_' . gmdate( 'Ymd' );
+		$used  = (int) get_transient( $key );
+		if ( $used >= $limit ) {
+			return [ false, $used, $limit ];
+		}
+		set_transient( $key, $used + 1, DAY_IN_SECONDS + HOUR_IN_SECONDS );
+		return [ true, $used + 1, $limit ];
+	}
+
+	/** MCP calls this account has made today (UTC), without counting one. */
+	public function mcp_used( int $user_id ): int {
+		return (int) get_transient( 'pt_mcp_n_' . $user_id . '_' . gmdate( 'Ymd' ) );
 	}
 
 	/**
@@ -134,6 +175,7 @@ final class Access_Tiers {
 	 *   country        Country page: Parliament section (bills, votes, Hansard), refugee claims (IRB)
 	 *   country_index  /countries/: refugee claims and bill counts by country
 	 *   foreign_aid    /foreign-aid/: bills about aid and their recorded votes
+	 *   lmia_nc        LMIA pages that list non-compliant employers (IRCC Canada.ca page); the LMIA code selects it
 	 */
 	public const NC_PAGES = [
 		'mp'            => [ 'commons', 'parl' ],
@@ -146,7 +188,30 @@ final class Access_Tiers {
 		'country'       => [ 'commons', 'parl', 'irb' ],
 		'country_index' => [ 'irb', 'parl' ],
 		'foreign_aid'   => [ 'commons', 'parl' ],
+		'lmia_nc'       => [ 'ircc_web' ],
 	];
+
+	/**
+	 * Database tables holding data from an NC_SOURCES publisher (grantconts), matched by name. Every table in the
+	 * govdata_bills database (LEGISinfo bills, texts and House votes) is non-commercial too: see is_nc_table().
+	 * AI search questions that read these never count toward a tier quota (owner, 2026-12-05).
+	 *   op_*            openparliament (House of Commons: Hansard, votes, bills, committees, members)
+	 *   parl_*          House divisions, LEGISinfo bills, Parlinfo people
+	 *   hoc_*           House of Commons Members' Expenditures Reports
+	 *   mp_*, mps       House member data and precomputed MP payloads (mp_hansard_report, mp_expenditure_*)
+	 *   irb_*           Immigration and Refugee Board statistics pages
+	 *   imm_asylum*     IRCC asylum pages, IRB, CBSA removals
+	 *   imm_ee_draws    Express Entry rounds (IRCC Canada.ca page)
+	 *   imm_bill_tags   immigration bills (LEGISinfo)
+	 *   imm_report, cty_report   precomputed page payloads that include the above
+	 *   lmia_noncompliant*       employers found non-compliant (IRCC Canada.ca web page)
+	 */
+	public const NC_TABLE_PATTERN = '/^(op_\w+|parl_\w+|hoc_\w+|mp_\w+|mps|irb_\w+|imm_asylum\w*|imm_ee_draws|imm_bill_tags|imm_report|cty_report|lmia_noncompliant\w*)$/';
+
+	/** Is this table's data from a non-commercial publisher? $db 'bills' = the govdata_bills database. */
+	public static function is_nc_table( string $table, string $db = 'grantconts' ): bool {
+		return 'bills' === $db || (bool) preg_match( self::NC_TABLE_PATTERN, strtolower( trim( $table, '` ' ) ) );
+	}
 
 	/** Pages that never ask for an account (the "you may be asked to sign up" sentence would be wrong there). */
 	private const NC_OPEN_PAGES = [ 'hansard' ];
@@ -190,9 +255,10 @@ final class Access_Tiers {
 		$page = $page ?? self::nc_page_key();
 		$keys = self::NC_PAGES[ $page ] ?? [];
 		$links = [];
+		$sources = self::NC_SOURCES;      // a variable: NC_PAGES may be filtered or extended before NC_SOURCES is
 		foreach ( $keys as $k ) {
-			if ( isset( self::NC_SOURCES[ $k ] ) ) {
-				[ $name, $url ] = self::NC_SOURCES[ $k ];
+			if ( array_key_exists( $k, $sources ) ) {
+				[ $name, $url ] = $sources[ $k ];
 				$links[] = '<a href="' . esc_url( $url ) . '" rel="noopener" target="_blank">' . esc_html( $name ) . '</a>';
 			}
 		}
@@ -317,6 +383,7 @@ final class Access_Tiers {
 		?>
 		<h2><?php esc_html_e( 'PublicTech Access', 'publictech-core' ); ?></h2>
 		<table class="form-table" role="presentation">
+			<?php if ( current_user_can( 'edit_users' ) ) : // Only staff set tiers; a member must never upgrade their own account here. ?>
 			<tr>
 				<th><label for="pt_tier"><?php esc_html_e( 'Tier', 'publictech-core' ); ?></label></th>
 				<td>
@@ -329,6 +396,7 @@ final class Access_Tiers {
 					</select>
 				</td>
 			</tr>
+			<?php endif; ?>
 			<tr>
 				<th><?php esc_html_e( 'MCP Token', 'publictech-core' ); ?></th>
 				<td>
@@ -341,12 +409,14 @@ final class Access_Tiers {
 	}
 
 	public function maybe_rotate_token( int $user_id ): void {
-		if ( ! current_user_can( 'edit_user', $user_id ) ) {
+		// bbPress fires personal_options_update from its front-end profile form, which has no box of ours: skip it
+		// instead of failing the nonce check (which would stop the forum profile from saving).
+		if ( ! current_user_can( 'edit_user', $user_id ) || empty( $_POST['_pt_token_nonce'] ) ) {
 			return;
 		}
 		check_admin_referer( 'pt_token_' . $user_id, '_pt_token_nonce' );
 
-		if ( isset( $_POST['pt_tier'] ) ) {
+		if ( isset( $_POST['pt_tier'] ) && current_user_can( 'edit_users' ) ) {
 			$tier = sanitize_key( wp_unslash( $_POST['pt_tier'] ) );
 			if ( isset( $this->tiers()[ $tier ] ) ) {
 				update_user_meta( $user_id, self::META_TIER, $tier );

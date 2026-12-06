@@ -21,6 +21,13 @@
  * and CIDR ranges in the pt_ai_blocked_ips option are refused. Plain-English search (mode "nlp") never calls the
  * model and is free, subject to the site throttle.
  *
+ * Non-commercial data (owner, 2026-12-05): a question whose query reads any table from a publisher that allows
+ * non-commercial use only (Access_Tiers::is_nc_table: Parliament, IRB, CBSA, IRCC web pages), or that goes to the
+ * Hansard search, never counts toward a tier quota, mixed queries included, and is answered even when the person's
+ * quota is used up. The decision is made after validate_sql, from the tables the query actually reads. The same
+ * throttle applies to everyone on every tier: NC_DAILY such questions a day per account or IP, plus the site
+ * throttle and the IP block list.
+ *
  * @package PublicTech\Core
  */
 
@@ -35,6 +42,15 @@ final class AI_Search {
 	public const ROW_LIMIT       = 100;
 	public const QUERY_TIMEOUT_MS = 12000;
 	public const DEFAULT_MODEL   = 'gemini-4-neon';
+
+	/** How long an AI answer stays available to the chart builder (its rows, at most ROW_LIMIT). */
+	public const ANSWER_TTL      = 30 * DAY_IN_SECONDS;
+
+	/** Non-commercial questions a day per account or IP: the same anti-bot throttle on every tier. */
+	public const NC_DAILY        = 50;
+	public const NC_NOTE_ONLY    = 'This question used only non-commercial data, so it did not count toward your limit.';
+	public const NC_NOTE_MIXED   = 'This question used non-commercial data, so it did not count toward your limit.';
+	public const NC_STATUS_NOTE  = 'Questions about Parliament, refugee claims and border data are always free and never count toward your limit.';
 
 	/*
 	 * No bulk export (owner rule, 2026-11-30): AI search is for insights and the related raw data, not downloads.
@@ -70,7 +86,7 @@ final class AI_Search {
 	/** Usage log; created on first use. */
 	public static function install(): void {
 		global $wpdb;
-		if ( get_option( 'pt_ai_usage_db' ) === '2' ) {
+		if ( get_option( 'pt_ai_usage_db' ) === '3' ) {
 			return;
 		}
 		require_once ABSPATH . 'wp-admin/includes/upgrade.php';
@@ -91,6 +107,7 @@ final class AI_Search {
 			rows_returned INT NOT NULL DEFAULT 0,
 			raw TINYINT(1) NOT NULL DEFAULT 0,
 			main_table VARCHAR(64) NOT NULL DEFAULT '',
+			nc TINYINT(1) NOT NULL DEFAULT 0,
 			ms INT NOT NULL DEFAULT 0,
 			PRIMARY KEY  (id),
 			KEY day_free (day, free),
@@ -98,7 +115,7 @@ final class AI_Search {
 			KEY user_day (user_id, day),
 			KEY raw_table (main_table, raw, created)
 		) {$wpdb->get_charset_collate()};" );
-		update_option( 'pt_ai_usage_db', '2', false );
+		update_option( 'pt_ai_usage_db', '3', false );
 	}
 
 	public function routes(): void {
@@ -106,6 +123,12 @@ final class AI_Search {
 			'methods'             => \WP_REST_Server::CREATABLE,
 			'permission_callback' => '__return_true',
 			'callback'            => [ $this, 'ask' ],
+		] );
+		// A recorded answer, for the chart builder ("Chart this" on an AI answer). Signed-in accounts only.
+		register_rest_route( PUBLICTECH_CORE_REST_NS, '/ask/answer/(?P<qid>[a-f0-9]{32})', [
+			'methods'             => 'GET',
+			'permission_callback' => static fn( \WP_REST_Request $r ) => is_user_logged_in() && Security::verify_request( $r ),
+			'callback'            => [ $this, 'answer' ],
 		] );
 		register_rest_route( PUBLICTECH_CORE_REST_NS, '/ask/status', [
 			'methods'             => \WP_REST_Server::READABLE,
@@ -203,20 +226,35 @@ final class AI_Search {
 			if ( null === $cap ) {
 				return [ true, '', null, false, $tier ];
 			}
-			$used = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM $t WHERE user_id = %d AND day = %s AND mode = 'ai' AND status <> 'refused'", $uid, $today ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+			$used = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM $t WHERE user_id = %d AND day = %s AND mode = 'ai' AND " . self::COUNTED . "", $uid, $today ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 			return $used < $cap ? [ true, '', $cap - $used, false, $tier ] : [ false, 'tier_cap', 0, false, $tier ];
 		}
 		// Free: one question per IP and per account, ever; and 50 free questions a day across the site.
 		$h    = self::ip_hash( $ip );
-		$used = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM $t WHERE free = 1 AND mode = 'ai' AND status <> 'refused' AND ( ip_hash = %s OR ( %d > 0 AND user_id = %d ) )", $h, $uid, $uid ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		$used = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM $t WHERE free = 1 AND mode = 'ai' AND " . self::COUNTED . " AND ( ip_hash = %s OR ( %d > 0 AND user_id = %d ) )", $h, $uid, $uid ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 		if ( $used > 0 ) {
 			return [ false, 'free_used', 0, true, $tier ];
 		}
-		$today_free = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM $t WHERE day = %s AND free = 1 AND mode = 'ai' AND status <> 'refused'", $today ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		$today_free = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM $t WHERE day = %s AND free = 1 AND mode = 'ai' AND " . self::COUNTED, $today ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 		if ( $today_free >= self::FREE_DAILY_CAP ) {
 			return [ false, 'free_cap', 0, true, $tier ];
 		}
 		return [ true, '', 1, true, $tier ];
+	}
+
+	/** SQL condition for usage rows that count toward a quota: answered, not non-commercial, not turned away. */
+	private const COUNTED = "status NOT IN ('refused', 'paywall') AND nc = 0";
+
+	/**
+	 * May this visitor ask a non-commercial question now? The same throttle on every tier: NC_DAILY a day per account
+	 * or IP, counting non-commercial answers and questions turned away after planning ('paywall').
+	 */
+	public function nc_allowance( int $uid, string $ip ): bool {
+		global $wpdb;
+		self::install();
+		$t    = self::table();
+		$used = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM $t WHERE day = %s AND mode = 'ai' AND ( nc = 1 OR status = 'paywall' ) AND status <> 'refused' AND ( ip_hash = %s OR ( %d > 0 AND user_id = %d ) )", gmdate( 'Y-m-d' ), self::ip_hash( $ip ), $uid, $uid ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		return ! self::is_blocked( $ip ) && $used < self::NC_DAILY;
 	}
 
 	/** Where the paywall sends people. No pricing page exists yet (2026-11-30); filter it once one does. */
@@ -268,6 +306,7 @@ final class AI_Search {
 			'ai'        => $ok, 'reason' => $reason, 'remaining' => $remaining, 'free' => $free, 'tier' => $tier,
 			'message'   => $ok ? '' : self::paywall_message( $reason, $tier ), 'row_limit' => self::ROW_LIMIT,
 			'trial'     => 'trial' === $tier ? $this->trial_info( $uid, $remaining ) : null,
+			'nc_note'   => __( self::NC_STATUS_NOTE, 'publictech-core' ), // phpcs:ignore WordPress.WP.I18n.NonSingularStringLiteralText
 		] );
 	}
 
@@ -300,9 +339,11 @@ final class AI_Search {
 			return new \WP_REST_Response( [ 'error' => 'not_configured', 'message' => self::paywall_message( 'not_configured' ) ], 503 );
 		}
 		[ $ok, $reason, $remaining, $free, $tier ] = $this->allowance( $uid, $ip );
-		if ( ! $ok ) {
-			return new \WP_REST_Response( [ 'error' => 'paywall', 'reason' => $reason, 'message' => self::paywall_message( $reason, $tier ),
-				'pricing' => self::pricing_url(), 'trial' => 'trial' === $tier ? $this->trial_info( $uid, 0 ) : null ], 402 );
+		// Quota used up: the question may still be answered if it turns out to use non-commercial data (decided after
+		// planning, from the tables the query reads). Otherwise it is turned away with the paywall message, uncounted.
+		$nc_only = ! $ok && in_array( $reason, [ 'free_used', 'free_cap', 'tier_cap' ], true ) && $this->nc_allowance( $uid, $ip );
+		if ( ! $ok && ! $nc_only ) {
+			return $this->paywall_response( $reason, $tier, $uid );
 		}
 
 		if ( function_exists( 'set_time_limit' ) ) {
@@ -351,17 +392,32 @@ final class AI_Search {
 				$out += [ 'error' => $rejected ? 'query_rejected' : 'query_failed',
 					'message' => $rejected ? __( 'The query the AI designed was not a safe read-only query, so it was not run. Try rephrasing.', 'publictech-core' ) : $res->get_error_message(),
 					'query' => is_string( $sql ) ? $sql : (string) ( $plan['sql'] ?? '' ) ];
-				$this->log( $uid, $ip, $tier, $free, 'ai', $question, 'sql', $out['query'], $rejected ? 'rejected' : 'failed', 0, $t0 );
+				$nc = self::nc_scope( self::sql_tables( $out['query'], $catalog ) );
+				if ( $nc_only && '' === $nc ) {
+					$this->log( $uid, $ip, $tier, $free, 'ai', $question, 'sql', $out['query'], 'paywall', 0, $t0 );
+					return $this->paywall_response( $reason, $tier, $uid );
+				}
+				if ( '' !== $nc && ! $nc_only && ! $this->nc_allowance( $uid, $ip ) ) {
+					$nc = '';      // over the everyone-throttle: an ordinary question
+				}
+				$this->log( $uid, $ip, $tier, $free, 'ai', $question, 'sql', $out['query'], $rejected ? 'rejected' : 'failed', 0, $t0, false, '', '' !== $nc );
+				$out += self::nc_fields( $nc );
 				$out['trial'] = 'trial' === $tier ? $this->trial_info( $uid, $this->allowance( $uid, $ip )[2] ) : null;
 				return new \WP_REST_Response( $out, 422 );
 			}
 			$out['query'] = $sql;
+			$nc_tables    = self::sql_tables( $sql, $catalog );
+			if ( $nc_only && '' === self::nc_scope( $nc_tables ) ) {
+				$this->log( $uid, $ip, $tier, $free, 'ai', $question, 'sql', $sql, 'paywall', 0, $t0 );
+				return $this->paywall_response( $reason, $tier, $uid );
+			}
 			$main         = self::main_table( $sql );
 			$raw          = ! self::is_aggregate( $sql );
 			if ( $raw && ! $this->raw_allowed( $main, count( $res['rows'] ), $catalog, $uid, $ip ) ) {
+				$nc = $this->nc_decide( $nc_tables, $nc_only, $uid, $ip );
 				$out += [ 'withheld' => true, 'message' => __( self::BULK_MESSAGE, 'publictech-core' ), // phpcs:ignore WordPress.WP.I18n.NonSingularStringLiteralText
-					'withheld_rows' => count( $res['rows'] ), 'fields' => $res['fields'], 'rows' => [] ];
-				$this->log( $uid, $ip, $tier, $free, 'ai', $question, 'sql', $sql, 'withheld', 0, $t0, true, $main );
+					'withheld_rows' => count( $res['rows'] ), 'fields' => $res['fields'], 'rows' => [] ] + self::nc_fields( $nc );
+				$this->log( $uid, $ip, $tier, $free, 'ai', $question, 'sql', $sql, 'withheld', 0, $t0, true, $main, '' !== $nc );
 				$out['trial'] = 'trial' === $tier ? $this->trial_info( $uid, $this->allowance( $uid, $ip )[2] ) : null;
 				$out['ms']    = (int) round( ( microtime( true ) - $t0 ) * 1000 );
 				return new \WP_REST_Response( $out );
@@ -369,26 +425,71 @@ final class AI_Search {
 			$out += $res;
 			$out['_raw_table'] = $raw ? $main : '';
 		} elseif ( 'hansard' === $plan['action'] ) {
-			$out += $this->run_hansard( (array) ( $plan['hansard'] ?? [] ) );
+			$nc_tables = [ 'op_hansards_statement' => 'grantconts' ];      // House of Commons debates
+			$out      += $this->run_hansard( (array) ( $plan['hansard'] ?? [] ) );
 		} elseif ( 'describe' === $plan['action'] ) {
+			$nc_tables = [];
+			foreach ( (array) ( $plan['describe_tables'] ?? [] ) as $dt ) {
+				$nc_tables[ strtolower( (string) $dt ) ] = self::table_db( (string) $dt, $catalog );
+			}
+			if ( $nc_only && '' === self::nc_scope( $nc_tables ) ) {
+				$this->log( $uid, $ip, $tier, $free, 'ai', $question, 'describe', null, 'paywall', 0, $t0 );
+				return $this->paywall_response( $reason, $tier, $uid );
+			}
 			$out += self::describe( (array) ( $plan['describe_tables'] ?? [] ), $catalog );
 		} else {
+			if ( $nc_only ) {
+				$this->log( $uid, $ip, $tier, $free, 'ai', $question, (string) $plan['action'], null, 'paywall', 0, $t0 );
+				return $this->paywall_response( $reason, $tier, $uid );
+			}
 			$out['message'] = (string) ( $plan['explanation'] ?? __( 'This question can’t be answered from govdata’s data.', 'publictech-core' ) );
 			$out['rows']    = [];
 			$out['fields']  = [];
 		}
 		$raw_table = (string) ( $out['_raw_table'] ?? '' );
 		unset( $out['_raw_table'] );
-		$this->log( $uid, $ip, $tier, $free, 'ai', $question, $plan['action'], $out['query'] ?? null, 'ok', count( (array) ( $out['rows'] ?? [] ) ), $t0, '' !== $raw_table, $raw_table );
+		$nc   = $this->nc_decide( $nc_tables ?? [], $nc_only, $uid, $ip );
+		$out += self::nc_fields( $nc );
+		$this->log( $uid, $ip, $tier, $free, 'ai', $question, $plan['action'], $out['query'] ?? null, 'ok', count( (array) ( $out['rows'] ?? [] ) ), $t0, '' !== $raw_table, $raw_table, '' !== $nc );
 		$after = $this->allowance( $uid, $ip );
 		$out['remaining'] = $after[2];
-		$out['next']      = $after[0] ? '' : self::paywall_message( $after[1], $tier );
+		// A free (non-commercial) answer is not followed by a sales nudge: its note already says it did not count.
+		$out['next']      = $after[0] || '' !== $nc ? '' : self::paywall_message( $after[1], $tier );
 		$out['trial']     = 'trial' === $tier ? $this->trial_info( $uid, $after[2] ) : null;
 		$out['ms']        = (int) round( ( microtime( true ) - $t0 ) * 1000 );
+		if ( 'sql' === $plan['action'] && ! empty( $out['rows'] ) && empty( $out['withheld'] ) ) {
+			$out['query_id'] = self::remember_answer( $uid, $out );
+		}
 		return new \WP_REST_Response( $out );
 	}
 
-	private function log( int $uid, string $ip, string $tier, bool $free, string $mode, string $q, string $action, ?string $query, string $status, int $rows, float $t0, bool $raw = false, string $main_table = '' ): void {
+	/**
+	 * Keep an answer's rows on the server so the chart builder can chart it (/chart-builder/?fromAI=<query_id>).
+	 * The id is random and signed, so it cannot be guessed; reading it back needs a signed-in account.
+	 */
+	public static function remember_answer( int $uid, array $out ): string {
+		$qid = substr( hash_hmac( 'sha256', $uid . '|' . (string) ( $out['query'] ?? '' ) . '|' . bin2hex( random_bytes( 8 ) ), wp_salt( 'auth' ) . '|pt-ai-answer' ), 0, 32 );
+		set_transient( 'pt_ai_ans_' . $qid, [
+			'title'  => (string) ( $out['title'] ?? '' ),
+			'fields' => array_values( (array) ( $out['fields'] ?? [] ) ),
+			'rows'   => array_slice( array_values( (array) $out['rows'] ), 0, self::ROW_LIMIT ),
+			'query'  => (string) ( $out['query'] ?? '' ),
+			'nc'     => $out['nc'] ?? false,
+			'at'     => gmdate( 'c' ),
+		], self::ANSWER_TTL );
+		return $qid;
+	}
+
+	/** GET /ask/answer/{qid}: a recorded answer's title, fields and rows. */
+	public function answer( \WP_REST_Request $req ): \WP_REST_Response {
+		$a = get_transient( 'pt_ai_ans_' . (string) $req['qid'] );
+		if ( ! is_array( $a ) ) {
+			return new \WP_REST_Response( [ 'error' => 'gone', 'message' => __( 'That answer is no longer stored. Ask the question again, then chart it.', 'publictech-core' ) ], 404 );
+		}
+		return new \WP_REST_Response( $a );
+	}
+
+	private function log( int $uid, string $ip, string $tier, bool $free, string $mode, string $q, string $action, ?string $query, string $status, int $rows, float $t0, bool $raw = false, string $main_table = '', bool $nc = false ): void {
 		global $wpdb;
 		self::install();
 		$wpdb->insert( self::table(), [
@@ -396,8 +497,77 @@ final class AI_Search {
 			'user_id' => $uid, 'tier' => $tier, 'free' => $free ? 1 : 0, 'mode' => $mode,
 			'question' => mb_substr( $q, 0, 600 ), 'action' => $action, 'query' => $query ? mb_substr( $query, 0, 4000 ) : null,
 			'status' => $status, 'rows_returned' => $rows, 'ms' => (int) round( ( microtime( true ) - $t0 ) * 1000 ),
-			'raw' => $raw ? 1 : 0, 'main_table' => substr( $main_table, 0, 64 ),
+			'raw' => $raw ? 1 : 0, 'main_table' => substr( $main_table, 0, 64 ), 'nc' => $nc ? 1 : 0,
 		] );
+	}
+
+	/** The 402 the visitor gets when their quota is used up and the question did not use non-commercial data. */
+	private function paywall_response( string $reason, string $tier, int $uid ): \WP_REST_Response {
+		return new \WP_REST_Response( [ 'error' => 'paywall', 'reason' => $reason, 'message' => self::paywall_message( $reason, $tier ),
+			'nc_note' => __( self::NC_STATUS_NOTE, 'publictech-core' ), // phpcs:ignore WordPress.WP.I18n.NonSingularStringLiteralText
+			'pricing' => self::pricing_url(), 'trial' => 'trial' === $tier ? $this->trial_info( $uid, 0 ) : null ], 402 );
+	}
+
+	/* ---------- non-commercial data ---------- */
+
+	/**
+	 * Tables a query reads, as [lower-case name => 'grantconts'|'bills'], from FROM and JOIN (CTE names left out).
+	 * Works on any text, valid or not, so a rejected query is judged by what it tried to read.
+	 */
+	public static function sql_tables( string $sql, array $catalog ): array {
+		$bare = preg_replace( "/'(?:[^'\\\\]|\\\\.|'')*'|\"(?:[^\"\\\\]|\\\\.)*\"/s", "''", $sql );
+		preg_match_all( '/\bWITH\s+(?:RECURSIVE\s+)?`?(\w+)`?\s+AS\b|,\s*`?(\w+)`?\s+AS\s*\(/i', (string) $bare, $ctes );
+		$cte = array_change_key_case( array_flip( array_filter( array_merge( $ctes[1], $ctes[2] ) ) ) );
+		preg_match_all( '/\b(?:FROM|JOIN)\s+(?!\()`?(\w+)`?(?:\s*\.\s*`?(\w+)`?)?/i', (string) $bare, $refs, PREG_SET_ORDER );
+		$out = [];
+		foreach ( $refs as $r ) {
+			$qual = isset( $r[2] ) && '' !== $r[2];
+			$name = strtolower( $qual ? $r[2] : $r[1] );
+			if ( isset( $cte[ $name ] ) || 'dual' === $name ) {
+				continue;
+			}
+			$out[ $name ] = $qual && 'govdata_bills' === strtolower( $r[1] ) ? 'bills' : self::table_db( $name, $catalog );
+		}
+		return $out;
+	}
+
+	/** 'bills' when the catalog places the table in govdata_bills, else 'grantconts'. */
+	private static function table_db( string $name, array $catalog ): string {
+		foreach ( (array) ( $catalog['tables'] ?? [] ) as $t ) {
+			if ( strtolower( (string) $t['name'] ) === strtolower( $name ) ) {
+				return 'bills' === ( $t['db'] ?? '' ) ? 'bills' : 'grantconts';
+			}
+		}
+		return 'grantconts';
+	}
+
+	/** 'only' when every table is non-commercial, 'mixed' when some are, '' when none (or no tables). */
+	public static function nc_scope( array $tables ): string {
+		$n = 0;
+		foreach ( $tables as $name => $db ) {
+			$n += Access_Tiers::is_nc_table( (string) $name, (string) $db ) ? 1 : 0;
+		}
+		return 0 === $n ? '' : ( count( $tables ) === $n ? 'only' : 'mixed' );
+	}
+
+	/**
+	 * The scope that applies to this answer: '' when the query used no non-commercial table, or when the person is
+	 * over the everyone-throttle and still has quota (the question then counts as an ordinary one).
+	 */
+	private function nc_decide( array $tables, bool $nc_only, int $uid, string $ip ): string {
+		$nc = self::nc_scope( $tables );
+		if ( '' !== $nc && ! $nc_only && ! $this->nc_allowance( $uid, $ip ) ) {
+			return '';
+		}
+		return $nc;
+	}
+
+	/** Response fields telling the visitor the question was free. */
+	public static function nc_fields( string $scope ): array {
+		if ( '' === $scope ) {
+			return [ 'nc' => false ];
+		}
+		return [ 'nc' => $scope, 'nc_note' => 'only' === $scope ? __( self::NC_NOTE_ONLY, 'publictech-core' ) : __( self::NC_NOTE_MIXED, 'publictech-core' ) ]; // phpcs:ignore WordPress.WP.I18n.NonSingularStringLiteralText
 	}
 
 	/* ---------- the catalog ---------- */
