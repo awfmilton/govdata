@@ -759,6 +759,29 @@ final class Query_Cache {
 	}
 
 	/**
+	 * Mark a cache entry as shared (shared = 1) so eviction never removes it.
+	 *
+	 * @return int Number of rows updated.
+	 */
+	public function mark_shared( string $kind, string $qkey ): int {
+		global $wpdb;
+		$kind = strtolower( trim( $kind ) );
+		$qkey = trim( $qkey );
+		if ( ! in_array( $kind, self::VALID_KINDS, true ) || '' === $qkey || get_option( self::DB_OPTION ) !== self::DB_VERSION ) {
+			return 0;
+		}
+		$t   = self::table();
+		$res = $wpdb->query(
+			$wpdb->prepare(
+				"UPDATE $t SET shared = 1 WHERE kind = %s AND qkey = %s", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+				$kind,
+				$qkey
+			)
+		);
+		return false === $res ? 0 : (int) $res;
+	}
+
+	/**
 	 * Evict stale unshared entries (not hit or refreshed for 30 days), then evict oldest
 	 * unshared entries by LRU until within MAX_ENTRIES and MAX_TOTAL_BYTES.
 	 * Shared entries (shared = 1) are never evicted.

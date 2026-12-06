@@ -23,7 +23,9 @@ final class Site_Card {
 	}
 
 	public static function head(): void {
-		if ( is_admin() || is_feed() || is_singular( [ 'member-parliament', 'user-chart' ] ) || Share_Cards::is_capture() ) {
+		// Shared query pages (/q/<code>/) print their own card tags (Shared_Queries::head).
+		$is_shared_q = class_exists( Shared_Queries::class ) && '' !== (string) get_query_var( Shared_Queries::QV );
+		if ( is_admin() || is_feed() || is_singular( [ 'member-parliament', 'user-chart' ] ) || Share_Cards::is_capture() || $is_shared_q ) {
 			return;
 		}
 		if ( isset( $_GET['pt_raw_render'] ) || isset( $_GET['pt_snap_sig'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended

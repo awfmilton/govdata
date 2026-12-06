@@ -414,6 +414,72 @@ final class Share_Cards {
 		return $this->dir_url() . $file;
 	}
 
+	/**
+	 * Find or create the share row for an element on a site page and return its card metadata.
+	 * When $ensure is true (preview bots), captures the picture now or falls back to the default card.
+	 *
+	 * @return array{code:string,url:string,image:string,width:int,height:int}
+	 */
+	public function card_for( string $path, string $key, string $kind, string $title = '', string $page_title = '', bool $ensure = false ): array {
+		$fallback = [
+			'code'   => '',
+			'url'    => '',
+			'image'  => self::default_image(),
+			'width'  => 2400,
+			'height' => 1260,
+		];
+		$clean = self::clean_request( '', $path, $key, $kind );
+		if ( null === $clean ) {
+			return $fallback;
+		}
+		$this->maybe_install();
+		global $wpdb;
+		$ukey = sha1( $clean['path'] . '|' . $clean['key'] );
+		$row  = $wpdb->get_row( $wpdb->prepare( 'SELECT * FROM ' . self::table() . ' WHERE ukey = %s', $ukey ), ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
+		if ( ! $row ) {
+			for ( $try = 0; $try < 5; $try++ ) {
+				$code = self::new_code();
+				$ok   = $wpdb->insert( self::table(), [
+					'code'       => $code,
+					'ukey'       => $ukey,
+					'host'       => '',
+					'path'       => $clean['path'],
+					'skey'       => $clean['key'],
+					'kind'       => $clean['kind'],
+					'title'      => self::clean_title( $title ),
+					'page_title' => self::clean_title( $page_title ),
+					'created_at' => gmdate( 'Y-m-d H:i:s' ),
+				] );
+				if ( $ok ) {
+					break;
+				}
+			}
+			$row = $wpdb->get_row( $wpdb->prepare( 'SELECT * FROM ' . self::table() . ' WHERE ukey = %s', $ukey ), ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
+			if ( ! $row ) {
+				return $fallback;
+			}
+		}
+
+		$image = $this->image_url( $row );
+		$w     = self::WIDTH * self::SCALE;
+		$h     = self::HEIGHT * self::SCALE;
+		if ( '' === $image && $ensure ) {
+			$image = $this->ensure_image( $row );
+		}
+		if ( '' === $image ) {
+			$image = self::default_image();
+			$w     = 2400;
+			$h     = 1260;
+		}
+		return [
+			'code'   => (string) $row['code'],
+			'url'    => self::share_url( (string) $row['code'] ),
+			'image'  => $image,
+			'width'  => $w,
+			'height' => $h,
+		];
+	}
+
 	/** The site's default card picture (2400x1260), used when an element's own picture cannot be made in time. */
 	public static function default_image(): string {
 		return PUBLICTECH_TERMINAL_URL . 'assets/img/share-default.png';

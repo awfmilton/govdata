@@ -158,14 +158,17 @@
 				(d.rows.length >= (d.row_limit || 100) ? ' (the limit; the query may have more)' : '') + ' · amounts formatted for reading; the CSV has the exact values' +
 				(d.rows.length ? ' · ' + csvLink(d.fields, d.rows) : '') + '</p>' + table(d.fields, d.rows);
 		}
-		if (d.query_id && d.rows && d.rows.length && !d.withheld) h += '<p style="margin:8px 0 0"><a class="btn ghost pt-chart-this" href="' + esc(CHART_URL + '?fromAI=' + encodeURIComponent(d.query_id)) + '">Chart this →</a></p>';
+		if (d.query_id && d.rows && d.rows.length && !d.withheld) {
+			h += '<p style="margin:8px 0 0"><a class="btn ghost pt-chart-this" href="' + esc(CHART_URL + '?fromAI=' + encodeURIComponent(d.query_id)) + '">Chart this →</a>' +
+				(window.PT_Q ? ' <button type="button" class="btn ghost" data-pt-q-share="1" data-source="ai" data-query-id="' + esc(d.query_id) + '">Share</button>' : '') + '</p>';
+		}
 		if (d.search_url) h += '<p style="margin:8px 0 0"><a href="' + esc(d.search_url) + '">Open this search in Hansard →</a></p>';
 		if (d.query) h += '<details style="margin:10px 0 0"><summary class="dim" style="cursor:pointer">The query</summary><pre style="white-space:pre-wrap;font-size:11px;margin:6px 0 0">' + esc(d.query) + '</pre></details>';
 		if (d.next) h += '<p style="margin:12px 0 0;padding:8px 10px;border:1px solid var(--accent)">' + esc(d.next) + ' <a href="' + esc(cfg.pricing || '/profile/') + '">See plans →</a></p>';
 		return h;
 	}
 
-	function renderNlp(d, question) {
+	function renderNlp(d, question, tableName) {
 		var h = '';
 		if (d.cache && d.cache.note) h += '<p class="dim" style="font-size:11px;margin:0 0 8px">' + esc(d.cache.note) + '</p>';
 		h += '<p style="margin:0 0 8px;line-height:1.6">' + esc(d.explanation || '') + '</p>';
@@ -178,6 +181,9 @@
 				(s.more ? '<button type="button" class="btn" data-table="' + esc(s.table) + '" style="margin-top:6px">Show up to 100 rows from ' + esc(s.table) + '</button>' : '') +
 				(s.rows && s.rows.length ? ' <button type="button" class="btn ghost pt-chart-this" data-chart-section="' + i + '" style="margin-top:6px">Chart this →</button>' : '') + '</div>';
 		});
+		if (window.PT_Q && nlpSections.length) {
+			h += '<p style="margin:14px 0 0"><button type="button" class="btn ghost" data-pt-q-share="1" data-source="nlp" data-question="' + esc(question || d.question || '') + '" data-table="' + esc(tableName || d.table || '') + '">Share</button></p>';
+		}
 		if (d.hansard_url) h += '<p style="margin:14px 0 0"><a href="' + esc(d.hansard_url) + '">Search what was said in the House for these words →</a></p>';
 		return h;
 	}
@@ -249,7 +255,7 @@
 					' <a href="' + esc(d.pricing || cfg.pricing || '/profile/') + '">See plans →</a></p><p class="dim">Plain-English search is free: try the Search button.' + (d.nc_note ? ' ' + esc(d.nc_note) : '') + '</p>';
 				if (d.trial) trialPopup(d.trial);
 			} else if (d.mode === 'nlp' || mode === 'nlp') {
-				out.innerHTML = d.error ? '<p>' + esc(d.message) + '</p>' : renderNlp(d, q);
+				out.innerHTML = d.error ? '<p>' + esc(d.message) + '</p>' : renderNlp(d, q, table);
 			} else if (d.action === 'similar') {
 				out.innerHTML = renderSimilar(d, q);
 			} else {

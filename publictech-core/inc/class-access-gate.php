@@ -192,6 +192,9 @@ final class Access_Gate {
 		if ( $by_v <= self::FREE_PAGES && $by_i <= self::IP_FREE_PAGES ) {
 			return;
 		}
+		if ( apply_filters( 'publictech_gate_never_block', false ) ) {
+			return;
+		}
 		$this->render_prompt();
 		exit;
 	}

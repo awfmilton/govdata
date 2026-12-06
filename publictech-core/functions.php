@@ -67,6 +67,7 @@ require_once PUBLICTECH_CORE_DIR . 'inc/class-charts-rest.php';
 require_once PUBLICTECH_CORE_DIR . 'inc/class-chart-snapshots.php';
 require_once PUBLICTECH_CORE_DIR . 'inc/class-mp-social-cards.php';
 require_once PUBLICTECH_CORE_DIR . 'inc/class-share-cards.php';
+require_once PUBLICTECH_CORE_DIR . 'inc/class-shared-queries.php';
 require_once PUBLICTECH_CORE_DIR . 'inc/class-asset-pipeline.php';
 require_once PUBLICTECH_CORE_DIR . 'inc/class-customizer.php';
 require_once PUBLICTECH_CORE_DIR . 'inc/class-compat.php';
@@ -119,6 +120,7 @@ add_action( 'after_setup_theme', static function () {
 	\PublicTech\Core\Chart_Snapshots::instance();
 	\PublicTech\Core\MP_Social_Cards::instance();
 	\PublicTech\Core\Share_Cards::instance();
+	\PublicTech\Core\Shared_Queries::instance();
 	\PublicTech\Core\Asset_Pipeline::instance();
 	\PublicTech\Core\Chart_Customizer::instance();
 	\PublicTech\Core\Compat::instance();
@@ -140,6 +142,7 @@ add_action( 'after_setup_theme', static function () {
 	\PublicTech\Core\Bills_DB::register();
 	\PublicTech\Core\Bills_Sync::register_cli();
 	\PublicTech\Core\Ridings::register_cli();
+	\PublicTech\Core\Shared_Queries::register_cli();
 	if ( class_exists( \PublicTech\Core\Data_Versions::class ) ) {
 		\PublicTech\Core\Data_Versions::register_cli();
 	}
