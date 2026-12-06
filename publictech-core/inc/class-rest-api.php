@@ -48,6 +48,7 @@ final class REST_API {
 				'page'     => [ 'type' => 'integer', 'default' => 1, 'minimum' => 1 ],
 				'per_page' => [ 'type' => 'integer', 'default' => 24, 'minimum' => 1, 'maximum' => 120 ],
 				'sort'     => [ 'type' => 'string',  'default' => 'spend DESC' ],
+				'status'   => [ 'type' => 'string',  'default' => '', 'enum' => [ '', 'former', 'all' ] ],
 			],
 		] );
 
@@ -247,6 +248,9 @@ final class REST_API {
 
 		$args = [
 			'post_type'      => 'member-parliament',
+			'post_status'    => class_exists( Ridings::class )
+				? Ridings::directory_statuses( (string) $req['status'], (string) $req['q'] )
+				: [ 'publish' ],
 			'posts_per_page' => (int) $req['per_page'],
 			'paged'          => (int) $req['page'],
 			's'              => sanitize_text_field( (string) $req['q'] ),
@@ -982,6 +986,8 @@ final class REST_API {
 			'votes'   => (int) get_post_meta( $post_id, 'votes_cast', true ),
 			'permalink' => get_permalink( $post_id ),
 			'photo'     => (string) ( get_the_post_thumbnail_url( $post_id, 'pt-mp-card' ) ?: get_post_meta( $post_id, 'pt_mp_photo_url', true ) ),
+			'former'    => class_exists( Ridings::class ) ? Ridings::is_former( $post_id ) : ( 'draft' === get_post_status( $post_id ) ),
+			'term_end'  => (string) get_post_meta( $post_id, 'mp_term_end', true ),
 		];
 	}
 

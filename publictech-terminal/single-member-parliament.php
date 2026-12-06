@@ -41,15 +41,26 @@ $integrity= (int)    get_post_meta( $mp_id, 'integrity_score',true ) ?: 0;
 $flags    = (int)    get_post_meta( $mp_id, 'open_flags',     true );
 $last_aud = (string) get_post_meta( $mp_id, 'last_audit',     true );
 
+$pt_is_former  = class_exists( \PublicTech\Core\Ridings::class ) ? \PublicTech\Core\Ridings::is_former( $mp_id ) : false;
+$pt_riding_rec = ( ! $pt_is_former && class_exists( \PublicTech\Core\Ridings::class ) ) ? \PublicTech\Core\Ridings::instance()->riding_for_post( $mp_id ) : null;
+$pt_terms      = class_exists( \PublicTech\Core\Ridings::class ) ? \PublicTech\Core\Ridings::instance()->terms_for_post( $mp_id ) : [];
+
 /* ─── Riding grant & contribution rollups (read from the secondary cache DB) ─── */
 $pt_riding_payload = null;
 $pt_riding_label   = $riding ?: $region_n;
-if ( class_exists( \PublicTech\Core\Riding_Cache::class ) ) {
-	$pt_rc             = \PublicTech\Core\Riding_Cache::instance();
-	$pt_riding_payload = $pt_rc->report_for_post( $mp_id );
-	$pt_riding_entry   = $pt_rc->resolve_for_post( $mp_id );
-	if ( is_array( $pt_riding_entry ) && ! empty( $pt_riding_entry['name_en'] ) ) {
-		$pt_riding_label = (string) $pt_riding_entry['name_en'];
+if ( ! $pt_is_former && class_exists( \PublicTech\Core\Riding_Cache::class ) ) {
+	$pt_rc = \PublicTech\Core\Riding_Cache::instance();
+	if ( is_array( $pt_riding_rec ) && ! empty( $pt_riding_rec['code'] ) ) {
+		$pt_riding_payload = $pt_rc->report_by_number( (string) $pt_riding_rec['code'] );
+		if ( ! empty( $pt_riding_rec['name_en'] ) ) {
+			$pt_riding_label = (string) $pt_riding_rec['name_en'];
+		}
+	} else {
+		$pt_riding_payload = $pt_rc->report_for_post( $mp_id );
+		$pt_riding_entry   = $pt_rc->resolve_for_post( $mp_id );
+		if ( is_array( $pt_riding_entry ) && ! empty( $pt_riding_entry['name_en'] ) ) {
+			$pt_riding_label = (string) $pt_riding_entry['name_en'];
+		}
 	}
 }
 
@@ -90,8 +101,15 @@ get_header(); ?>
 					?>
 					<h2><?php the_title(); ?></h2>
 					<div class="ttl"><?php
-						/* translators: 1: riding name */
-						printf( esc_html__( 'Member of Parliament — %s', 'publictech-terminal' ), esc_html( $riding ?: $region_n ) );
+						if ( $pt_is_former ) {
+							$pt_hero_riding = ( ! empty( $pt_terms[0]['riding_name'] ) ? (string) $pt_terms[0]['riding_name'] : '' ) ?: ( $riding ?: $region_n );
+							/* translators: %s: riding name */
+							printf( esc_html__( 'Former Member of Parliament for %s', 'publictech-terminal' ), esc_html( $pt_hero_riding ) );
+						} else {
+							$pt_hero_riding = ( is_array( $pt_riding_rec ) && ! empty( $pt_riding_rec['name_en'] ) ? (string) $pt_riding_rec['name_en'] : '' ) ?: ( $riding ?: $region_n );
+							/* translators: %s: riding name */
+							printf( esc_html__( 'Member of Parliament for %s', 'publictech-terminal' ), esc_html( $pt_hero_riding ) );
+						}
 					?></div>
 					<?php if ( $party_n ) : ?>
 						<div class="party-tag"><span class="party-bar party-<?php echo esc_attr( $pclass ); ?>"></span><?php echo esc_html( $party_n ); ?></div>
@@ -104,7 +122,7 @@ get_header(); ?>
 					<div class="kvs">
 						<?php
 						// Build a human-readable office-spend coverage label.
-						$is_historical    = 'draft' === get_post_status( $mp_id );
+						$is_historical    = $pt_is_former;
 						if ( $finance_from && $finance_to ) {
 							$finance_period_label = $finance_from . ' – ' . $finance_to;
 							if ( $is_historical ) {
@@ -117,7 +135,7 @@ get_header(); ?>
 						}
 
 						$rows = [
-							[ __( 'Riding',        'publictech-terminal' ), $riding ],
+							[ $pt_is_former ? __( 'Last riding', 'publictech-terminal' ) : __( 'Riding', 'publictech-terminal' ), $riding ],
 							[ __( 'Region',        'publictech-terminal' ), $region_n ],
 							[ __( 'Postal Codes',  'publictech-terminal' ), $postals ],
 							[ __( 'Caucus Role',   'publictech-terminal' ), $role ],
@@ -283,19 +301,38 @@ get_header(); ?>
 					<div class="hd"><h3>◇ <?php esc_html_e( 'Vendor-Level Flow', 'publictech-terminal' ); ?></h3><span class="meta"><?php esc_html_e( 'NOT PUBLISHED', 'publictech-terminal' ); ?></span></div>
 					<div class="bd">
 						<p class="dim mono" style="font-size:11px;margin:0;line-height:1.6">
-							<?php esc_html_e( 'Per-vendor flow is not published for MP office expenditures — these are reported only as category rollups. Real recipient-level grant & contribution data for this member\'s riding is shown below.', 'publictech-terminal' ); ?>
+							<?php
+							esc_html_e( 'Per-vendor flow is not published for MP office expenditures; these are reported only as category rollups.', 'publictech-terminal' );
+							if ( ! $pt_is_former ) {
+								echo ' ' . esc_html__( 'Real recipient-level grant and contribution data for this member\'s riding is shown below.', 'publictech-terminal' );
+							}
+							?>
 						</p>
 					</div>
 				</div>
 
 				<?php
-				/* Federal grants & contributions for this member's riding — same
-				   templated section on every MP page, data from the cache DB. */
-				require PUBLICTECH_TERMINAL_DIR . 'parts/riding-spending.php';
+				if ( ! $pt_is_former ) {
+					if ( is_array( $pt_riding_rec ) ) {
+						$pt_riding         = $pt_riding_rec;
+						$pt_riding_holder  = $mp_id;
+						$pt_riding_context = 'mp';
+						require PUBLICTECH_TERMINAL_DIR . 'parts/riding-section.php';
+					} else {
+						echo '<div id="riding" style="scroll-margin-top:80px">';
+						require PUBLICTECH_TERMINAL_DIR . 'parts/riding-spending.php';
+						$pt_review_riding = (string) ( $pt_riding_payload['riding']['number'] ?? '' );
+						require PUBLICTECH_TERMINAL_DIR . 'parts/postal-review-notice.php';
+						echo '</div>';
+					}
+				}
 
-				/* Postal codes whose riding could not be confirmed, if any are in or near this riding. */
-				$pt_review_riding = (string) ( $pt_riding_payload['riding']['number'] ?? '' );
-				require PUBLICTECH_TERMINAL_DIR . 'parts/postal-review-notice.php';
+				if ( $pt_is_former || count( $pt_terms ) > 1 ) {
+					$pt_history_mode     = 'mp';
+					$pt_history_title    = '';
+					$pt_history_fallback = $riding;
+					require PUBLICTECH_TERMINAL_DIR . 'parts/riding-history.php';
+				}
 
 				/* Parliamentary activity: mandates, votes, bills, committees.
 				   Data fetched client-side from /publictech/v1/mp/{id}/parliament. */

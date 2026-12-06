@@ -11,8 +11,8 @@
  *     (portraits are self-hosted by sync-mp-photos.php).
  *   - Sitting MP with no post: create it, with the official House of Commons photo URL as pt_mp_photo_url
  *     (run sync-mp-photos.php afterwards to self-host it).
- *   - Published post for someone no longer sitting: set to draft (the site's "former MP" state, see
- *     single-member-parliament.php) and record mp_term_end. Nothing is deleted.
+ *   - Published post for someone no longer sitting: set to pt_former (the public former MP status, see
+ *     PublicTech\Core\Ridings) and record mp_term_end. Nothing is deleted.
  * Every change is written to the post's pt_mp_sync_log meta so it can be audited.
  *
  * Usage (WP-CLI, from the WordPress root):
@@ -105,7 +105,8 @@ $set_terms = static function ( int $post_id, array $op ): void {
 };
 
 // ── Existing posts by politician id ───────────────────────────────────────────
-$posts = get_posts( [ 'post_type' => 'member-parliament', 'post_status' => [ 'publish', 'draft' ], 'numberposts' => -1, 'fields' => 'ids' ] );
+$former_status = class_exists( '\PublicTech\Core\Ridings' ) ? \PublicTech\Core\Ridings::STATUS_FORMER : 'draft';
+$posts = get_posts( [ 'post_type' => 'member-parliament', 'post_status' => [ 'publish', 'draft', 'pt_former' ], 'numberposts' => -1, 'fields' => 'ids' ] );
 $by_pol = [];
 foreach ( $posts as $id ) {
 	$pol = (int) get_post_meta( $id, 'op_politician_id', true );
@@ -181,7 +182,7 @@ foreach ( $current as $pol => $op ) {
 	$created++;
 }
 
-// Published posts for people no longer sitting: draft (former MP), record the end date.
+// Published posts for people no longer sitting: mark as former MP, record the end date.
 foreach ( $posts as $id ) {
 	if ( 'publish' !== get_post_status( $id ) ) {
 		continue;
@@ -193,13 +194,29 @@ foreach ( $posts as $id ) {
 	$end = $pol ? (string) $pdo->query( 'SELECT MAX(end_date) FROM op_core_electedmember WHERE politician_id = ' . $pol )->fetchColumn() : '';
 	WP_CLI::log( sprintf( '  -> former: %s (post %d), seat ended %s', get_the_title( $id ), $id, $end ?: 'unknown' ) );
 	if ( $apply ) {
-		wp_update_post( [ 'ID' => $id, 'post_status' => 'draft' ] );
+		wp_update_post( [ 'ID' => $id, 'post_status' => $former_status ] );
 		if ( $end ) {
 			update_post_meta( $id, 'mp_term_end', $end );
 		}
 		$log( $id, 'no longer sitting (seat ended ' . ( $end ?: 'unknown' ) . '); set to former' );
 	}
 	$drafted++;
+}
+
+if ( $apply && class_exists( '\PublicTech\Core\Ridings' ) ) {
+	$r = \PublicTech\Core\Ridings::instance()->sync();
+	if ( isset( $r['error'] ) ) {
+		WP_CLI::warning( 'Ridings sync skipped: ' . (string) $r['error'] );
+	} else {
+		WP_CLI::log( sprintf(
+			'Ridings synced: %d ridings | %d terms (%d linked, %d sitting) | %d vacant 2023 ridings',
+			(int) ( $r['ridings_total'] ?? 0 ),
+			(int) ( $r['terms'] ?? 0 ),
+			(int) ( $r['terms_linked'] ?? 0 ),
+			(int) ( $r['terms_sitting'] ?? 0 ),
+			count( (array) ( $r['vacant'] ?? [] ) )
+		) );
+	}
 }
 
 WP_CLI::success( sprintf( '%s refreshed %d | created %d | former %d | sitting MPs %d',

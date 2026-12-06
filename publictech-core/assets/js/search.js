@@ -11,7 +11,7 @@
 	function $(sel, root) { return (root || document).querySelector(sel); }
 	function $$(sel, root) { return Array.from((root || document).querySelectorAll(sel)); }
 
-	const state = { q: '', party: [], region: [], postal: '', spend_gt: 0, spend_lt: 0, page: 1, sort: 'spend DESC' };
+	const state = { q: '', party: [], region: [], postal: '', spend_gt: 0, spend_lt: 0, status: '', page: 1, sort: 'spend DESC' };
 
 	function hydrateFromURL() {
 		const sp = new URLSearchParams(location.search);
@@ -26,6 +26,8 @@
 		state.postal  = sp.get('postal')   || '';
 		state.spend_gt= +sp.get('spend_gt')|| 0;
 		state.spend_lt= +sp.get('spend_lt')|| 0;
+		const rawStatus = sp.get('status') || '';
+		state.status  = (rawStatus === 'all' || rawStatus === 'former') ? rawStatus : '';
 		// WordPress paginates the archive as /directory/page/N/; honour that as well as ?page=N, or the
 		// first client-side search re-renders page 1 over the server-rendered page N (SITE-020).
 		const pm = location.pathname.match(/\/page\/(\d+)\/?$/);
@@ -40,6 +42,7 @@
 		if (state.postal)   sp.set('postal', state.postal);
 		if (state.spend_gt) sp.set('spend_gt', state.spend_gt);
 		if (state.spend_lt) sp.set('spend_lt', state.spend_lt);
+		if (state.status)   sp.set('status', state.status);
 		if (state.page > 1) sp.set('page', state.page);
 		if (state.sort !== 'spend DESC') sp.set('sort', state.sort);
 		const base = location.pathname.replace(/\/page\/\d+\/?$/, '/');
@@ -83,14 +86,17 @@
 		host.innerHTML = json.rows.map(function (r) {
 			const partyClass = String(r.party || 'unknown').toLowerCase().replace(/[^a-z0-9-]/g, '-');
 			const href = safeHref(r.permalink);
+			const formerTag = r.former
+				? '<span class="pt-former-tag" style="font-size:10px;letter-spacing:.08em;text-transform:uppercase;border:1px solid var(--ink-3);padding:0 4px;border-radius:2px;color:var(--ink-2)">Former MP</span>'
+				: '';
 			return '<a class="mp-card" href="' + href + '" data-id="' + (+r.id || 0) + '">' +
 				'<div class="mp-portrait">' + (r.photo ? '<img src="' + safeHref(r.photo) + '" alt="" loading="lazy" width="44" height="44" style="width:100%;height:100%;object-fit:cover;border-radius:inherit" onerror="this.remove()">' : escape(initials(r.name))) + '</div>' +
 				'<div class="mp-info"><div class="name">' + escape(r.name) + '</div>' +
 				'<div class="meta"><span><span class="party-bar party-' + escape(partyClass) + '"></span>' + escape(r.party) + '</span>' +
-				'<span class="dim">·</span><span>' + escape(r.riding) + '</span></div></div>' +
+				'<span class="dim">·</span><span>' + escape(r.riding) + '</span>' + formerTag + '</div></div>' +
 				'<div class="mp-stats"><b>$' + escape(Math.round((+r.spend || 0) / 1000)) + 'k</b>' +
 				// Votes cast in the House of Commons; links to the profile's Votes panel (the card is a link, so no nested <a>).
-				'<span class="mp-votes-link" role="link" tabindex="0" data-href="' + href + '#pt-parl-votes" title="House of Commons votes cast — see the voting record" style="text-decoration:underline dotted;cursor:pointer">' + (+r.votes || 0).toLocaleString() + ' votes</span><br>' +
+				'<span class="mp-votes-link" role="link" tabindex="0" data-href="' + href + '#pt-parl-votes" title="House of Commons votes cast. See the voting record." style="text-decoration:underline dotted;cursor:pointer">' + (+r.votes || 0).toLocaleString() + ' votes</span><br>' +
 				'<span>' + (+r.flags || 0) + ' flag' + (r.flags === 1 ? '' : 's') + '</span></div></a>';
 		}).join('');
 		const meta = $('#mpResultsMeta');
@@ -158,6 +164,14 @@
 				t = setTimeout(function () { state.q = inp.value; state.page = 1; search(); }, 180);
 			});
 		}
+		$$('[data-pt-status]').forEach(function (el) {
+			el.checked = state.status === 'all';
+			el.addEventListener('change', function () {
+				state.status = el.checked ? 'all' : '';
+				state.page = 1;
+				search();
+			});
+		});
 		$$('[data-pt-facet]').forEach(function (el) {
 			el.addEventListener('change', function () {
 				const key = el.dataset.ptFacet;

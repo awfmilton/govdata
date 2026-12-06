@@ -269,6 +269,7 @@ final class Access_Tiers {
 	 *   country_index  /countries/: refugee claims and bill counts by country
 	 *   foreign_aid    /foreign-aid/: bills about aid and their recorded votes
 	 *   lmia_nc        LMIA pages that list non-compliant employers (IRCC Canada.ca page); the LMIA code selects it
+	 *   riding         /riding/<code>/ for a vacant seat: the riding's past members (House of Commons)
 	 */
 	public const NC_PAGES = [
 		'mp'            => [ 'commons', 'parl' ],
@@ -282,6 +283,7 @@ final class Access_Tiers {
 		'country_index' => [ 'irb', 'parl' ],
 		'foreign_aid'   => [ 'commons', 'parl' ],
 		'lmia_nc'       => [ 'ircc_web' ],
+		'riding'        => [ 'commons' ],
 	];
 
 	/**
