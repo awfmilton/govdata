@@ -15,7 +15,7 @@
  * Account pages (profile, checkout, billing) are never indexed: they are not data pages and robots.txt disallows them.
  *
  * Summaries are written by Gemini from a block of verified facts per page:
- *   wp govdata-summaries generate --type=<mp|imm|entity|country|lmia_riding|lmia_employer|riding|all>
+ *   wp govdata-summaries generate --type=<mp|imm|entity|country|lmia_riding|lmia_employer|riding|bill|all>
  *       [--ids=<keys or post ids>] [--limit=N] [--min-approved=100] [--group=20] [--force] [--dry-run]
  *   wp govdata-summaries sample --type=<type> [--n=10]
  *   wp govdata-summaries stats
@@ -41,8 +41,8 @@ final class Public_Summary {
 	public const DB_OPTION  = 'pt_page_summaries_db_v';
 
 	private const POST_TYPES  = [ 'mp', 'imm', 'entity' ];
-	private const TABLE_TYPES = [ 'country', 'lmia_riding', 'lmia_employer', 'riding' ];
-	private const ALL_ORDER   = [ 'mp', 'imm', 'entity', 'country', 'lmia_riding', 'riding', 'lmia_employer' ];
+	private const TABLE_TYPES = [ 'country', 'lmia_riding', 'lmia_employer', 'riding', 'bill' ];
+	private const ALL_ORDER   = [ 'mp', 'imm', 'entity', 'country', 'lmia_riding', 'riding', 'bill', 'lmia_employer' ];
 
 	private const PROVINCES = [
 		'AB' => 'Alberta',
@@ -218,6 +218,15 @@ final class Public_Summary {
 				}
 			}
 		}
+		if ( class_exists( Bill_Pages::class ) && Bill_Pages::is_bill() && ! Bill_Pages::is_vote() ) {
+			$slug = Bill_Pages::slug();
+			if ( '' !== $slug ) {
+				$b = Bill_Pages::instance()->bill( $slug );
+				if ( is_array( $b ) && ! empty( $b['id'] ) ) {
+					return 'bill:' . (int) $b['id'];
+				}
+			}
+		}
 		return '';
 	}
 
@@ -288,6 +297,12 @@ final class Public_Summary {
 			return class_exists( Ridings::class )
 				? Ridings::url( $code )
 				: home_url( '/riding/' . $code . '/' );
+		}
+		if ( str_starts_with( $key, 'bill:' ) && class_exists( Bill_Pages::class ) ) {
+			$slug = Bill_Pages::slug();
+			if ( '' !== $slug ) {
+				return Bill_Pages::url( $slug );
+			}
 		}
 		if ( function_exists( 'is_singular' ) && is_singular() && function_exists( 'get_queried_object_id' ) && function_exists( 'get_permalink' ) ) {
 			$id   = (int) get_queried_object_id();
@@ -721,6 +736,122 @@ final class Public_Summary {
 		return array_filter( $facts, static fn( $v ) => null !== $v );
 	}
 
+	/**
+	 * Pure facts builder for one federal bill from a Bill_Pages::bill() array.
+	 * Never includes AI summaries, immigration labels or tags; removes em and en dashes.
+	 *
+	 * @param array<string,mixed> $bill
+	 * @return array<string,mixed>
+	 */
+	public static function bill_facts( array $bill ): array {
+		$number = trim( (string) ( $bill['number'] ?? '' ) );
+		if ( '' === $number ) {
+			return [];
+		}
+
+		$session_raw = trim( (string) ( $bill['session'] ?? '' ) );
+		$session     = null;
+		if ( '' !== $session_raw ) {
+			if ( class_exists( Bill_Pages::class ) && method_exists( Bill_Pages::class, 'session_label' ) ) {
+				$session = Bill_Pages::session_label( $session_raw ) ?: null;
+			} elseif ( preg_match( '/^(\d+)-(\d+)$/', $session_raw, $m ) ) {
+				$ord = static function ( int $n ): string {
+					$mod100 = $n % 100;
+					if ( $mod100 >= 11 && $mod100 <= 13 ) {
+						return $n . 'th';
+					}
+					return $n . match ( $n % 10 ) {
+						1       => 'st',
+						2       => 'nd',
+						3       => 'rd',
+						default => 'th',
+					};
+				};
+				$session = $ord( (int) $m[1] ) . ' Parliament, ' . $ord( (int) $m[2] ) . ' session';
+			} else {
+				$session = $session_raw;
+			}
+		}
+
+		$title      = trim( (string) ( $bill['title'] ?? $bill['title_short'] ?? $bill['title_long'] ?? '' ) );
+		$long_title = trim( (string) ( $bill['title_long'] ?? '' ) );
+		$sponsor    = is_array( $bill['sponsor'] ?? null ) ? $bill['sponsor'] : [];
+
+		$on_bill_count = 0;
+		$newest_vote   = null;
+		foreach ( (array) ( $bill['votes'] ?? [] ) as $v ) {
+			if ( ! is_array( $v ) || empty( $v['on_bill'] ) ) {
+				continue;
+			}
+			++$on_bill_count;
+			$v_date = (string) ( $v['date'] ?? '' );
+			$v_num  = (int) ( $v['number'] ?? 0 );
+			$v_id   = (int) ( $v['id'] ?? 0 );
+			if ( null === $newest_vote
+				|| $v_date > (string) ( $newest_vote['date'] ?? '' )
+				|| ( $v_date === (string) ( $newest_vote['date'] ?? '' ) && $v_num > (int) ( $newest_vote['number'] ?? 0 ) )
+				|| ( $v_date === (string) ( $newest_vote['date'] ?? '' ) && $v_num === (int) ( $newest_vote['number'] ?? 0 ) && $v_id > (int) ( $newest_vote['id'] ?? 0 ) )
+			) {
+				$newest_vote = $v;
+			}
+		}
+
+		$last_vote = null;
+		if ( null !== $newest_vote ) {
+			$last_vote = array_filter( [
+				'date'   => trim( (string) ( $newest_vote['date'] ?? '' ) ) ?: null,
+				'stage'  => trim( (string) ( $newest_vote['type_label'] ?? $newest_vote['type'] ?? '' ) ) ?: null,
+				'result' => trim( (string) ( $newest_vote['result_label'] ?? $newest_vote['result'] ?? '' ) ) ?: null,
+				'yea'    => isset( $newest_vote['yea'] ) ? (int) $newest_vote['yea'] : null,
+				'nay'    => isset( $newest_vote['nay'] ) ? (int) $newest_vote['nay'] : null,
+			], static fn( $val ) => null !== $val );
+			if ( ! $last_vote ) {
+				$last_vote = null;
+			}
+		}
+
+		$acts = [];
+		foreach ( (array) ( $bill['acts'] ?? [] ) as $act ) {
+			$a = trim( (string) $act );
+			if ( '' !== $a ) {
+				$acts[] = $a;
+				if ( count( $acts ) >= 3 ) {
+					break;
+				}
+			}
+		}
+
+		$debates  = is_array( $bill['debates'] ?? null ) ? $bill['debates'] : [];
+		$speeches = (int) ( $debates['house'] ?? 0 ) + (int) ( $debates['committee'] ?? 0 );
+
+		$facts = [
+			'bill_number'            => $number,
+			'session'                => $session,
+			'title'                  => '' !== $title ? $title : null,
+			'long_title'             => ( '' !== $long_title && $long_title !== $title ) ? $long_title : null,
+			'bill_type'              => trim( (string) ( $bill['type_label'] ?? $bill['bill_type'] ?? '' ) ) ?: null,
+			'sponsor'                => trim( (string) ( $sponsor['name'] ?? '' ) ) ?: null,
+			'sponsor_party'          => trim( (string) ( $sponsor['party'] ?? '' ) ) ?: null,
+			'introduced'             => trim( (string) ( $bill['introduced'] ?? '' ) ) ?: null,
+			'outcome'                => trim( (string) ( $bill['outcome_label'] ?? $bill['outcome'] ?? '' ) ) ?: null,
+			'latest_stage'           => trim( (string) ( $bill['major_stage'] ?? '' ) ) ?: null,
+			'royal_assent'           => trim( (string) ( $bill['royal_assent'] ?? '' ) ) ?: null,
+			'statute'                => trim( (string) ( $bill['statute'] ?? '' ) ) ?: null,
+			'recorded_votes_on_bill' => $on_bill_count > 0 ? $on_bill_count : null,
+			'last_vote_on_bill'      => $last_vote,
+			'acts_amended'           => $acts ?: null,
+			'debate_speeches'        => $speeches > 0 ? $speeches : null,
+			'source'                 => 'LEGISinfo and House of Commons recorded divisions',
+		];
+
+		$facts = array_filter( $facts, static fn( $v ) => null !== $v );
+		$facts = self::clean_facts( $facts, [] );
+		if ( isset( $facts['long_title'], $facts['title'] ) && $facts['long_title'] === $facts['title'] ) {
+			unset( $facts['long_title'] );
+		}
+		return $facts;
+	}
+
 	/** Verified facts for one MP page: post meta, taxonomies, riding terms and, when available, the bills database. */
 	public function mp_facts( int $id ): array {
 		$term = static function ( string $tax ) use ( $id ) {
@@ -836,6 +967,7 @@ TXT;
 		'lmia_riding'   => 'You write short public summaries shown at the top of data pages about temporary foreign worker approvals (Labour Market Impact Assessments, LMIAs) in a Canadian federal riding. Make clear that an approval is permission to hire, not a count of workers who arrived. They are what search engines and visitors who are not signed in see.',
 		'lmia_employer' => 'You write short public summaries shown at the top of data pages about temporary foreign worker approvals (Labour Market Impact Assessments, LMIAs) for one employer in Canada. Make clear that an approval is permission to hire, not a count of workers hired. They are what search engines and visitors who are not signed in see.',
 		'riding'        => 'You write short public summaries shown at the top of data pages about a Canadian federal riding. Describe the riding itself (population, boundaries, federal grants, LMIA approvals, and vacancy if the seat is vacant), not its current MP. They are what search engines and visitors who are not signed in see.',
+		'bill'          => 'You write short public summaries shown at the top of data pages about one federal bill in the Parliament of Canada: what it is, who sponsored it, how far it got and how the House voted. Do not describe the bill as good or bad. They are what search engines and visitors who are not signed in see.',
 	];
 
 	public static function system_prompt( string $type ): string {
@@ -862,6 +994,7 @@ TXT;
 	 *   - lmia_riding
 	 *   - lmia_employer
 	 *   - riding
+	 *   - bill
 	 *   - all
 	 * ---
 	 *
@@ -926,6 +1059,7 @@ TXT;
 	 *   - lmia_riding
 	 *   - lmia_employer
 	 *   - riding
+	 *   - bill
 	 * ---
 	 *
 	 * [--n=<n>]
@@ -1264,6 +1398,7 @@ TXT;
 			'lmia_riding'   => $this->collect_lmia_riding( $ids_filter, $limit ),
 			'lmia_employer' => $this->collect_lmia_employer( $ids_filter, $limit, $min_approved ),
 			'riding'        => $this->collect_riding( $ids_filter, $limit ),
+			'bill'          => $this->collect_bill( $ids_filter, $limit ),
 			default         => [],
 		};
 	}
@@ -1642,6 +1777,75 @@ TXT;
 	}
 
 	/**
+	 * Collect bill facts for CLI summary generation.
+	 *
+	 * @param list<string> $ids_filter
+	 * @return array<string,array<string,mixed>>
+	 */
+	private function collect_bill( array $ids_filter, int $limit ): array {
+		if ( ! class_exists( Bill_Pages::class ) || ! class_exists( Bills_DB::class ) || ! Bills_DB::is_configured() ) {
+			\WP_CLI::warning( 'Bill_Pages or Bills_DB not available; skipping bill.' );
+			return [];
+		}
+
+		$slugs = [];
+		try {
+			$db = publictech_db( Bills_DB::ALIAS );
+			if ( $ids_filter ) {
+				$ids = [];
+				foreach ( $ids_filter as $raw ) {
+					$id = (int) ( str_starts_with( $raw, 'bill:' ) ? substr( $raw, 5 ) : $raw );
+					if ( $id > 0 ) {
+						$ids[] = $id;
+					}
+				}
+				$ids = array_values( array_unique( $ids ) );
+				if ( ! $ids ) {
+					return [];
+				}
+				if ( $limit > 0 ) {
+					$ids = array_slice( $ids, 0, $limit );
+				}
+				$in   = implode( ',', array_fill( 0, count( $ids ), '?' ) );
+				$rows = $db->select( "SELECT id, slug FROM bills WHERE id IN ({$in}) ORDER BY introduced DESC, id DESC", $ids );
+			} else {
+				$sql = 'SELECT id, slug FROM bills ORDER BY introduced DESC, id DESC';
+				if ( $limit > 0 ) {
+					$sql .= ' LIMIT ' . $limit;
+				}
+				$rows = $db->select( $sql );
+			}
+			foreach ( $rows as $row ) {
+				$id   = (int) ( $row['id'] ?? 0 );
+				$slug = trim( (string) ( $row['slug'] ?? '' ) );
+				if ( $id > 0 && '' !== $slug ) {
+					$slugs[ $id ] = $slug;
+				}
+			}
+		} catch ( \Throwable $e ) {
+			\WP_CLI::warning( 'Could not list bills: ' . $e->getMessage() );
+			return [];
+		}
+
+		$bp  = Bill_Pages::instance();
+		$out = [];
+		foreach ( $slugs as $id => $slug ) {
+			$bill = $bp->bill( $slug );
+			if ( ! is_array( $bill ) ) {
+				continue;
+			}
+			$facts = self::bill_facts( $bill );
+			if ( $facts ) {
+				$out[ 'bill:' . $id ] = $facts;
+				if ( $limit > 0 && count( $out ) >= $limit ) {
+					break;
+				}
+			}
+		}
+		return $out;
+	}
+
+	/**
 	 * Base get_posts() args for post-backed summary types.
 	 *
 	 * @return array<string,mixed>|null
@@ -1710,6 +1914,14 @@ TXT;
 		if ( 'lmia_employer' === $type && class_exists( Riding_Cache_Warmer::class ) ) {
 			try {
 				$rows = publictech_db( Riding_Cache_Warmer::source_alias() )->select( 'SELECT COUNT(*) AS n FROM lmia_employer_report WHERE is_person = 0' );
+				return isset( $rows[0]['n'] ) ? (int) $rows[0]['n'] : null;
+			} catch ( \Throwable $e ) {
+				return null;
+			}
+		}
+		if ( 'bill' === $type && class_exists( Bills_DB::class ) && Bills_DB::is_configured() ) {
+			try {
+				$rows = publictech_db( Bills_DB::ALIAS )->select( 'SELECT COUNT(*) AS n FROM bills' );
 				return isset( $rows[0]['n'] ) ? (int) $rows[0]['n'] : null;
 			} catch ( \Throwable $e ) {
 				return null;

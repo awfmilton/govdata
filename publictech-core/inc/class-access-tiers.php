@@ -270,6 +270,7 @@ final class Access_Tiers {
 	 *   foreign_aid    /foreign-aid/: bills about aid and their recorded votes
 	 *   lmia_nc        LMIA pages that list non-compliant employers (IRCC Canada.ca page); the LMIA code selects it
 	 *   riding         /riding/<code>/ for a vacant seat: the riding's past members (House of Commons)
+	 *   bills          /bill/, /bills/ and their vote and MP pages: LEGISinfo bills and House recorded votes
 	 *   shared         /q/<code>/ shared query pages (notice built from the record's own sources)
 	 */
 	public const NC_PAGES = [
@@ -285,6 +286,7 @@ final class Access_Tiers {
 		'foreign_aid'   => [ 'commons', 'parl' ],
 		'lmia_nc'       => [ 'ircc_web' ],
 		'riding'        => [ 'commons' ],
+		'bills'         => [ 'commons', 'parl' ],
 		'shared'        => [],
 	];
 

@@ -13,6 +13,7 @@ get_header();
 			printf( esc_html__( 'Search results for: %s', 'publictech-terminal' ), esc_html( get_search_query() ) );
 		?></h1>
 		<?php
+		do_action( 'publictech_search_results_before', (string) get_search_query() );
 		if ( have_posts() ) :
 			while ( have_posts() ) :
 				the_post();

@@ -10,8 +10,8 @@
  *
  * Every step is incremental or an upsert, so the weekly cron job and a manual run can be repeated safely.
  * Source queries are paged by key (never one huge result) to keep memory low on both servers.
- * Tables written here are copies; bill_insights, bill_tags (source ai/human) and review flags are never touched
- * by the sync, so AI summaries and human reviews survive every run.
+ * Tables written here are copies; bill_insights, bill_label_reviews, bill_tags (source ai/human) and reviewed
+ * labels are never touched by the sync, so AI summaries and human reviews survive every run.
  *
  * @package PublicTech\Core
  */
@@ -118,6 +118,7 @@ final class Bills_Sync {
 				title_short VARCHAR(600) NULL,
 				sponsor_name VARCHAR(200) NULL,
 				sponsor_politician_id INT NULL,
+				sponsor_party_id INT NULL,
 				sponsor_role VARCHAR(400) NULL,
 				status VARCHAR(300) NULL,
 				major_stage VARCHAR(40) NULL,
@@ -140,6 +141,7 @@ final class Bills_Sync {
 				UNIQUE KEY uq_legisinfo (legisinfo_id),
 				UNIQUE KEY uq_op (op_bill_id),
 				KEY idx_sponsor (sponsor_politician_id),
+				KEY idx_sponsor_party (sponsor_party_id),
 				KEY idx_outcome (outcome, introduced),
 				KEY idx_introduced (introduced),
 				FULLTEXT KEY ft_titles (title_long, title_short, summary_legisinfo)
@@ -258,6 +260,11 @@ final class Bills_Sync {
 				imm_method ENUM('rule','ai','human') NULL,
 				imm_reviewed TINYINT(1) NOT NULL DEFAULT 0,
 				imm_reviewed_at DATETIME NULL,
+				imm_reviewed_by INT UNSIGNED NULL,
+				imm_reviewer VARCHAR(100) NULL,
+				imm_review_note VARCHAR(500) NULL,
+				imm_ai_stance ENUM('expands','restricts','mixed','procedural','unrelated') NULL,
+				imm_ai_direction ENUM('increase','decrease','both','none') NULL,
 				ai_summary TEXT NULL,
 				ai_intent TEXT NULL,
 				ai_changes TEXT NULL,
@@ -271,6 +278,22 @@ final class Bills_Sync {
 				FULLTEXT KEY ft_ai (ai_summary, ai_intent, ai_changes, ai_debate)
 			) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci",
 
+			'bill_label_reviews' => "CREATE TABLE IF NOT EXISTS bill_label_reviews (
+				id INT UNSIGNED NOT NULL AUTO_INCREMENT,
+				bill_id INT UNSIGNED NOT NULL,
+				decision VARCHAR(10) NOT NULL,
+				old_stance VARCHAR(12) NULL,
+				old_direction VARCHAR(12) NULL,
+				new_stance VARCHAR(12) NULL,
+				new_direction VARCHAR(12) NULL,
+				note VARCHAR(500) NULL,
+				reviewer_id INT UNSIGNED NOT NULL,
+				reviewer VARCHAR(100) NOT NULL,
+				at DATETIME NOT NULL,
+				PRIMARY KEY (id),
+				KEY idx_bill (bill_id, at)
+			) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci",
+
 			'sync_state' => "CREATE TABLE IF NOT EXISTS sync_state (
 				k VARCHAR(60) NOT NULL,
 				v TEXT NULL,
@@ -281,9 +304,21 @@ final class Bills_Sync {
 		foreach ( $tables as $name => $sql ) {
 			$this->dst->exec( $sql );
 		}
-		$has = (int) $this->dst->query( "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'politicians' AND column_name = 'current_name'" )->fetchColumn();
-		if ( ! $has ) {
-			$this->dst->exec( 'ALTER TABLE politicians ADD COLUMN current_name VARCHAR(200) NULL AFTER name, ADD KEY idx_current_name (current_name)' );
+		$migrations = [
+			[ 'politicians', 'current_name', 'ALTER TABLE politicians ADD COLUMN current_name VARCHAR(200) NULL AFTER name, ADD KEY idx_current_name (current_name)' ],
+			[ 'bills', 'sponsor_party_id', 'ALTER TABLE bills ADD COLUMN sponsor_party_id INT NULL AFTER sponsor_politician_id, ADD KEY idx_sponsor_party (sponsor_party_id)' ],
+			[ 'bill_insights', 'imm_reviewed_by', 'ALTER TABLE bill_insights ADD COLUMN imm_reviewed_by INT UNSIGNED NULL AFTER imm_reviewed_at' ],
+			[ 'bill_insights', 'imm_reviewer', 'ALTER TABLE bill_insights ADD COLUMN imm_reviewer VARCHAR(100) NULL AFTER imm_reviewed_by' ],
+			[ 'bill_insights', 'imm_review_note', 'ALTER TABLE bill_insights ADD COLUMN imm_review_note VARCHAR(500) NULL AFTER imm_reviewer' ],
+			[ 'bill_insights', 'imm_ai_stance', "ALTER TABLE bill_insights ADD COLUMN imm_ai_stance ENUM('expands','restricts','mixed','procedural','unrelated') NULL AFTER imm_review_note" ],
+			[ 'bill_insights', 'imm_ai_direction', "ALTER TABLE bill_insights ADD COLUMN imm_ai_direction ENUM('increase','decrease','both','none') NULL AFTER imm_ai_stance" ],
+		];
+		$check = $this->dst->prepare( 'SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = ? AND column_name = ?' );
+		foreach ( $migrations as [ $table, $col, $alter ] ) {
+			$check->execute( [ $table, $col ] );
+			if ( ! (int) $check->fetchColumn() ) {
+				$this->dst->exec( $alter );
+			}
 		}
 		$this->log( 'Schema: ' . count( $tables ) . ' tables present.' );
 	}
@@ -429,6 +464,7 @@ final class Bills_Sync {
 			foreach ( $rows as $r ) {
 				$num   = (string) $r['number_code'];
 				$sess  = (int) $r['parliament'] . '-' . (int) $r['session'];
+				$btype = $r['bill_type'] ?: null;
 				$out[] = [
 					'session_code'          => $sess,
 					'parliament'            => (int) $r['parliament'],
@@ -438,8 +474,8 @@ final class Bills_Sync {
 					'legisinfo_id'          => (int) $r['legisinfo_id'],
 					'op_bill_id'            => null !== $r['op_id'] ? (int) $r['op_id'] : null,
 					'chamber'               => 0 === stripos( $num, 'S-' ) ? 'S' : 'C',
-					'bill_type'             => $r['bill_type'] ?: null,
-					'is_government'         => (int) $r['is_government'],
+					'bill_type'             => $btype,
+					'is_government'         => self::is_government_type( $btype ),
 					'title_long'            => $r['long_title_en'],
 					'title_short'           => $r['short_title_en'] ?: null,
 					'sponsor_name'          => $r['sponsor_name'],
@@ -473,11 +509,12 @@ final class Bills_Sync {
 			$out = [];
 			foreach ( $rows as $r ) {
 				[ $parl, $sess ] = array_map( 'intval', explode( '-', (string) $r['session_id'] ) + [ 0, 0 ] );
+				$btype           = $r['privatemember'] ? 'Private Member’s Bill' : null;
 				$out[]           = [
 					'session_code' => (string) $r['session_id'], 'parliament' => $parl, 'session' => $sess,
 					'number' => (string) $r['number'], 'slug' => $r['session_id'] . '/' . strtolower( (string) $r['number'] ),
 					'legisinfo_id' => null, 'op_bill_id' => (int) $r['id'], 'chamber' => (string) $r['institution'] ?: null,
-					'bill_type' => $r['privatemember'] ? 'Private Member’s Bill' : null, 'is_government' => $r['privatemember'] ? 0 : 1,
+					'bill_type' => $btype, 'is_government' => self::is_government_type( $btype ),
 					'title_long' => $r['name_en'], 'title_short' => $r['short_title_en'] ?: null,
 					'sponsor_name' => null, 'sponsor_politician_id' => $r['sponsor_politician_id'] ? (int) $r['sponsor_politician_id'] : null,
 					'sponsor_role' => null, 'status' => $r['status_code'], 'major_stage' => null,
@@ -491,6 +528,10 @@ final class Bills_Sync {
 			$this->upsert( 'bills', $out, [ 'session_code', 'number' ] );
 		}, 1000 );
 		return $n;
+	}
+
+	private static function is_government_type( ?string $bill_type ): int {
+		return ( null !== $bill_type && false !== stripos( $bill_type, 'Government' ) ) ? 1 : 0;
 	}
 
 	private static function outcome( $royal_assent, string $op_status, bool $ongoing, bool $pro_forma, string $status ): string {
@@ -735,7 +776,58 @@ final class Bills_Sync {
 			}
 		}
 		$n += $this->upsert( 'bill_acts_amended', $rows, [ 'bill_id', 'act' ] );
-		return $n + $this->tag_by_rules();
+		return $n + $this->sync_sponsor_parties() + $this->tag_by_rules();
+	}
+
+	/**
+	 * Set bills.sponsor_party_id from op_core_electedmember using the membership covering the bill's introduced date,
+	 * or the membership that ended last before it. Updates only rows whose value changes.
+	 */
+	private function sync_sponsor_parties(): int {
+		$members = [];
+		foreach ( $this->src->select( 'SELECT politician_id, party_id, start_date, end_date FROM op_core_electedmember WHERE politician_id IS NOT NULL AND party_id IS NOT NULL' ) as $r ) {
+			$members[ (int) $r['politician_id'] ][] = [
+				'party_id' => (int) $r['party_id'],
+				'start'    => self::d( $r['start_date'] ),
+				'end'      => self::d( $r['end_date'] ),
+			];
+		}
+
+		$upd = $this->dst->prepare( 'UPDATE bills SET sponsor_party_id = ? WHERE id = ?' );
+		$n   = 0;
+		foreach ( $this->dst->query( 'SELECT id, sponsor_politician_id, introduced, sponsor_party_id FROM bills WHERE sponsor_politician_id IS NOT NULL AND introduced IS NOT NULL' ) as $r ) {
+			$pid   = (int) $r['sponsor_politician_id'];
+			$intro = (string) $r['introduced'];
+			$party = null;
+
+			if ( ! empty( $members[ $pid ] ) ) {
+				$best_cover = null;
+				$best_prev  = null;
+				foreach ( $members[ $pid ] as $m ) {
+					if ( null !== $m['start'] && $m['start'] <= $intro && ( null === $m['end'] || $m['end'] >= $intro ) ) {
+						if ( null === $best_cover || $m['start'] > $best_cover['start'] ) {
+							$best_cover = $m;
+						}
+					} elseif ( null !== $m['end'] && $m['end'] < $intro ) {
+						if ( null === $best_prev || $m['end'] > $best_prev['end'] || ( $m['end'] === $best_prev['end'] && (string) $m['start'] > (string) $best_prev['start'] ) ) {
+							$best_prev = $m;
+						}
+					}
+				}
+				if ( null !== $best_cover ) {
+					$party = $best_cover['party_id'];
+				} elseif ( null !== $best_prev ) {
+					$party = $best_prev['party_id'];
+				}
+			}
+
+			$cur = null !== $r['sponsor_party_id'] ? (int) $r['sponsor_party_id'] : null;
+			if ( $party !== $cur ) {
+				$upd->execute( [ $party, (int) $r['id'] ] );
+				++$n;
+			}
+		}
+		return $n;
 	}
 
 	/**

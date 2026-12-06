@@ -40,6 +40,8 @@ require_once PUBLICTECH_CORE_DIR . 'inc/class-billing.php';
 require_once PUBLICTECH_CORE_DIR . 'inc/class-bills-db.php';
 require_once PUBLICTECH_CORE_DIR . 'inc/class-bills-sync.php';
 require_once PUBLICTECH_CORE_DIR . 'inc/class-bills-ai.php';
+require_once PUBLICTECH_CORE_DIR . 'inc/class-bill-pages.php';
+require_once PUBLICTECH_CORE_DIR . 'inc/class-bill-labels.php';
 require_once PUBLICTECH_CORE_DIR . 'inc/class-gemini.php';
 require_once PUBLICTECH_CORE_DIR . 'inc/class-public-summary.php';
 require_once PUBLICTECH_CORE_DIR . 'inc/class-summary-facts-imm.php';
@@ -132,6 +134,8 @@ add_action( 'after_setup_theme', static function () {
 	\PublicTech\Core\Country_Reports::instance();
 	\PublicTech\Core\Immigration_Pages::instance();
 	\PublicTech\Core\Lmia_Pages::instance();
+	\PublicTech\Core\Bill_Pages::instance();
+	\PublicTech\Core\Bill_Labels::instance();
 	\PublicTech\Core\Lmia_CLI::register();
 	\PublicTech\Core\Hansard::instance();
 	\PublicTech\Core\AI_Search::instance();

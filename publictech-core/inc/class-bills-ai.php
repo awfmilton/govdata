@@ -6,8 +6,9 @@
  *
  *   wp govdata-bills summarize [--tag=immigration] [--ids=1,2] [--limit=N] [--force] [--dry-run]
  *
- * Results go to bill_insights (ai_* columns, and imm_* unless a person already reviewed them) and bill_tags (source
- * 'ai'). A bill is skipped when its input has not changed since the last run (ai_input_hash), unless --force.
+ * Results go to bill_insights (ai_* columns, imm_ai_stance and imm_ai_direction always, and imm_* unless a person
+ * already reviewed them or imm_method is 'human') and bill_tags (source 'ai'). A bill is skipped when its input has
+ * not changed since the last run (ai_input_hash), unless --force.
  * House style: no em dashes or en dashes. The model is told so, and anything that slips through is rewritten.
  *
  * @package PublicTech\Core
@@ -317,16 +318,20 @@ TXT;
 		$changes = implode( "\n", array_map( static fn( $c ) => '- ' . trim( (string) $c ), (array) ( $o['changes'] ?? [] ) ) );
 		$intent  = trim( (string) $o['intent'] ) . ( '' !== trim( (string) ( $o['intent_quote'] ?? '' ) ) ? "\n\"" . trim( (string) $o['intent_quote'] ) . '"' : '' );
 		$st      = $this->db->prepare( "INSERT INTO bill_insights (bill_id, imm_stance, imm_direction, imm_evidence, imm_method,
+				imm_ai_stance, imm_ai_direction,
 				ai_summary, ai_intent, ai_changes, ai_debate, ai_model, ai_prompt_version, ai_input_hash, ai_at)
-			VALUES (?,?,?,?, 'ai', ?,?,?,?,?,?,?, UTC_TIMESTAMP())
+			VALUES (?,?,?,?, 'ai', ?,?, ?,?,?,?,?,?,?, UTC_TIMESTAMP())
 			ON DUPLICATE KEY UPDATE
-				imm_stance    = IF(imm_reviewed=1, imm_stance, VALUES(imm_stance)),
-				imm_direction = IF(imm_reviewed=1, imm_direction, VALUES(imm_direction)),
-				imm_evidence  = IF(imm_reviewed=1, imm_evidence, VALUES(imm_evidence)),
-				imm_method    = IF(imm_reviewed=1, imm_method, 'ai'),
+				imm_stance       = IF(imm_reviewed=1 OR imm_method='human', imm_stance, VALUES(imm_stance)),
+				imm_direction    = IF(imm_reviewed=1 OR imm_method='human', imm_direction, VALUES(imm_direction)),
+				imm_evidence     = IF(imm_reviewed=1 OR imm_method='human', imm_evidence, VALUES(imm_evidence)),
+				imm_method       = IF(imm_reviewed=1 OR imm_method='human', imm_method, 'ai'),
+				imm_ai_stance    = VALUES(imm_ai_stance),
+				imm_ai_direction = VALUES(imm_ai_direction),
 				ai_summary=VALUES(ai_summary), ai_intent=VALUES(ai_intent), ai_changes=VALUES(ai_changes), ai_debate=VALUES(ai_debate),
 				ai_model=VALUES(ai_model), ai_prompt_version=VALUES(ai_prompt_version), ai_input_hash=VALUES(ai_input_hash), ai_at=VALUES(ai_at)" );
 		$st->execute( [ $id, $o['imm_stance'], $o['imm_direction'], (string) $o['imm_evidence'] ?: null,
+			$o['imm_stance'], $o['imm_direction'],
 			trim( (string) $o['summary'] ), $intent, $changes, trim( (string) $o['debate'] ) ?: null,
 			self::model(), self::PROMPT_VERSION, $hash ] );
 

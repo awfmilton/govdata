@@ -460,35 +460,7 @@ document.addEventListener('DOMContentLoaded', function () {
 					}
 				}
 
-				/* ── 3. Bills introduced ── */
-				var billsBody = document.getElementById('pt-bills-body');
-				var billsMeta = document.getElementById('pt-bills-meta');
-				if (billsBody) {
-					var bills = d.bills || [];
-					billsMeta && (billsMeta.textContent = 'OP · ' + bills.length + (bills.length === 50 ? '+' : '') + ' BILL' + (bills.length === 1 ? '' : 'S'));
-					/* Debate on this bill in Hansard (hansard.govdata.ca, via /hansard/?bill=<session>/<number>). */
-					var hansardBill = function (b) {
-						var num = String(b.number || '').toUpperCase();
-						if (!b.parliamentnum || !b.sessnum || !/^[CS]-\d{1,4}[A-Z]?$/.test(num)) return '';
-						var key = String(b.parliamentnum) + '-' + String(b.sessnum) + '/' + num;
-						return '<a href="<?php echo esc_js( home_url( '/hansard/' ) ); ?>?bill=' + encodeURIComponent(key) + '&amp;sort=oldest">Debate</a>';
-					};
-					var brows = bills.map(function (b) {
-						var title = b.short_title_en || b.name || b.number;
-						if (title && title.length > 70) title = title.substring(0, 70) + '…';
-						var status = b.law ? 'Royal Assent' : (b.status || '—');
-						var session = b.parliamentnum ? b.parliamentnum + (b.sessnum ? '-' + b.sessnum : '') : '—';
-						return '<tr>'
-							+ '<td style="padding:4px 8px 4px 0;border-bottom:1px solid var(--ink-3);font-family:\'JetBrains Mono\',monospace">' + fmt(b.number) + '</td>'
-							+ '<td style="padding:4px 8px 4px 0;border-bottom:1px solid var(--ink-3);max-width:360px">' + fmt(title) + '</td>'
-							+ '<td style="padding:4px 8px 4px 0;border-bottom:1px solid var(--ink-3)">' + session + '</td>'
-							+ '<td style="padding:4px 8px 4px 0;border-bottom:1px solid var(--ink-3)">' + fmtDate(b.introduced) + '</td>'
-							+ '<td style="padding:4px 8px 4px 0;border-bottom:1px solid var(--ink-3);color:' + (b.law ? 'var(--pos)' : 'var(--ink-2)') + '">' + status + '</td>'
-							+ '<td style="padding:4px 0;border-bottom:1px solid var(--ink-3)">' + hansardBill(b) + '</td>'
-							+ '</tr>';
-					});
-					billsBody.innerHTML = tableWrap(['Number', 'Title', 'Session', 'Introduced', 'Status', 'Hansard'], brows, 'No sponsored bills found in the OpenParliament dataset.');
-				}
+				/* Bills sponsored panel is server-rendered in parts/mp-parliamentary-activity.php. */
 
 				/* ── 4. Committees ── */
 				var commBody = document.getElementById('pt-committees-body');

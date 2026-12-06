@@ -59,7 +59,7 @@ final class Bills_DB {
 	private const DESCRIBE = [
 		'bills'             => [ 'One row per federal bill (LEGISinfo, plus older openparliament-only bills), 1994 on. Join other bill tables on bills.id.', [
 			'id' => 'bill id used by every bill_* table', 'session_code' => 'parliament-session, e.g. 45-1', 'number' => 'bill number, e.g. C-12 or S-215',
-			'slug' => 'session/number in lower case, e.g. 45-1/c-12', 'bill_type' => 'e.g. House Government Bill, Private Member’s Bill, Senate Public Bill',
+			'slug' => 'session/number in lower case, e.g. 45-1/c-12; the bill\'s page is https://www.govdata.ca/bill/<slug>/', 'bill_type' => 'e.g. House Government Bill, Private Member’s Bill, Senate Public Bill',
 			'is_government' => '1 = government bill', 'sponsor_politician_id' => 'joins politicians.politician_id',
 			'outcome' => 'law = royal assent; died = session ended first; defeated; not_proceeded; active = still before Parliament; pro_forma',
 			'major_stage' => 'furthest major stage completed', 'introduced' => 'date of first reading', 'royal_assent' => 'date it became law',

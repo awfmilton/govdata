@@ -20,8 +20,10 @@ $pt_ip    = Immigration_Pages::instance();
 $pt_imm_p = $pt_ip->payload( 'law_parliament' ) ?? [];
 $pt_l     = $pt_imm_p;
 $pt_n     = static fn( $v ): string => null === $v ? '—' : number_format( (float) $v );
-$pt_bills = (array) ( $pt_l['bills'] ?? [] );
-$pt_divs  = (array) ( $pt_l['divisions'] ?? [] );
+$pt_bills      = (array) ( $pt_l['bills'] ?? [] );
+$pt_divs       = (array) ( $pt_l['divisions'] ?? [] );
+$pt_has_bills  = class_exists( \PublicTech\Core\Bill_Pages::class );
+$pt_imm_labels = $pt_has_bills ? \PublicTech\Core\Bill_Pages::instance()->imm_labels() : [];
 $pt_laws  = (array) ( $pt_l['laws'] ?? [] );
 $pt_cov   = (array) ( $pt_l['coverage'] ?? [] );
 $pt_passed = count( array_filter( $pt_bills, static fn( $b ) => ! empty( $b['royal_assent'] ) ) );
@@ -54,16 +56,20 @@ get_header(); ?>
 			<input type="search" id="ptImmBillFilter" class="pt-cty-filter" data-pt-filter="#ptImmBills" placeholder="<?php esc_attr_e( 'Filter by number, title or sponsor…', 'publictech-terminal' ); ?>" aria-label="<?php esc_attr_e( 'Filter bills', 'publictech-terminal' ); ?>">
 			<div class="pt-cty-scroll" style="max-height:560px">
 			<table class="pt-cty-table compact sortable" id="ptImmBills">
-				<thead><tr><th data-sort="text"><?php esc_html_e( 'Session', 'publictech-terminal' ); ?></th><th data-sort="text"><?php esc_html_e( 'Bill', 'publictech-terminal' ); ?></th><th data-sort="text"><?php esc_html_e( 'Title', 'publictech-terminal' ); ?></th><th data-sort="text"><?php esc_html_e( 'Sponsor', 'publictech-terminal' ); ?></th><th data-sort="text"><?php esc_html_e( 'Introduced', 'publictech-terminal' ); ?></th><th data-sort="text"><?php esc_html_e( 'Outcome', 'publictech-terminal' ); ?></th><th data-sort="num"><?php esc_html_e( 'Votes', 'publictech-terminal' ); ?></th><th><?php esc_html_e( 'Debate', 'publictech-terminal' ); ?></th></tr></thead>
+				<thead><tr><th data-sort="text"><?php esc_html_e( 'Session', 'publictech-terminal' ); ?></th><th data-sort="text"><?php esc_html_e( 'Bill', 'publictech-terminal' ); ?></th><th data-sort="text"><?php esc_html_e( 'Title', 'publictech-terminal' ); ?></th><th data-sort="text"><?php esc_html_e( 'Sponsor', 'publictech-terminal' ); ?></th><th data-sort="text"><?php esc_html_e( 'Introduced', 'publictech-terminal' ); ?></th><th data-sort="text"><?php esc_html_e( 'Outcome', 'publictech-terminal' ); ?></th><th data-sort="text"><?php esc_html_e( 'Immigration label', 'publictech-terminal' ); ?></th><th data-sort="num"><?php esc_html_e( 'Votes', 'publictech-terminal' ); ?></th><th><?php esc_html_e( 'Debate', 'publictech-terminal' ); ?></th></tr></thead>
 				<tbody>
-				<?php foreach ( $pt_bills as $pt_b ) : ?>
+				<?php foreach ( $pt_bills as $pt_b ) :
+					$pt_slug  = strtolower( (string) $pt_b['session'] . '/' . (string) $pt_b['number'] );
+					$pt_label = $pt_has_bills ? ( $pt_imm_labels[ $pt_slug ] ?? null ) : null;
+					?>
 					<tr data-name="<?php echo esc_attr( strtolower( $pt_b['session'] . ' ' . $pt_b['number'] . ' ' . $pt_b['title'] . ' ' . ( $pt_b['sponsor'] ?? '' ) ) ); ?>">
 						<td class="mono" data-v="<?php echo esc_attr( sprintf( '%02d-%d', ...array_map( 'intval', explode( '-', (string) $pt_b['session'] ) ) ) ); ?>"><?php echo esc_html( (string) $pt_b['session'] ); ?></td>
-						<td class="mono" data-v="<?php echo esc_attr( (string) $pt_b['number'] ); ?>"><a href="<?php echo esc_url( (string) $pt_b['legisinfo'] ); ?>" rel="noopener"><?php echo esc_html( (string) $pt_b['number'] ); ?></a><?php echo ! empty( $pt_b['government'] ) ? ' <span class="pt-cty-sub">' . esc_html__( 'gov.', 'publictech-terminal' ) . '</span>' : ''; ?></td>
+						<td class="mono" data-v="<?php echo esc_attr( (string) $pt_b['number'] ); ?>"><?php if ( $pt_has_bills ) : ?><a href="<?php echo esc_url( \PublicTech\Core\Bill_Pages::url( $pt_slug ) ); ?>"><?php echo esc_html( (string) $pt_b['number'] ); ?></a><?php echo ! empty( $pt_b['government'] ) ? ' <span class="pt-cty-sub">' . esc_html__( 'gov.', 'publictech-terminal' ) . '</span>' : ''; ?> <a class="pt-cty-sub" href="<?php echo esc_url( (string) $pt_b['legisinfo'] ); ?>" rel="noopener"><?php esc_html_e( 'LEGISinfo', 'publictech-terminal' ); ?></a><?php else : ?><a href="<?php echo esc_url( (string) $pt_b['legisinfo'] ); ?>" rel="noopener"><?php echo esc_html( (string) $pt_b['number'] ); ?></a><?php echo ! empty( $pt_b['government'] ) ? ' <span class="pt-cty-sub">' . esc_html__( 'gov.', 'publictech-terminal' ) . '</span>' : ''; ?><?php endif; ?></td>
 						<td data-v="<?php echo esc_attr( (string) $pt_b['title'] ); ?>"><?php echo esc_html( (string) $pt_b['title'] ); ?></td>
 						<td data-v="<?php echo esc_attr( (string) ( $pt_b['sponsor'] ?? '' ) ); ?>"><?php echo esc_html( (string) ( $pt_b['sponsor'] ?? '—' ) ); ?></td>
 						<td class="mono" data-v="<?php echo esc_attr( (string) ( $pt_b['introduced'] ?? '' ) ); ?>"><?php echo esc_html( (string) ( $pt_b['introduced'] ?? '—' ) ); ?></td>
 						<td data-v="<?php echo esc_attr( $pt_b['royal_assent'] ? '0' : '1' ); ?>"><?php echo $pt_b['royal_assent'] ? '<span class="pt-cty-tag t-trade">' . esc_html( sprintf( __( 'Royal Assent %s', 'publictech-terminal' ), (string) $pt_b['royal_assent'] ) ) . '</span>' : esc_html( (string) ( $pt_b['status'] ?? '—' ) ); ?></td>
+						<td data-v="<?php echo esc_attr( is_array( $pt_label ) && ! empty( $pt_label['stance'] ) ? (string) $pt_label['stance'] : 'zz' ); ?>"><?php echo is_array( $pt_label ) ? esc_html( \PublicTech\Core\Bill_Pages::label_short( $pt_label ) ) : '-'; ?></td>
 						<td class="mono" data-v="<?php echo (int) $pt_b['divisions']; ?>"><?php echo (int) $pt_b['divisions'] ?: '—'; ?></td>
 						<td><a href="<?php echo esc_url( Immigration_Pages::hansard_url( [ 'bill' => (string) $pt_b['hansard'], 'sort' => 'oldest' ] ) ); ?>"><?php esc_html_e( 'Hansard', 'publictech-terminal' ); ?></a></td>
 					</tr>
@@ -71,7 +77,7 @@ get_header(); ?>
 				</tbody>
 			</table>
 			</div>
-			<p class="pt-cty-note"><?php esc_html_e( 'A bill is listed when its title names immigration, immigrants, refugees, citizenship or deportation (an automatic tag, not reviewed one by one), so a bill that changes immigration law under another title, such as a budget bill, is not listed, and a bill that only mentions the Immigration and Refugee Protection Act in its title is. Most bills never reach a recorded vote: they die on the order paper or pass on division without one.', 'publictech-terminal' ); ?></p>
+			<p class="pt-cty-note"><?php esc_html_e( 'A bill is listed when its title names immigration, immigrants, refugees, citizenship or deportation (an automatic tag, not reviewed one by one), so a bill that changes immigration law under another title, such as a budget bill, is not listed, and a bill that only mentions the Immigration and Refugee Protection Act in its title is. Most bills never reach a recorded vote: they die on the order paper or pass on division without one. The immigration label indicates whether the bill expands, restricts, has mixed effects on, or is neutral on immigration; labels start as AI-assisted and show the review date once reviewed by govdata.ca.', 'publictech-terminal' ); ?></p>
 		</div>
 	</div>
 
