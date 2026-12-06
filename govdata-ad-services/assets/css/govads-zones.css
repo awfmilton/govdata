@@ -102,3 +102,45 @@
 .govads-slot[data-zone="entity_report_sidebar"] {
 	margin: 14px 0 0;
 }
+
+/* Sponsored chart slot (text only, flexible height) */
+.govads-slot[data-zone="chart_sponsor"] {
+	width: 100%;
+	max-width: 100%;
+	height: auto;
+	margin: 14px 0;
+}
+
+.govads-sponsor-body {
+	padding: 10px 12px;
+}
+
+.govads-sponsor {
+	margin: 0 0 6px;
+	font-size: 13px;
+	line-height: 1.5;
+	color: var(--ink-1, #a8b3c2);
+}
+
+.govads-sponsor strong {
+	color: var(--ink-0, #e6edf5);
+}
+
+.govads-sponsor a {
+	color: var(--accent, #00a0d2);
+	text-decoration: underline;
+	display: inline;
+	width: auto;
+	height: auto;
+}
+
+.govads-sponsor a:hover {
+	opacity: 0.85;
+}
+
+.govads-sponsor-note {
+	margin: 0;
+	font-size: 12px;
+	line-height: 1.4;
+	color: var(--ink-2, #7a869a);
+}

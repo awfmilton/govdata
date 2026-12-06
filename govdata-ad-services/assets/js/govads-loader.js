@@ -4,15 +4,16 @@
  * 1. Finds all .govads-slot placeholder divs rendered by PHP.
  * 2. Uses IntersectionObserver (200px rootMargin) to fill slots lazily as
  *    they approach the viewport so ads never block page render.
- * 3. Renders image ads only, with a visible "Sponsored" bar above the creative
- *    and non-empty alt text on the image link.
- * 4. Hides any slot when /serve returns a non-200 response, invalid payload,
- *    or a non-image creative.
- * 5. A second IntersectionObserver fires an impression once an ad is 50%
+ * 3. Sends signed page context (ctx, ctx_sig) and optional chart id to /serve.
+ * 4. Renders image ads and text-only sponsored chart panels, each with a
+ *    visible "Sponsored" bar above the creative.
+ * 5. Hides any slot when /serve returns a non-200 response, invalid payload,
+ *    or an unsupported creative type.
+ * 6. A second IntersectionObserver fires an impression once an ad is 50%
  *    visible for at least 1 second (IAB viewability standard).
- * 6. Clicks follow standard anchor links and send a sendBeacon event (with
+ * 7. Clicks follow standard anchor links and send a sendBeacon event (with
  *    target_url) on click and middle click (auxclick).
- * 7. Sets no cookies and uses no web storage. Respects pt_no_track=1,
+ * 8. Sets no cookies and uses no web storage. Respects pt_no_track=1,
  *    Global Privacy Control (GPC), and Do Not Track (DNT) by still showing
  *    contextual ads while sending zero impression or click events.
  */
@@ -24,7 +25,7 @@
 	var REST  = GOVADS.rest;
 	var NONCE = GOVADS.nonce;
 
-	// ── Opt-out check ─────────────────────────────────────────────────────────
+	// Opt-out check.
 
 	function isOptedOut() {
 		if ( /(?:^|;\s*)pt_no_track=1(?:;|$)/.test( document.cookie ) ) {
@@ -39,11 +40,25 @@
 		return false;
 	}
 
-	// ── Slot filling ──────────────────────────────────────────────────────────
+	// Slot filling.
 
 	function hideSlot( slot ) {
 		slot.hidden = true;
 		slot.style.display = 'none';
+	}
+
+	function buildServeUrl( slot, zone ) {
+		var url = REST + '/serve?zone=' + encodeURIComponent( zone );
+		if ( slot.dataset.ctx ) {
+			url += '&ctx=' + encodeURIComponent( slot.dataset.ctx );
+		}
+		if ( slot.dataset.ctxSig ) {
+			url += '&ctx_sig=' + encodeURIComponent( slot.dataset.ctxSig );
+		}
+		if ( slot.dataset.chartId ) {
+			url += '&chart=' + encodeURIComponent( slot.dataset.chartId );
+		}
+		return url;
 	}
 
 	function fillSlot( slot ) {
@@ -51,7 +66,7 @@
 		if ( ! zone || slot.dataset.filled ) { return; }
 		slot.dataset.filled = '1';
 
-		fetch( REST + '/serve?zone=' + encodeURIComponent( zone ), {
+		fetch( buildServeUrl( slot, zone ), {
 			credentials: 'same-origin',
 			headers: { 'X-WP-Nonce': NONCE }
 		} )
@@ -60,17 +75,34 @@
 			return r.json();
 		} )
 		.then( function ( ad ) {
-			if ( ! ad || ad.type !== 'image' || ad.html || ! ad.image_url || ! ad.target_url ) {
+			if ( ! ad || ad.html || ! ad.target_url ) {
 				hideSlot( slot );
 				return;
 			}
 
-			var w = parseInt( ad.width, 10 ) || 300;
-			slot.style.width   = w + 'px';
-			slot.innerHTML     = buildAdHtml( ad );
-			slot.dataset.adId  = ad.ad_id;
+			if ( ad.type === 'sponsored_chart' ) {
+				if ( ! ad.sponsor_name ) {
+					hideSlot( slot );
+					return;
+				}
+				slot.style.height = 'auto';
+				slot.innerHTML    = buildSponsoredChartHtml( ad );
+			} else if ( ad.type === 'image' ) {
+				if ( ! ad.image_url ) {
+					hideSlot( slot );
+					return;
+				}
+				var w = parseInt( ad.width, 10 ) || 300;
+				slot.style.width = w + 'px';
+				slot.innerHTML   = buildAdHtml( ad );
+			} else {
+				hideSlot( slot );
+				return;
+			}
+
+			slot.dataset.adId   = ad.ad_id;
 			slot.dataset.zoneId = ad.zone_id;
-			slot.dataset.token = ad.impression_token;
+			slot.dataset.token  = ad.impression_token;
 
 			if ( isOptedOut() ) {
 				return;
@@ -109,7 +141,22 @@
 			+ '</div>';
 	}
 
-	// ── Impression and click tracking ─────────────────────────────────────────
+	function buildSponsoredChartHtml( ad ) {
+		var labelH = parseInt( ad.label_h, 10 ) || 22;
+		var name   = escHtml( String( ad.sponsor_name || '' ).trim() );
+		var text   = escHtml( String( ad.sponsor_text || '' ).trim() );
+		var href   = escAttr( ad.target_url );
+
+		return '<div class="govads-label" style="height:' + labelH + 'px;line-height:' + labelH + 'px">Sponsored</div>'
+			+ '<div class="govads-sponsor-body">'
+			+ '<p class="govads-sponsor"><strong>Sponsored by ' + name + '.</strong>'
+			+ ( text ? ' ' + text : '' )
+			+ ' <a class="govads-link" href="' + href + '" target="_blank" rel="noopener noreferrer sponsored">Visit ' + name + '</a></p>'
+			+ '<p class="govads-sponsor-note">The sponsor did not create or change this chart&#39;s data.</p>'
+			+ '</div>';
+	}
+
+	// Impression and click tracking.
 
 	function observeImpression( slot, ad ) {
 		if ( isOptedOut() ) { return; }
@@ -166,14 +213,19 @@
 		}
 	}
 
-	// ── Bootstrap ─────────────────────────────────────────────────────────────
+	// Bootstrap.
 
 	function escAttr( str ) {
 		return String( str )
 			.replace( /&/g, '&amp;' )
 			.replace( /"/g, '&quot;' )
+			.replace( /'/g, '&#39;' )
 			.replace( /</g, '&lt;' )
 			.replace( />/g, '&gt;' );
+	}
+
+	function escHtml( str ) {
+		return escAttr( str );
 	}
 
 	function init() {

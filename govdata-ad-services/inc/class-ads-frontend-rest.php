@@ -79,6 +79,7 @@ final class Frontend_REST {
 					'title'      => [ 'type' => 'string', 'sanitize_callback' => 'sanitize_text_field' ],
 					'start_date' => [ 'type' => 'string', 'sanitize_callback' => 'sanitize_text_field' ],
 					'end_date'   => [ 'type' => 'string', 'sanitize_callback' => 'sanitize_text_field' ],
+					'targets'    => [ 'default' => null ],
 				],
 			]
 		);
@@ -329,6 +330,54 @@ final class Frontend_REST {
 			update_post_meta( $campaign_id, 'govads_campaign_status', 'active' );
 			Renderer::instance()->flush_pools();
 			return new \WP_REST_Response( [ 'ok' => true, 'status' => 'active' ], 200 );
+		}
+
+		if ( 'targets' === $action ) {
+			if ( in_array( $status, [ 'cancelled', 'ended' ], true ) ) {
+				return new \WP_REST_Response(
+					[
+						'error'   => 'campaign_closed',
+						'message' => __( 'Targeting cannot be changed on a cancelled or ended campaign.', 'govdata-ad-services' ),
+					],
+					400
+				);
+			}
+
+			$raw_targets = $req->get_param( 'targets' );
+			if ( ! is_array( $raw_targets ) ) {
+				return new \WP_REST_Response(
+					[
+						'error'   => 'invalid_targets',
+						'message' => __( 'Targets must be an object of dimensions and values.', 'govdata-ad-services' ),
+					],
+					400
+				);
+			}
+
+			$normalized = class_exists( __NAMESPACE__ . '\\Context' )
+				? Context::normalize( $raw_targets )
+				: [];
+
+			update_post_meta( $campaign_id, 'govads_campaign_targets', $normalized );
+			Renderer::instance()->flush_pools();
+
+			$full_targets = array_merge(
+				[
+					'province' => [],
+					'riding'   => [],
+					'org'      => [],
+					'topic'    => [],
+				],
+				$normalized
+			);
+
+			return new \WP_REST_Response(
+				[
+					'ok'      => true,
+					'targets' => $full_targets,
+				],
+				200
+			);
 		}
 
 		if ( 'update' === $action ) {

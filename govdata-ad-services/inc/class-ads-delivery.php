@@ -151,6 +151,7 @@ final class Delivery {
 	 *   end_ts: int,
 	 *   cap: int,
 	 *   zones: string[],
+	 *   targets: array<string,string[]>,
 	 *   plan: string,
 	 *   max_ads: int,
 	 *   order_id: int
@@ -170,22 +171,24 @@ final class Delivery {
 				'end_ts'   => 0,
 				'cap'      => 0,
 				'zones'    => [],
+				'targets'  => [],
 				'plan'     => '',
 				'max_ads'  => 0,
 				'order_id' => 0,
 			];
 		}
 
-		$status   = (string) get_post_meta( $campaign_id, 'govads_campaign_status', true );
-		$status   = '' !== $status ? $status : 'draft';
-		$start    = trim( (string) get_post_meta( $campaign_id, 'govads_campaign_start_date', true ) );
-		$end      = trim( (string) get_post_meta( $campaign_id, 'govads_campaign_end_date', true ) );
-		$order_id = (int) get_post_meta( $campaign_id, 'govads_campaign_order_id', true );
-		$paid_at  = trim( (string) get_post_meta( $campaign_id, 'govads_campaign_paid_at', true ) );
-		$plan     = (string) get_post_meta( $campaign_id, 'govads_campaign_plan', true );
-		$cap      = (int) get_post_meta( $campaign_id, 'govads_campaign_impression_cap', true );
-		$max_ads  = (int) get_post_meta( $campaign_id, 'govads_campaign_max_ads', true );
-		$raw_z    = get_post_meta( $campaign_id, 'govads_campaign_zones', true );
+		$status      = (string) get_post_meta( $campaign_id, 'govads_campaign_status', true );
+		$status      = '' !== $status ? $status : 'draft';
+		$start       = trim( (string) get_post_meta( $campaign_id, 'govads_campaign_start_date', true ) );
+		$end         = trim( (string) get_post_meta( $campaign_id, 'govads_campaign_end_date', true ) );
+		$order_id    = (int) get_post_meta( $campaign_id, 'govads_campaign_order_id', true );
+		$paid_at     = trim( (string) get_post_meta( $campaign_id, 'govads_campaign_paid_at', true ) );
+		$plan        = (string) get_post_meta( $campaign_id, 'govads_campaign_plan', true );
+		$cap         = (int) get_post_meta( $campaign_id, 'govads_campaign_impression_cap', true );
+		$max_ads     = (int) get_post_meta( $campaign_id, 'govads_campaign_max_ads', true );
+		$raw_z       = get_post_meta( $campaign_id, 'govads_campaign_zones', true );
+		$raw_targets = get_post_meta( $campaign_id, 'govads_campaign_targets', true );
 
 		$zones = [];
 		if ( is_array( $raw_z ) ) {
@@ -204,6 +207,10 @@ final class Delivery {
 			}
 		}
 
+		$targets = ( is_array( $raw_targets ) && class_exists( __NAMESPACE__ . '\\Context' ) )
+			? Context::normalize( $raw_targets )
+			: [];
+
 		$tz = wp_timezone();
 
 		return [
@@ -217,6 +224,7 @@ final class Delivery {
 			'end_ts'   => self::parse_day_ts( $end, $tz, true ),
 			'cap'      => $cap,
 			'zones'    => array_values( array_unique( $zones ) ),
+			'targets'  => $targets,
 			'plan'     => $plan,
 			'max_ads'  => $max_ads,
 			'order_id' => $order_id,
@@ -364,6 +372,7 @@ final class Delivery {
 	 *   max_ads: int,
 	 *   active_ads: int,
 	 *   zones: string[],
+	 *   targets: array<string,string[]>,
 	 *   decision: string
 	 * }
 	 */
@@ -373,6 +382,16 @@ final class Delivery {
 		$active_ads = self::active_ad_count( $campaign_id );
 		$zone       = ! empty( $state['zones'] ) ? (string) $state['zones'][0] : 'global_footer';
 		$decision   = self::campaign_decision( $state, $served, time(), $zone );
+
+		$targets = array_merge(
+			[
+				'province' => [],
+				'riding'   => [],
+				'org'      => [],
+				'topic'    => [],
+			],
+			$state['targets']
+		);
 
 		return [
 			'status'     => $state['status'],
@@ -385,11 +404,12 @@ final class Delivery {
 			'max_ads'    => $state['max_ads'],
 			'active_ads' => $active_ads,
 			'zones'      => $state['zones'],
+			'targets'    => $targets,
 			'decision'   => $decision,
 		];
 	}
 
-	// ── Private helpers ───────────────────────────────────────────────────────
+	// Private helpers.
 
 	private static function parse_utc_day_ts( string $ymd, bool $end_of_day ): int {
 		return self::parse_day_ts( $ymd, new \DateTimeZone( 'UTC' ), $end_of_day );

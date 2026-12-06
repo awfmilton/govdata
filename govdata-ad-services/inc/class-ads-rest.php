@@ -3,9 +3,10 @@
  * REST API routes under govads/v1.
  *
  * Public endpoints (/serve, /track) are rate-limited but require no auth.
- * /serve returns ad payload + HMAC token. /track verifies that token to
- * prevent replay attacks. External partner sites authenticate via
- * X-GovAds-Site-Key header (raw key verified by hash_equals against stored hash).
+ * /serve returns ad payload + HMAC token and verifies signed page context.
+ * /track verifies that token to prevent replay attacks. External partner sites
+ * authenticate via X-GovAds-Site-Key header (raw key verified by hash_equals
+ * against stored hash).
  *
  * @package GovAds
  */
@@ -32,10 +33,22 @@ final class REST {
 				'permission_callback' => '__return_true',
 				'callback'            => [ $this, 'serve' ],
 				'args'                => [
-					'zone' => [
+					'zone'    => [
 						'type'              => 'string',
 						'required'          => true,
 						'sanitize_callback' => 'sanitize_key',
+					],
+					'ctx'     => [
+						'type'    => 'string',
+						'default' => '',
+					],
+					'ctx_sig' => [
+						'type'    => 'string',
+						'default' => '',
+					],
+					'chart'   => [
+						'type'    => 'integer',
+						'default' => 0,
 					],
 				],
 			]
@@ -51,6 +64,11 @@ final class REST {
 			]
 		);
 
+		$stats_args = [
+			'days'          => [ 'type' => 'integer', 'default' => 30, 'minimum' => 7, 'maximum' => 90 ],
+			'advertiser_id' => [ 'type' => 'integer', 'default' => 0 ],
+		];
+
 		register_rest_route(
 			GOVADS_REST_NS,
 			'/stats',
@@ -58,10 +76,29 @@ final class REST {
 				'methods'             => \WP_REST_Server::READABLE,
 				'permission_callback' => [ $this, 'stats_permission' ],
 				'callback'            => [ $this, 'stats' ],
-				'args'                => [
-					'days'           => [ 'type' => 'integer', 'default' => 30, 'minimum' => 7,  'maximum' => 90 ],
-					'advertiser_id'  => [ 'type' => 'integer', 'default' => 0 ],
-				],
+				'args'                => $stats_args,
+			]
+		);
+
+		register_rest_route(
+			GOVADS_REST_NS,
+			'/stats/v2',
+			[
+				'methods'             => \WP_REST_Server::READABLE,
+				'permission_callback' => [ $this, 'stats_permission' ],
+				'callback'            => [ $this, 'stats_v2' ],
+				'args'                => $stats_args,
+			]
+		);
+
+		register_rest_route(
+			GOVADS_REST_NS,
+			'/stats/v2.csv',
+			[
+				'methods'             => \WP_REST_Server::READABLE,
+				'permission_callback' => [ $this, 'stats_permission' ],
+				'callback'            => [ $this, 'stats_v2_csv' ],
+				'args'                => $stats_args,
 			]
 		);
 
@@ -119,7 +156,7 @@ final class REST {
 		);
 	}
 
-	// ── Route handlers ────────────────────────────────────────────────────────
+	// Route handlers.
 
 	public function serve( \WP_REST_Request $req ): \WP_REST_Response {
 		if ( '' === GOVADS_HMAC_KEY ) {
@@ -132,7 +169,32 @@ final class REST {
 
 		$zone_slug = (string) $req->get_param( 'zone' );
 		$site_key  = $this->extract_site_key( $req );
-		$ad        = Renderer::instance()->select_for_zone( $zone_slug, $site_key );
+		$chart_id  = (int) $req->get_param( 'chart' );
+
+		$ctx     = [];
+		$ctx_raw = (string) $req->get_param( 'ctx' );
+		$ctx_sig = (string) $req->get_param( 'ctx_sig' );
+		if ( '' !== $ctx_raw && strlen( $ctx_raw ) <= 2048 && '' !== $ctx_sig && class_exists( __NAMESPACE__ . '\\Context' ) ) {
+			$decoded = json_decode( $ctx_raw, true );
+			if ( is_array( $decoded ) ) {
+				$normalized = Context::normalize( $decoded );
+				if ( Context::verify( $normalized, $ctx_sig, GOVADS_HMAC_KEY ) ) {
+					$ctx = $normalized;
+				}
+			}
+		}
+
+		$ua = (string) ( $_SERVER['HTTP_USER_AGENT'] ?? '' ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput
+		// Count inventory only for real ad placements (not test or unknown zone names).
+		$inventory_zones = [ 'dashboard_below_hero', 'riding_report_sidebar', 'entity_report_sidebar', 'global_footer', 'chart_sponsor' ];
+		if ( in_array( $zone_slug, $inventory_zones, true )
+			&& ! Policy::tracking_opted_out()
+			&& ! Tracker::is_bot( $ua )
+			&& class_exists( __NAMESPACE__ . '\\Context' ) ) {
+			Context::record_inventory( $zone_slug, $ctx );
+		}
+
+		$ad = Renderer::instance()->select_for_zone( $zone_slug, $site_key, $ctx, $chart_id );
 
 		if ( ! $ad ) {
 			return new \WP_REST_Response( null, 204 );
@@ -201,16 +263,16 @@ final class REST {
 	public function stats( \WP_REST_Request $req ): \WP_REST_Response {
 		global $wpdb;
 
-		$uid        = get_current_user_id();
-		$is_admin   = current_user_can( 'edit_others_posts' );
-		$author_id  = $is_admin && $req->get_param( 'advertiser_id' )
+		$uid       = get_current_user_id();
+		$is_admin  = current_user_can( 'edit_others_posts' );
+		$author_id = $is_admin && $req->get_param( 'advertiser_id' )
 			? (int) $req->get_param( 'advertiser_id' )
 			: $uid;
-		$days       = (int) $req->get_param( 'days' );
-		$date_from  = gmdate( 'Y-m-d', strtotime( "-{$days} days" ) );
-		$today      = gmdate( 'Y-m-d' );
-		$day_start  = $today . ' 00:00:00';
-		$day_end    = $today . ' 23:59:59';
+		$days      = (int) $req->get_param( 'days' );
+		$date_from = gmdate( 'Y-m-d', strtotime( "-{$days} days" ) );
+		$today     = gmdate( 'Y-m-d' );
+		$day_start = $today . ' 00:00:00';
+		$day_end   = $today . ' 23:59:59';
 
 		$ad_ids = get_posts(
 			[
@@ -312,6 +374,68 @@ final class REST {
 		return new \WP_REST_Response( array_merge( $live_rows, $rows ?: [] ), 200 );
 	}
 
+	public function stats_v2( \WP_REST_Request $req ): \WP_REST_Response {
+		$days   = (int) $req->get_param( 'days' );
+		$adv_id = (int) $req->get_param( 'advertiser_id' );
+		return new \WP_REST_Response( $this->build_stats_v2( $days, $adv_id ), 200 );
+	}
+
+	public function stats_v2_csv( \WP_REST_Request $req ): void {
+		$days   = (int) $req->get_param( 'days' );
+		$adv_id = (int) $req->get_param( 'advertiser_id' );
+		$data   = $this->build_stats_v2( $days, $adv_id );
+
+		nocache_headers();
+		header( 'Content-Type: text/csv; charset=utf-8' );
+		header( sprintf( 'Content-Disposition: attachment; filename="govdata-ad-stats-%dd.csv"', (int) $data['days'] ) );
+
+		$out = fopen( 'php://output', 'w' );
+		if ( false === $out ) {
+			exit;
+		}
+
+		$write_row = function ( array $cells ) use ( $out ): void {
+			$safe = [];
+			foreach ( $cells as $cell ) {
+				$safe[] = $this->csv_safe( (string) $cell );
+			}
+			fputcsv( $out, $safe );
+		};
+
+		$write_row( [ 'section', 'date_or_key', 'label', 'impressions', 'clicks', 'ctr' ] );
+
+		foreach ( $data['daily'] as $r ) {
+			$imp = (int) $r['impressions'];
+			$clk = (int) $r['clicks'];
+			$ctr = number_format( $imp > 0 ? ( $clk / $imp ) : 0.0, 4, '.', '' );
+			$write_row( [ 'daily', $r['date'], $r['date'], $imp, $clk, $ctr ] );
+		}
+
+		foreach ( $data['by_zone'] as $r ) {
+			$imp = (int) $r['impressions'];
+			$clk = (int) $r['clicks'];
+			$ctr = number_format( $imp > 0 ? ( $clk / $imp ) : 0.0, 4, '.', '' );
+			$write_row( [ 'by_zone', $r['zone'], $r['label'], $imp, $clk, $ctr ] );
+		}
+
+		foreach ( $data['by_topic'] as $r ) {
+			$imp = (int) $r['impressions'];
+			$clk = (int) $r['clicks'];
+			$ctr = number_format( $imp > 0 ? ( $clk / $imp ) : 0.0, 4, '.', '' );
+			$write_row( [ 'by_topic', $r['topic'], $r['label'], $imp, $clk, $ctr ] );
+		}
+
+		foreach ( $data['by_ad'] as $r ) {
+			$imp = (int) $r['impressions'];
+			$clk = (int) $r['clicks'];
+			$ctr = number_format( $imp > 0 ? ( $clk / $imp ) : 0.0, 4, '.', '' );
+			$write_row( [ 'by_ad', (string) $r['ad_id'], $r['title'], $imp, $clk, $ctr ] );
+		}
+
+		fclose( $out );
+		exit;
+	}
+
 	public function approve_ad( \WP_REST_Request $req ): \WP_REST_Response {
 		$ad_id = (int) $req->get_param( 'ad_id' );
 		if ( ! $ad_id || 'govads_ad' !== get_post_type( $ad_id ) ) {
@@ -368,7 +492,7 @@ final class REST {
 			[
 				'raw'  => $result['raw'],
 				'hash' => $result['hash'],
-				'note' => __( 'Copy the key now — it will not be shown again.', 'govdata-ad-services' ),
+				'note' => __( 'Copy the key now. It will not be shown again.', 'govdata-ad-services' ),
 			],
 			201
 		);
@@ -383,7 +507,349 @@ final class REST {
 		return current_user_can( 'govads_view_own_stats' ) || current_user_can( 'edit_others_posts' );
 	}
 
-	// ── Private helpers ───────────────────────────────────────────────────────
+	// Private helpers.
+
+	/**
+	 * Assemble the stats v2 payload for JSON and CSV endpoints.
+	 *
+	 * @return array{
+	 *   daily: array<int,array{date:string,impressions:int,clicks:int}>,
+	 *   by_zone: array<int,array{zone:string,label:string,impressions:int,clicks:int}>,
+	 *   by_topic: array<int,array{topic:string,label:string,impressions:int,clicks:int}>,
+	 *   by_ad: array<int,array{ad_id:int,title:string,impressions:int,clicks:int}>,
+	 *   days: int,
+	 *   advertiser_id: int
+	 * }
+	 */
+	private function build_stats_v2( int $days, int $req_advertiser_id ): array {
+		global $wpdb;
+
+		$days          = min( 90, max( 7, $days ) );
+		$uid           = get_current_user_id();
+		$is_admin      = current_user_can( 'edit_others_posts' );
+		$advertiser_id = $is_admin ? max( 0, $req_advertiser_id ) : $uid;
+
+		$ad_posts = get_posts(
+			[
+				'post_type'      => 'govads_ad',
+				'post_status'    => 'any',
+				'author'         => $advertiser_id,
+				'posts_per_page' => -1,
+				'no_found_rows'  => true,
+			]
+		);
+
+		if ( empty( $ad_posts ) ) {
+			return [
+				'daily'         => [],
+				'by_zone'       => [],
+				'by_topic'      => [],
+				'by_ad'         => [],
+				'days'          => $days,
+				'advertiser_id' => $advertiser_id,
+			];
+		}
+
+		$ad_ids    = [];
+		$ad_titles = [];
+		foreach ( $ad_posts as $p ) {
+			$aid               = (int) $p->ID;
+			$ad_ids[]          = $aid;
+			$ad_titles[ $aid ] = (string) $p->post_title;
+		}
+
+		$today       = gmdate( 'Y-m-d' );
+		$date_from   = gmdate( 'Y-m-d', strtotime( "-{$days} days" ) );
+		$today_start = $today . ' 00:00:00';
+		$today_end   = $today . ' 23:59:59';
+		$range_start = $date_from . ' 00:00:00';
+		$range_end   = $today_end;
+
+		$stats_table  = DB::table( 'daily_stats' );
+		$imp_table    = DB::table( 'impressions' );
+		$clk_table    = DB::table( 'clicks' );
+		$placeholders = implode( ',', array_fill( 0, count( $ad_ids ), '%d' ) );
+
+		// phpcs:disable WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL
+
+		// 1. Daily series (rollup + today's live counts).
+		$daily_rows = $wpdb->get_results(
+			$wpdb->prepare(
+				"SELECT stat_date, SUM(impressions) AS impressions, SUM(clicks) AS clicks
+				 FROM `{$stats_table}`
+				 WHERE ad_id IN ({$placeholders}) AND stat_date >= %s AND stat_date < %s
+				 GROUP BY stat_date
+				 ORDER BY stat_date ASC",
+				...array_merge( $ad_ids, [ $date_from, $today ] )
+			),
+			ARRAY_A
+		);
+
+		$today_imp = (int) $wpdb->get_var(
+			$wpdb->prepare(
+				"SELECT COUNT(*) FROM `{$imp_table}`
+				 WHERE ad_id IN ({$placeholders}) AND created_at BETWEEN %s AND %s",
+				...array_merge( $ad_ids, [ $today_start, $today_end ] )
+			)
+		);
+
+		$today_clk = (int) $wpdb->get_var(
+			$wpdb->prepare(
+				"SELECT COUNT(*) FROM `{$clk_table}`
+				 WHERE ad_id IN ({$placeholders}) AND created_at BETWEEN %s AND %s",
+				...array_merge( $ad_ids, [ $today_start, $today_end ] )
+			)
+		);
+
+		$daily = [];
+		foreach ( $daily_rows ?: [] as $r ) {
+			$daily[] = [
+				'date'        => (string) $r['stat_date'],
+				'impressions' => (int) $r['impressions'],
+				'clicks'      => (int) $r['clicks'],
+			];
+		}
+		if ( $today_imp > 0 || $today_clk > 0 ) {
+			$daily[] = [
+				'date'        => $today,
+				'impressions' => $today_imp,
+				'clicks'      => $today_clk,
+			];
+		}
+
+		// 2. By zone (rollup + today's live counts).
+		$zone_rollup = $wpdb->get_results(
+			$wpdb->prepare(
+				"SELECT zone_id, SUM(impressions) AS impressions, SUM(clicks) AS clicks
+				 FROM `{$stats_table}`
+				 WHERE ad_id IN ({$placeholders}) AND stat_date >= %s AND stat_date < %s
+				 GROUP BY zone_id",
+				...array_merge( $ad_ids, [ $date_from, $today ] )
+			),
+			ARRAY_A
+		);
+
+		$zone_imp_today = $wpdb->get_results(
+			$wpdb->prepare(
+				"SELECT zone_id, COUNT(*) AS impressions
+				 FROM `{$imp_table}`
+				 WHERE ad_id IN ({$placeholders}) AND created_at BETWEEN %s AND %s
+				 GROUP BY zone_id",
+				...array_merge( $ad_ids, [ $today_start, $today_end ] )
+			),
+			ARRAY_A
+		);
+
+		$zone_clk_today = $wpdb->get_results(
+			$wpdb->prepare(
+				"SELECT zone_id, COUNT(*) AS clicks
+				 FROM `{$clk_table}`
+				 WHERE ad_id IN ({$placeholders}) AND created_at BETWEEN %s AND %s
+				 GROUP BY zone_id",
+				...array_merge( $ad_ids, [ $today_start, $today_end ] )
+			),
+			ARRAY_A
+		);
+
+		$zone_map = [];
+		foreach ( $zone_rollup ?: [] as $r ) {
+			$zid              = (int) $r['zone_id'];
+			$zone_map[ $zid ] = [
+				'impressions' => (int) $r['impressions'],
+				'clicks'      => (int) $r['clicks'],
+			];
+		}
+		foreach ( $zone_imp_today ?: [] as $r ) {
+			$zid = (int) $r['zone_id'];
+			if ( ! isset( $zone_map[ $zid ] ) ) {
+				$zone_map[ $zid ] = [ 'impressions' => 0, 'clicks' => 0 ];
+			}
+			$zone_map[ $zid ]['impressions'] += (int) $r['impressions'];
+		}
+		foreach ( $zone_clk_today ?: [] as $r ) {
+			$zid = (int) $r['zone_id'];
+			if ( ! isset( $zone_map[ $zid ] ) ) {
+				$zone_map[ $zid ] = [ 'impressions' => 0, 'clicks' => 0 ];
+			}
+			$zone_map[ $zid ]['clicks'] += (int) $r['clicks'];
+		}
+
+		$by_zone = [];
+		foreach ( $zone_map as $zid => $counts ) {
+			$slug  = $zid > 0 ? (string) get_post_meta( $zid, 'govads_zone_slug', true ) : '';
+			$label = $zid > 0 ? (string) get_post_meta( $zid, 'govads_zone_label', true ) : '';
+			if ( '' === $slug ) {
+				$slug = $zid > 0 ? 'zone_' . $zid : 'unknown';
+			}
+			if ( '' === $label ) {
+				$label = $zid > 0 ? ( (string) get_the_title( $zid ) ?: $slug ) : __( 'Unknown zone', 'govdata-ad-services' );
+			}
+			$by_zone[] = [
+				'zone'        => $slug,
+				'label'       => $label,
+				'impressions' => $counts['impressions'],
+				'clicks'      => $counts['clicks'],
+			];
+		}
+		usort(
+			$by_zone,
+			static fn( array $a, array $b ): int => ( $b['impressions'] <=> $a['impressions'] ) ?: ( $b['clicks'] <=> $a['clicks'] )
+		);
+
+		// 3. By ad (rollup + today's live counts).
+		$ad_rollup = $wpdb->get_results(
+			$wpdb->prepare(
+				"SELECT ad_id, SUM(impressions) AS impressions, SUM(clicks) AS clicks
+				 FROM `{$stats_table}`
+				 WHERE ad_id IN ({$placeholders}) AND stat_date >= %s AND stat_date < %s
+				 GROUP BY ad_id",
+				...array_merge( $ad_ids, [ $date_from, $today ] )
+			),
+			ARRAY_A
+		);
+
+		$ad_imp_today = $wpdb->get_results(
+			$wpdb->prepare(
+				"SELECT ad_id, COUNT(*) AS impressions
+				 FROM `{$imp_table}`
+				 WHERE ad_id IN ({$placeholders}) AND created_at BETWEEN %s AND %s
+				 GROUP BY ad_id",
+				...array_merge( $ad_ids, [ $today_start, $today_end ] )
+			),
+			ARRAY_A
+		);
+
+		$ad_clk_today = $wpdb->get_results(
+			$wpdb->prepare(
+				"SELECT ad_id, COUNT(*) AS clicks
+				 FROM `{$clk_table}`
+				 WHERE ad_id IN ({$placeholders}) AND created_at BETWEEN %s AND %s
+				 GROUP BY ad_id",
+				...array_merge( $ad_ids, [ $today_start, $today_end ] )
+			),
+			ARRAY_A
+		);
+
+		$ad_map = [];
+		foreach ( $ad_rollup ?: [] as $r ) {
+			$aid            = (int) $r['ad_id'];
+			$ad_map[ $aid ] = [
+				'impressions' => (int) $r['impressions'],
+				'clicks'      => (int) $r['clicks'],
+			];
+		}
+		foreach ( $ad_imp_today ?: [] as $r ) {
+			$aid = (int) $r['ad_id'];
+			if ( ! isset( $ad_map[ $aid ] ) ) {
+				$ad_map[ $aid ] = [ 'impressions' => 0, 'clicks' => 0 ];
+			}
+			$ad_map[ $aid ]['impressions'] += (int) $r['impressions'];
+		}
+		foreach ( $ad_clk_today ?: [] as $r ) {
+			$aid = (int) $r['ad_id'];
+			if ( ! isset( $ad_map[ $aid ] ) ) {
+				$ad_map[ $aid ] = [ 'impressions' => 0, 'clicks' => 0 ];
+			}
+			$ad_map[ $aid ]['clicks'] += (int) $r['clicks'];
+		}
+
+		$by_ad = [];
+		foreach ( $ad_map as $aid => $counts ) {
+			$by_ad[] = [
+				'ad_id'       => $aid,
+				'title'       => $ad_titles[ $aid ] ?? sprintf( __( 'Ad #%d', 'govdata-ad-services' ), $aid ),
+				'impressions' => $counts['impressions'],
+				'clicks'      => $counts['clicks'],
+			];
+		}
+		usort(
+			$by_ad,
+			static fn( array $a, array $b ): int => ( $b['impressions'] <=> $a['impressions'] ) ?: ( $b['clicks'] <=> $a['clicks'] )
+		);
+
+		// 4. By topic (from raw impressions and clicks, classified by page_url).
+		$imp_urls = $wpdb->get_results(
+			$wpdb->prepare(
+				"SELECT page_url, COUNT(*) AS cnt
+				 FROM `{$imp_table}`
+				 WHERE ad_id IN ({$placeholders}) AND created_at BETWEEN %s AND %s
+				 GROUP BY page_url",
+				...array_merge( $ad_ids, [ $range_start, $range_end ] )
+			),
+			ARRAY_A
+		);
+
+		$clk_urls = $wpdb->get_results(
+			$wpdb->prepare(
+				"SELECT page_url, COUNT(*) AS cnt
+				 FROM `{$clk_table}`
+				 WHERE ad_id IN ({$placeholders}) AND created_at BETWEEN %s AND %s
+				 GROUP BY page_url",
+				...array_merge( $ad_ids, [ $range_start, $range_end ] )
+			),
+			ARRAY_A
+		);
+
+		// phpcs:enable
+
+		$topic_map   = [];
+		$has_context = class_exists( __NAMESPACE__ . '\\Context' );
+
+		foreach ( $imp_urls ?: [] as $r ) {
+			$topic = $has_context ? Context::topic_for_path( (string) ( $r['page_url'] ?? '' ) ) : 'other';
+			if ( ! isset( $topic_map[ $topic ] ) ) {
+				$topic_map[ $topic ] = [ 'impressions' => 0, 'clicks' => 0 ];
+			}
+			$topic_map[ $topic ]['impressions'] += (int) $r['cnt'];
+		}
+
+		foreach ( $clk_urls ?: [] as $r ) {
+			$topic = $has_context ? Context::topic_for_path( (string) ( $r['page_url'] ?? '' ) ) : 'other';
+			if ( ! isset( $topic_map[ $topic ] ) ) {
+				$topic_map[ $topic ] = [ 'impressions' => 0, 'clicks' => 0 ];
+			}
+			$topic_map[ $topic ]['clicks'] += (int) $r['cnt'];
+		}
+
+		$by_topic = [];
+		foreach ( $topic_map as $topic => $counts ) {
+			$by_topic[] = [
+				'topic'       => $topic,
+				'label'       => $has_context ? Context::topic_label( $topic ) : $topic,
+				'impressions' => $counts['impressions'],
+				'clicks'      => $counts['clicks'],
+			];
+		}
+		usort(
+			$by_topic,
+			static fn( array $a, array $b ): int => ( $b['impressions'] <=> $a['impressions'] ) ?: ( $b['clicks'] <=> $a['clicks'] )
+		);
+
+		return [
+			'daily'         => $daily,
+			'by_zone'       => $by_zone,
+			'by_topic'      => $by_topic,
+			'by_ad'         => $by_ad,
+			'days'          => $days,
+			'advertiser_id' => $advertiser_id,
+		];
+	}
+
+	private function csv_safe( string $value ): string {
+		if ( function_exists( '\PublicTech\Core\csv_safe_cell' ) ) {
+			return \PublicTech\Core\csv_safe_cell( $value );
+		}
+		if ( '' === $value ) {
+			return $value;
+		}
+		if ( preg_match( '/^-?\d+(?:\.\d+)?$/', $value ) ) {
+			return $value;
+		}
+		if ( preg_match( '/^[=+\-@\t\r]/', $value ) ) {
+			return "'" . $value;
+		}
+		return $value;
+	}
 
 	/** Read and verify X-GovAds-Site-Key header. Returns hash or empty string. */
 	private function extract_site_key( \WP_REST_Request $req ): string {
@@ -397,18 +863,18 @@ final class REST {
 	}
 
 	private function notify_advertiser( int $ad_id, string $status, string $reason = '' ): void {
-		$ad      = get_post( $ad_id );
-		$owner   = $ad ? get_user_by( 'id', (int) $ad->post_author ) : null;
+		$ad    = get_post( $ad_id );
+		$owner = $ad ? get_user_by( 'id', (int) $ad->post_author ) : null;
 		if ( ! $owner ) {
 			return;
 		}
-		$title   = get_the_title( $ad_id );
+		$title = get_the_title( $ad_id );
 		if ( 'approved' === $status ) {
-			$subject = __( 'Your ad has been approved — GovData Ad Services', 'govdata-ad-services' );
+			$subject = __( 'Your ad has been approved: GovData Ad Services', 'govdata-ad-services' );
 			/* translators: %s: ad title */
 			$message = sprintf( __( 'Your ad "%s" has been approved and is now live.', 'govdata-ad-services' ), $title );
 		} else {
-			$subject = __( 'Your ad requires changes — GovData Ad Services', 'govdata-ad-services' );
+			$subject = __( 'Your ad requires changes: GovData Ad Services', 'govdata-ad-services' );
 			/* translators: 1: ad title 2: rejection reason */
 			$message = sprintf( __( 'Your ad "%1$s" was not approved. Reason: %2$s', 'govdata-ad-services' ), $title, $reason ?: __( 'No reason given.', 'govdata-ad-services' ) );
 		}

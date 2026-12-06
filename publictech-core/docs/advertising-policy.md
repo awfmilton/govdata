@@ -22,6 +22,7 @@ Ads on govdata.ca are served by our own ad system (GovData Ad Services), operate
 
 - Every ad is clearly labelled **Sponsored** above the creative.
 - A person reviews every new ad, and any change to an existing ad's creative, before it runs.
+- Advertisers can view a private preview link of their ad before buying a plan.
 - We may refuse, pause or remove any ad at our discretion.
 
 ## No political or issue ads
@@ -50,6 +51,18 @@ Ads may appear only in these placements:
 - Riding report sidebar
 - Entity report sidebar
 - Site footer
+
+## Sponsored charts
+
+A sponsor's message can appear next to a public chart made with the chart maker.
+
+- Only charts built from open data that allows commercial use can be sponsored.
+- Charts built from House of Commons, IRB, CBSA or other non-commercial sources are never eligible.
+- The sponsor never creates, edits or chooses the data. The chart's author and data stay as they are.
+- Every chart and sponsor pairing is approved by an editor before it runs.
+- If the chart changes, the sponsorship stops until it is approved again.
+- Every sponsored chart panel is labelled **Sponsored** and includes the line: "The sponsor did not create or change this chart's data."
+- All political and issue ad rules in this policy apply to sponsored charts.
 
 ## Creative rules
 
