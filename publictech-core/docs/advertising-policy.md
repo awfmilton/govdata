@@ -114,6 +114,19 @@ Current placements and prices are listed on [/advertise/](/advertise/).
 - All sales are final. If an ad does not run as promised, tell us and we will fix it, for example by extending the run.
 - Ads that break this policy can be paused or removed.
 
+## Public ad archive
+
+Every ad that runs on govdata.ca or on partner sites is listed in our [public ad archive](/ad-archive/) from the day it first serves. Each entry shows:
+
+- the advertiser's name or company;
+- the ad itself (the image or sponsored chart text);
+- the dates the ad first and last served;
+- the placements and any contextual targets used;
+- the sites where the ad appeared;
+- an impression range.
+
+Archive entries are permanent, even after a campaign ends or an ad is removed from the advertiser dashboard. Spend is not published unless we announce a change to this policy. By buying an ad plan, advertisers agree to their ads and advertiser name or company being published in the archive.
+
 ## Contact
 
 Questions about this policy or an ad review can be sent to [alex@tbay.tk](mailto:alex@tbay.tk).

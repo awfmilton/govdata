@@ -11,14 +11,20 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   archives:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
 
       - name: Verify tag matches plugin/theme versions
         run: |
+          set -euo pipefail
           VERSION="${GITHUB_REF_NAME#v}"
           for path in publictech-core/style.css publictech-terminal/style.css publictech-mcp/publictech-mcp.php; do
             if ! grep -qE "Version:\s+${VERSION}" "$path"; then
@@ -29,10 +35,11 @@ jobs:
 
       - name: Build zips
         run: |
+          set -euo pipefail
           mkdir -p dist
-          for pkg in publictech-core publictech-terminal publictech-mcp; do
+          for pkg in publictech-core publictech-terminal publictech-mcp govdata-ad-services govdata-ads-client; do
             zip -r "dist/${pkg}-${GITHUB_REF_NAME}.zip" "$pkg" \
-              -x "*.git*" "*/node_modules/*" "*/vendor/*" "*.DS_Store"
+              -x "*.git*" "*/node_modules/*" "*/vendor/*" "*.DS_Store" "*/tests/*" "*/.*"
           done
           ls -la dist/
 

@@ -29,6 +29,9 @@ final class Admin {
 		add_action( 'admin_post_govads_save_campaign', [ $this, 'handle_save_campaign' ] );
 		add_action( 'admin_post_govads_save_ad', [ $this, 'handle_save_ad' ] );
 		add_action( 'admin_post_govads_moderate', [ $this, 'handle_moderate' ] );
+		add_action( 'admin_post_govads_partner_create', [ $this, 'handle_partner_create' ] );
+		add_action( 'admin_post_govads_partner_rotate', [ $this, 'handle_partner_rotate' ] );
+		add_action( 'admin_post_govads_partner_revoke', [ $this, 'handle_partner_revoke' ] );
 		add_action( 'admin_enqueue_scripts', [ $this, 'enqueue_admin_assets' ] );
 	}
 
@@ -64,7 +67,7 @@ final class Admin {
 		}
 
 		if ( current_user_can( 'manage_options' ) ) {
-			add_submenu_page( 'govads', __( 'API Keys', 'govdata-ad-services' ), __( 'API Keys', 'govdata-ad-services' ), 'manage_options', 'govads-keys', [ $this, 'page_api_keys' ] );
+			add_submenu_page( 'govads', __( 'Partner sites', 'govdata-ad-services' ), __( 'Partner sites', 'govdata-ad-services' ), 'manage_options', 'govads-keys', [ $this, 'page_api_keys' ] );
 		}
 	}
 
@@ -357,6 +360,83 @@ final class Admin {
 		}
 
 		wp_safe_redirect( admin_url( 'admin.php?page=govads-all-ads' ) );
+		exit;
+	}
+
+	public function handle_partner_create(): void {
+		check_admin_referer( 'govads_partner_create' );
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_die( esc_html__( 'Not allowed.', 'govdata-ad-services' ), '', [ 'response' => 403 ] );
+		}
+
+		// phpcs:disable WordPress.Security.NonceVerification, WordPress.Security.ValidatedSanitizedInput
+		$label    = trim( sanitize_text_field( wp_unslash( (string) ( $_POST['partner_label'] ?? '' ) ) ) );
+		$site_url = esc_url_raw( wp_unslash( (string) ( $_POST['partner_site_url'] ?? '' ) ) );
+		$raw_list = wp_unslash( (string) ( $_POST['partner_hosts'] ?? '' ) );
+		// phpcs:enable
+
+		if ( '' === $label ) {
+			wp_safe_redirect( admin_url( 'admin.php?page=govads-keys&error=missing_label' ) );
+			exit;
+		}
+
+		$hosts   = preg_split( '/[\r\n,]+/', $raw_list ) ?: [];
+		$created = Auth::instance()->create_partner( $label, $site_url, $hosts );
+
+		set_transient(
+			'govads_partner_new_key_' . get_current_user_id(),
+			[
+				'pid'    => $created['pid'],
+				'raw'    => $created['raw'],
+				'action' => 'created',
+			],
+			2 * MINUTE_IN_SECONDS
+		);
+
+		wp_safe_redirect( admin_url( 'admin.php?page=govads-keys&created=1' ) );
+		exit;
+	}
+
+	public function handle_partner_rotate(): void {
+		// phpcs:ignore WordPress.Security.NonceVerification, WordPress.Security.ValidatedSanitizedInput
+		$pid = sanitize_key( (string) ( $_POST['partner_pid'] ?? '' ) );
+		check_admin_referer( 'govads_partner_rotate_' . $pid );
+
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_die( esc_html__( 'Not allowed.', 'govdata-ad-services' ), '', [ 'response' => 403 ] );
+		}
+
+		$rotated = Auth::instance()->rotate( $pid );
+		if ( empty( $rotated['raw'] ) ) {
+			wp_safe_redirect( admin_url( 'admin.php?page=govads-keys&error=invalid_partner' ) );
+			exit;
+		}
+
+		set_transient(
+			'govads_partner_new_key_' . get_current_user_id(),
+			[
+				'pid'    => $pid,
+				'raw'    => $rotated['raw'],
+				'action' => 'rotated',
+			],
+			2 * MINUTE_IN_SECONDS
+		);
+
+		wp_safe_redirect( admin_url( 'admin.php?page=govads-keys&rotated=1' ) );
+		exit;
+	}
+
+	public function handle_partner_revoke(): void {
+		// phpcs:ignore WordPress.Security.NonceVerification, WordPress.Security.ValidatedSanitizedInput
+		$pid = sanitize_key( (string) ( $_POST['partner_pid'] ?? '' ) );
+		check_admin_referer( 'govads_partner_revoke_' . $pid );
+
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_die( esc_html__( 'Not allowed.', 'govdata-ad-services' ), '', [ 'response' => 403 ] );
+		}
+
+		Auth::instance()->revoke( $pid );
+		wp_safe_redirect( admin_url( 'admin.php?page=govads-keys&revoked=1' ) );
 		exit;
 	}
 

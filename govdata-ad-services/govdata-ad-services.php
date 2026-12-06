@@ -3,7 +3,7 @@
  * Plugin Name:       GovData Ad Services
  * Plugin URI:        https://govdata.ca
  * Description:       Centralized ad network hub for GovData. Manages ads, zones, campaigns, impression/click tracking, self-serve advertiser dashboard, and serves ads to partner sites via REST API. Network-ready: partner sites install the govdata-ads-client plugin and connect via API key.
- * Version:           1.4.0
+ * Version:           1.5.0
  * Requires at least: 6.4
  * Tested up to:      6.8
  * Requires PHP:      8.1
@@ -17,7 +17,7 @@
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'GOVADS_VERSION',  '1.4.0' );
+define( 'GOVADS_VERSION',  '1.5.0' );
 define( 'GOVADS_DIR',      plugin_dir_path( __FILE__ ) );
 define( 'GOVADS_URL',      plugin_dir_url( __FILE__ ) );
 define( 'GOVADS_REST_NS',  'govads/v1' );
@@ -41,6 +41,7 @@ require_once GOVADS_DIR . 'inc/class-ads-checkout.php';
 require_once GOVADS_DIR . 'inc/class-ads-context.php';
 require_once GOVADS_DIR . 'inc/class-ads-sponsored.php';
 require_once GOVADS_DIR . 'inc/class-ads-preview.php';
+require_once GOVADS_DIR . 'inc/class-ads-archive.php';
 require_once GOVADS_DIR . 'inc/class-ads-renderer.php';
 require_once GOVADS_DIR . 'inc/class-ads-tracker.php';
 require_once GOVADS_DIR . 'inc/class-ads-rest.php';
@@ -58,6 +59,7 @@ GovAds\Checkout::instance();
 GovAds\Context::instance();
 GovAds\Sponsored::instance();
 GovAds\Preview::instance();
+GovAds\Archive::instance();
 GovAds\Rollup::instance();
 GovAds\Zones::instance();
 GovAds\Admin::instance();
@@ -79,6 +81,7 @@ register_deactivation_hook(
 	static function () {
 		GovAds\Rollup::unschedule();
 		wp_clear_scheduled_hook( 'govads_cleanup_unverified' );
+		wp_clear_scheduled_hook( 'govads_archive_refresh' );
 		flush_rewrite_rules();
 	}
 );

@@ -1,14 +1,10 @@
 <?php
 /**
- * Fetches ad payloads from the GovData Ad Services hub REST API.
+ * Server-side client for the GovData Ad Services hub REST API.
  *
- * All hub calls happen server-side so the API key never leaves this server.
- * Results are cached in a 60-second transient per zone so high-traffic sites
- * don't hammer the hub on every page load. On error, a 30-second negative-cache
- * transient prevents retry storms.
- *
- * Payloads are sanitised on ingest (defence in depth — even a compromised or
- * misconfigured hub cannot inject markup into this site).
+ * Calls the hub with X-GovAds-Site-Key and X-GovAds-Site-Host headers so the
+ * partner API key never leaves this server. Successful payloads are never
+ * cached because hub impression tokens are single-use.
  *
  * @package GovAdsClient
  */
@@ -20,85 +16,120 @@ defined( 'ABSPATH' ) || exit;
 final class Fetcher {
 
 	private static ?self $instance = null;
-	public static function instance(): self { return self::$instance ??= new self(); }
+
+	public static function instance(): self {
+		return self::$instance ??= new self();
+	}
 
 	private function __construct() {}
 
 	/**
-	 * Fetch an ad payload for the given zone slug.
-	 *
-	 * @return array<string,mixed>|null
+	 * Return the validated hub URL (without trailing slash) or ''.
 	 */
-	public function get_ad( string $zone_slug ): array|null {
-		$hub_url = get_option( 'gac_hub_url', '' );
-		$api_key = get_option( 'gac_api_key', '' );
-
-		if ( ! $hub_url || ! $api_key ) {
-			return null;
-		}
-
-		$cache_key = 'gac_ad_' . sanitize_key( $zone_slug );
-		$cached    = get_transient( $cache_key );
-		if ( false !== $cached ) {
-			return is_array( $cached ) ? $cached : null;
-		}
-
-		$url      = trailingslashit( $hub_url ) . 'wp-json/govads/v1/serve?zone=' . urlencode( $zone_slug );
-		$response = wp_remote_get(
-			$url,
-			[
-				'timeout' => 3,
-				'headers' => [ 'X-GovAds-Site-Key' => $api_key ],
-			]
-		);
-
-		if ( is_wp_error( $response ) || 200 !== wp_remote_retrieve_response_code( $response ) ) {
-			set_transient( $cache_key, false, 30 ); // negative cache
-			return null;
-		}
-
-		$raw = json_decode( wp_remote_retrieve_body( $response ), true );
-		$ad  = is_array( $raw ) ? $this->sanitize_payload( $raw ) : null;
-		if ( ! $ad ) {
-			set_transient( $cache_key, false, 30 );
-			return null;
-		}
-
-		set_transient( $cache_key, $ad, 60 );
-		return $ad;
-	}
-
 	public function hub_url(): string {
-		return (string) get_option( 'gac_hub_url', '' );
+		$raw = (string) get_option( 'gac_hub_url', Payload::DEFAULT_HUB_URL );
+		return Payload::validate_hub_url( $raw );
 	}
 
 	/**
-	 * Whitelist and sanitise every field of the hub response before it is
-	 * cached or rendered. Returns null when the payload is unusable.
+	 * Whether both a valid hub URL and a partner API key are configured.
+	 */
+	public function is_configured(): bool {
+		return '' !== $this->hub_url() && '' !== $this->api_key();
+	}
+
+	/**
+	 * Fetch a fresh, sanitized ad payload for the given zone slug.
+	 * Never caches successful responses.
 	 *
-	 * @param array<string,mixed> $raw Decoded hub response.
 	 * @return array<string,mixed>|null
 	 */
-	private function sanitize_payload( array $raw ): array|null {
-		$ad_id = (int) ( $raw['ad_id'] ?? 0 );
-		if ( $ad_id <= 0 ) {
+	public function fetch_slot( string $zone_slug ): ?array {
+		if ( ! Payload::is_valid_zone( $zone_slug ) ) {
 			return null;
 		}
 
-		$type = in_array( $raw['type'] ?? '', [ 'image', 'html5' ], true ) ? $raw['type'] : 'image';
+		$hub_url = $this->hub_url();
+		$api_key = $this->api_key();
+		if ( '' === $hub_url || '' === $api_key ) {
+			return null;
+		}
 
-		return [
-			'ad_id'            => $ad_id,
-			'zone_id'          => (int) ( $raw['zone_id'] ?? 0 ),
-			'campaign_id'      => (int) ( $raw['campaign_id'] ?? 0 ),
-			'size'             => sanitize_text_field( (string) ( $raw['size'] ?? '300x250' ) ),
-			'width'            => min( 2000, max( 1, (int) ( $raw['width']  ?? 300 ) ) ),
-			'height'           => min( 2000, max( 1, (int) ( $raw['height'] ?? 250 ) ) ),
-			'type'             => $type,
-			'image_url'        => esc_url_raw( (string) ( $raw['image_url'] ?? '' ) ),
-			'html'             => 'html5' === $type ? wp_kses_post( (string) ( $raw['html'] ?? '' ) ) : null,
-			'target_url'       => esc_url_raw( (string) ( $raw['target_url'] ?? '' ) ),
-			'impression_token' => sanitize_text_field( (string) ( $raw['impression_token'] ?? '' ) ),
-		];
+		$response = $this->request_serve( $hub_url, $api_key, $zone_slug );
+		if ( is_wp_error( $response ) ) {
+			return null;
+		}
+
+		$code = (int) wp_remote_retrieve_response_code( $response );
+		if ( 200 !== $code ) {
+			return null;
+		}
+
+		$raw = json_decode( (string) wp_remote_retrieve_body( $response ), true );
+		if ( ! is_array( $raw ) ) {
+			return null;
+		}
+
+		return Payload::sanitize( $raw, Payload::extract_host( $hub_url ) );
+	}
+
+	/**
+	 * Test the hub connection against /serve?zone=global_footer.
+	 *
+	 * Returns one of: 'ok', 'auth', 'host', 'rate', 'unreachable'.
+	 */
+	public function test_connection(): string {
+		$hub_url = $this->hub_url();
+		$api_key = $this->api_key();
+		if ( '' === $hub_url || '' === $api_key ) {
+			return 'unreachable';
+		}
+
+		$response = $this->request_serve( $hub_url, $api_key, 'global_footer' );
+		if ( is_wp_error( $response ) ) {
+			return 'unreachable';
+		}
+
+		$code = (int) wp_remote_retrieve_response_code( $response );
+		if ( 200 === $code || 204 === $code ) {
+			return 'ok';
+		}
+		if ( 401 === $code ) {
+			return 'auth';
+		}
+		if ( 403 === $code ) {
+			return 'host';
+		}
+		if ( 429 === $code ) {
+			return 'rate';
+		}
+
+		return 'unreachable';
+	}
+
+	/**
+	 * @return array<string,mixed>|\WP_Error
+	 */
+	private function request_serve( string $hub_url, string $api_key, string $zone_slug ): array|\WP_Error {
+		$url       = $hub_url . '/wp-json/govads/v1/serve?zone=' . rawurlencode( $zone_slug );
+		$site_host = Payload::extract_host( home_url() );
+
+		return wp_safe_remote_get(
+			$url,
+			[
+				'timeout'     => 4,
+				'redirection' => 0,
+				'headers'     => [
+					'Accept'             => 'application/json',
+					'X-GovAds-Site-Key'  => $api_key,
+					'X-GovAds-Site-Host' => $site_host,
+				],
+			]
+		);
+	}
+
+	private function api_key(): string {
+		$key = (string) get_option( 'gac_api_key', '' );
+		return (string) apply_filters( 'gac_get_api_key', $key );
 	}
 }

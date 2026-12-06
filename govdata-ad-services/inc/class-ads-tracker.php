@@ -2,17 +2,16 @@
 /**
  * Impression and click event recording.
  *
- * A token served to our own site counts at most one impression and one click
- * (tokens are HMAC-signed by /serve and expire after govads_token_ttl; partner
- * tokens may be shared by cached pages, so they are not single-use). Events are
- * also deduplicated per visitor (impressions 1 hour, clicks 10 seconds) using a
- * daily rotating HMAC visitor key when no partner session id is sent, and
- * rate-limited per IP (300 events/minute).
+ * Every HMAC token issued by /serve is single-use per event type across all
+ * sites (govdata.ca and partner sites) and expires after govads_token_ttl.
+ * Events are also deduplicated per visitor (impressions 1 hour, clicks 10
+ * seconds) using a daily rotating HMAC visitor key when no partner session id
+ * is sent, and rate-limited per IP (300 events/minute) or per partner.
  *
- * Stored event fields: ad id, zone id, campaign id, partner site key hash,
- * masked IP (last IPv4 octet or IPv6 suffix zeroed), user agent, page URL,
- * referrer, click target, and partner session id when sent (empty for own-site
- * traffic). user_id is always stored as 0 and the daily visitor key is never
+ * Stored event fields: ad id, zone id, campaign id, partner site key ("p_<pid>"
+ * or empty for govdata.ca), masked IP (last IPv4 octet or IPv6 suffix zeroed),
+ * user agent, page URL, referrer, click target, and partner session id when
+ * sent. user_id is always stored as 0 and the daily visitor key is never
  * written to the database. Raw rows are kept for 90 days and then purged by
  * the daily rollup.
  *
@@ -86,7 +85,7 @@ final class Tracker {
 	}
 
 	public function record_impression( int $ad_id, int $zone_id, array $ctx ): bool {
-		// Deduplicate: one impression per own-site token (D20), and one per ad per visitor per hour.
+		// Deduplicate: one impression per token for every site, plus one per ad per visitor per hour.
 		if ( ! $this->dedup_ok( 'imptok', $ad_id, $this->single_use_key( $ctx ), (int) apply_filters( 'govads_token_ttl', HOUR_IN_SECONDS ) + 60 )
 			|| ! $this->dedup_ok( 'imp', $ad_id, $this->dedup_identity( $ctx ) ) ) {
 			return false;
@@ -96,16 +95,20 @@ final class Tracker {
 		$ok  = (bool) $wpdb->insert( // phpcs:ignore WordPress.DB.DirectDatabaseQuery
 			DB::table( 'impressions' ),
 			$row,
-			$this->row_formats()
+			$this->row_formats( $row )
 		);
-		if ( $ok && (int) $row['campaign_id'] > 0 ) {
-			Delivery::record( (int) $row['campaign_id'], 'impression' );
+		if ( $ok ) {
+			$campaign_id = (int) $row['campaign_id'];
+			if ( $campaign_id > 0 ) {
+				Delivery::record( $campaign_id, 'impression' );
+			}
+			do_action( 'govads_impression_recorded', $ad_id, $zone_id, $campaign_id, (string) $row['site_key'] );
 		}
 		return $ok;
 	}
 
 	public function record_click( int $ad_id, int $zone_id, array $ctx ): bool {
-		// One click per own-site token (D20), plus a short per-visitor window for double-clicks and beacon retries.
+		// One click per token for every site, plus a short per-visitor window for double-clicks and beacon retries.
 		if ( ! $this->dedup_ok( 'clktok', $ad_id, $this->single_use_key( $ctx ), (int) apply_filters( 'govads_token_ttl', HOUR_IN_SECONDS ) + 60 )
 			|| ! $this->dedup_ok( 'clk', $ad_id, $this->dedup_identity( $ctx ), 10 ) ) {
 			return false;
@@ -113,10 +116,12 @@ final class Tracker {
 		global $wpdb;
 		$row               = $this->build_row( $ad_id, $zone_id, $ctx );
 		$row['target_url'] = esc_url_raw( substr( (string) ( $ctx['target_url'] ?? '' ), 0, 1000 ) );
+		// The clicks table has no user_agent or referrer columns.
+		unset( $row['user_agent'], $row['referrer'] );
 		$ok                = (bool) $wpdb->insert( // phpcs:ignore WordPress.DB.DirectDatabaseQuery
 			DB::table( 'clicks' ),
 			$row,
-			array_merge( $this->row_formats(), [ '%s' ] )
+			$this->row_formats( $row )
 		);
 		if ( $ok && (int) $row['campaign_id'] > 0 ) {
 			Delivery::record( (int) $row['campaign_id'], 'click' );
@@ -125,16 +130,48 @@ final class Tracker {
 	}
 
 	public function rate_limit_ok( string $ip ): bool {
-		$key  = 'govads_rl_' . md5( $ip );
-		$hits = (int) get_transient( $key );
-		if ( $hits >= (int) apply_filters( 'govads_rate_limit_per_minute', 300, $ip ) ) {
-			return false;
-		}
-		set_transient( $key, $hits + 1, MINUTE_IN_SECONDS );
-		return true;
+		$limit = (int) apply_filters( 'govads_rate_limit_per_minute', 300, $ip );
+		$key   = 'govads_rl_' . md5( $ip ) . '_' . (int) floor( time() / MINUTE_IN_SECONDS );
+		return $this->increment_rate_bucket( $key, max( 1, $limit ) );
 	}
 
-	// ── Private helpers ───────────────────────────────────────────────────────
+	/**
+	 * Enforce a per-minute request cap for a partner site.
+	 *
+	 * Uses wp_cache_incr() when a persistent external object cache is active.
+	 * Falls back to a transient otherwise (limitation: without a persistent
+	 * object cache, transient read-modify-write is not atomic under concurrent
+	 * requests, so brief bursts may slightly exceed the per-minute limit).
+	 */
+	public function partner_rate_limit_ok( string $pid, int $limit ): bool {
+		$bucket = (int) floor( time() / MINUTE_IN_SECONDS );
+		$key    = 'govads_prl_' . sanitize_key( $pid ) . '_' . $bucket;
+		return $this->increment_rate_bucket( $key, max( 1, $limit ) );
+	}
+
+	// Private helpers.
+
+	private function increment_rate_bucket( string $key, int $limit ): bool {
+		$ttl = MINUTE_IN_SECONDS + 5;
+
+		if ( function_exists( 'wp_using_ext_object_cache' ) && wp_using_ext_object_cache() ) {
+			wp_cache_add( $key, 0, 'govads_rl', $ttl );
+			$hits = wp_cache_incr( $key, 1, 'govads_rl' );
+			if ( false === $hits ) {
+				wp_cache_set( $key, 1, 'govads_rl', $ttl );
+				$hits = 1;
+			}
+			return (int) $hits <= $limit;
+		}
+
+		// Limitation: transient get/set is not atomic without an external object cache.
+		$hits = (int) get_transient( $key );
+		if ( $hits >= $limit ) {
+			return false;
+		}
+		set_transient( $key, $hits + 1, $ttl );
+		return true;
+	}
 
 	private function build_row( int $ad_id, int $zone_id, array $ctx ): array {
 		$campaign_id = (int) get_post_meta( $ad_id, 'govads_ad_campaign_id', true );
@@ -150,11 +187,15 @@ final class Tracker {
 			'user_agent'  => substr( (string) ( $_SERVER['HTTP_USER_AGENT'] ?? '' ), 0, 500 ), // phpcs:ignore WordPress.Security.ValidatedSanitizedInput
 			'page_url'    => esc_url_raw( substr( (string) ( $ctx['page_url'] ?? '' ), 0, 1000 ) ),
 			'referrer'    => esc_url_raw( substr( (string) ( $ctx['referrer'] ?? '' ), 0, 1000 ) ),
+			// UTC on purpose: the database clock is not UTC, and stats, rollup and pacing all use UTC days.
+			'created_at'  => gmdate( 'Y-m-d H:i:s' ),
 		];
 	}
 
-	private function row_formats(): array {
-		return [ '%d', '%d', '%d', '%s', '%s', '%d', '%s', '%s', '%s', '%s' ];
+	/** wpdb formats for a row, derived from its keys (integer ids, everything else text). */
+	private function row_formats( array $row ): array {
+		$ints = [ 'ad_id', 'zone_id', 'campaign_id', 'user_id' ];
+		return array_map( static fn( $k ) => in_array( $k, $ints, true ) ? '%d' : '%s', array_keys( $row ) );
 	}
 
 	/**
@@ -172,12 +213,11 @@ final class Tracker {
 	}
 
 	/**
-	 * Dedup key that makes a token single-use, for tokens our own loader fetched from /serve (site_key '').
-	 * Partner-site tokens are embedded in page HTML that may be cached and shared by many visitors, so they
-	 * are not single-use ('' = no token dedup); they stay bounded by session dedup and the IP rate limit.
+	 * Dedup key that makes every issued token single-use per event type, for
+	 * both govdata.ca and partner sites.
 	 */
 	private function single_use_key( array $ctx ): string {
-		return '' === (string) ( $ctx['site_key'] ?? '' ) ? (string) ( $ctx['token'] ?? '' ) : '';
+		return (string) ( $ctx['token'] ?? '' );
 	}
 
 	private function dedup_ok( string $type, int $ad_id, string $identity, int $ttl = HOUR_IN_SECONDS ): bool {
