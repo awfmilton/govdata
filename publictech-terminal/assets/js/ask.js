@@ -141,6 +141,7 @@
 
 	function renderAi(d) {
 		var h = '';
+		if (d.cache && d.cache.note) h += '<p class="dim" style="font-size:11px;margin:0 0 8px">' + esc(d.cache.note) + '</p>';
 		if (d.nc_note) h += '<p class="pt-nc-note" role="note" style="margin:0 0 8px">' + esc(d.nc_note) + '</p>';
 		if (d.title) h += '<h3 style="margin:0 0 6px;font-size:15px">' + esc(d.title) + '</h3>';
 		if (d.explanation) h += '<p style="margin:0 0 8px;line-height:1.6">' + esc(d.explanation) + '</p>';
@@ -165,7 +166,9 @@
 	}
 
 	function renderNlp(d, question) {
-		var h = '<p style="margin:0 0 8px;line-height:1.6">' + esc(d.explanation || '') + '</p>';
+		var h = '';
+		if (d.cache && d.cache.note) h += '<p class="dim" style="font-size:11px;margin:0 0 8px">' + esc(d.cache.note) + '</p>';
+		h += '<p style="margin:0 0 8px;line-height:1.6">' + esc(d.explanation || '') + '</p>';
 		nlpSections = d.sections || [];
 		(d.sections || []).forEach(function (s, i) {
 			if (s.answer) h += '<p style="margin:14px 0 4px;font-size:15px;line-height:1.5"><strong>' + esc(s.answer) + '</strong></p>';
@@ -179,8 +182,49 @@
 		return h;
 	}
 
-	function ask(mode, table) {
-		var q = input.value.trim();
+	var pendingSimilar = null;
+
+	function renderSimilar(d, q) {
+		var sim = d.similar || {};
+		pendingSimilar = { cacheId: sim.cache_id, question: q };
+		var meta = [];
+		if (sim.asked_at) meta.push('Asked ' + sim.asked_at);
+		if (sim.data_as_of) meta.push('Data as of ' + sim.data_as_of);
+		return '<div style="padding:10px 12px;border:1px solid var(--accent)">' +
+			'<p style="margin:0 0 8px;line-height:1.6">' + esc(d.message || '') + '</p>' +
+			(meta.length ? '<p class="dim" style="font-size:11px;margin:0 0 10px">' + esc(meta.join('. ')) + '.</p>' : '') +
+			'<div style="display:flex;gap:8px;flex-wrap:wrap">' +
+			'<button type="button" class="btn btn-primary" data-use-cached="' + esc(sim.cache_id || '') + '">Use that answer</button>' +
+			'<button type="button" class="btn" data-ask-fresh="1">Ask anyway</button>' +
+			'</div></div>';
+	}
+
+	function useCached(cacheId) {
+		if (!cacheId || busy) return;
+		busy = true;
+		out.innerHTML = '<div class="dim">Loading cached answer...</div>';
+		fetch(cfg.rest + '/ask/cached', {
+			method: 'POST', credentials: 'same-origin',
+			headers: { 'Content-Type': 'application/json', 'X-WP-Nonce': cfg.nonce },
+			body: JSON.stringify({ cache_id: cacheId })
+		}).then(function (r) { return r.json().then(function (j) { return [r.status, j]; }); }).then(function (x) {
+			var code = x[0], d = x[1];
+			if (code === 409 || d.error === 'stale') {
+				out.innerHTML = '<p style="color:var(--warn)">' + esc(d.message || 'The data has changed since that answer. Ask again for a fresh one.') + '</p>' +
+					'<p style="margin:8px 0 0"><button type="button" class="btn" data-ask-fresh="1">Ask anyway</button></p>';
+			} else if (d.error && !d.rows) {
+				out.innerHTML = '<p style="color:var(--warn)">' + esc(d.message || 'That cached answer is no longer available.') + '</p>';
+			} else {
+				out.innerHTML = renderAi(d);
+				if (d.trial) trialPopup(d.trial);
+			}
+		}).catch(function () {
+			out.innerHTML = '<p>Search is temporarily unavailable.</p>';
+		}).then(function () { busy = false; refreshStatus(); });
+	}
+
+	function ask(mode, table, fresh, overrideQ) {
+		var q = (overrideQ != null ? String(overrideQ) : input.value).trim();
 		if (!q || busy) return;
 		if (mode === 'ai' && window.PT_TOUR_ACTIVE) {
 			// The tour never spends anyone's AI question: it shows a recorded example answer instead.
@@ -189,10 +233,12 @@
 		}
 		busy = true;
 		out.innerHTML = '<div class="dim">' + (mode === 'ai' ? 'The AI is designing a query…' : 'Searching every table…') + '</div>';
+		var payload = { question: q, mode: mode, table: table || '' };
+		if (fresh) payload.fresh = true;
 		fetch(cfg.rest + '/ask', {
 			method: 'POST', credentials: 'same-origin',
 			headers: { 'Content-Type': 'application/json', 'X-WP-Nonce': cfg.nonce },
-			body: JSON.stringify({ question: q, mode: mode, table: table || '' })
+			body: JSON.stringify(payload)
 		}).then(function (r) { return r.json().then(function (j) { return [r.status, j]; }); }).then(function (x) {
 			var code = x[0], d = x[1];
 			if ((code === 402 || d.error === 'paywall') && window.PT_TOUR_ACTIVE) {
@@ -204,6 +250,8 @@
 				if (d.trial) trialPopup(d.trial);
 			} else if (d.mode === 'nlp' || mode === 'nlp') {
 				out.innerHTML = d.error ? '<p>' + esc(d.message) + '</p>' : renderNlp(d, q);
+			} else if (d.action === 'similar') {
+				out.innerHTML = renderSimilar(d, q);
 			} else {
 				out.innerHTML = d.error && !d.rows ? (d.nc_note ? '<p class="pt-nc-note" role="note" style="margin:0 0 8px">' + esc(d.nc_note) + '</p>' : '') + '<p style="color:var(--warn)">' + esc(d.message) + '</p>' + (d.query ? '<pre style="white-space:pre-wrap;font-size:11px">' + esc(d.query) + '</pre>' : '') : renderAi(d);
 				if (d.trial) trialPopup(d.trial);
@@ -221,6 +269,9 @@
 	input.addEventListener('keydown', function (e) { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); ask('nlp'); } });
 	out.addEventListener('click', function (e) {
 		var el = e.target;
+		var cid = el && el.getAttribute('data-use-cached');
+		if (cid) { useCached(Number(cid)); return; }
+		if (el && el.getAttribute('data-ask-fresh')) { ask('ai', '', true, pendingSimilar ? pendingSimilar.question : undefined); return; }
 		var t = el && el.getAttribute('data-table');
 		if (t) { ask('nlp', t); return; }
 		var c = el && el.getAttribute('data-chart-section');
