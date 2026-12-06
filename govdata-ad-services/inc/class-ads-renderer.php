@@ -127,7 +127,13 @@ final class Renderer {
 		}
 
 		$test_only = (bool) apply_filters( 'govads_serve_test_only', 'zz_test_zone' === $zone_slug, $zone_slug );
-		if ( $test_only && ! current_user_can( 'edit_others_posts' ) && ! current_user_can( 'govads_submit_ads' ) ) {
+		// A partner marked as a test partner (flag set only by staff tooling) may also receive the test zone.
+		$test_partner = false;
+		if ( $test_only && str_starts_with( $site_key, 'p_' ) && class_exists( __NAMESPACE__ . '\\Auth' ) ) {
+			$partner      = Auth::instance()->partner( substr( $site_key, 2 ) );
+			$test_partner = ! empty( $partner['test'] );
+		}
+		if ( $test_only && ! $test_partner && ! current_user_can( 'edit_others_posts' ) && ! current_user_can( 'govads_submit_ads' ) ) {
 			return null;
 		}
 

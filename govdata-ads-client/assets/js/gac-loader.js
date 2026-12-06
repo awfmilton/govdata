@@ -1,122 +1,163 @@
 /**
- * GovData Ads Client — slot loader for partner sites.
+ * GovData Ads Client: async, cookieless slot loader for partner sites.
  *
- * The ad payload is server-rendered into each slot's data-ad attribute, so
- * this script makes NO cross-origin calls to fetch ads and never handles
- * credentials. Tracking events go to the hub's public /track endpoint as
- * query-string beacons: a plain POST with no custom headers or body, which
- * browsers treat as a "simple request" — no CORS preflight, and the HMAC
- * token inside the payload provides authenticity + site attribution.
+ * 1. Finds all .gac-slot placeholder divs rendered by PHP.
+ * 2. Uses IntersectionObserver (200px rootMargin) to fetch each slot from
+ *    this site's local REST proxy (/wp-json/gac/v1/slot?zone=...) so the
+ *    partner API key never reaches the browser.
+ * 3. Renders image ads with a visible "Sponsored" bar above the creative,
+ *    alt text, and standard anchor links (rel="noopener noreferrer sponsored").
+ * 4. Fires a viewable impression beacon to the hub /govads/v1/track endpoint
+ *    once the slot is 50% visible for 1 second, and click beacons on click
+ *    and middle click (auxclick).
+ * 5. Sets no cookies and uses no web storage. Respects Global Privacy Control
+ *    (GPC) and Do Not Track (DNT) by showing contextual ads while sending zero
+ *    impression or click beacons.
  */
 (function () {
 	'use strict';
 
-	// ── Session ID ────────────────────────────────────────────────────────────
-
-	function getSessionId() {
-		var match = document.cookie.match( /(?:^|;\s*)gac_sid=([^;]+)/ );
-		if ( match ) { return match[1]; }
-		var sid = 'gcs_' + Math.random().toString( 36 ).slice( 2, 18 );
-		var exp = new Date( Date.now() + 30 * 86400 * 1000 ).toUTCString();
-		document.cookie = 'gac_sid=' + sid + '; expires=' + exp + '; path=/; SameSite=Lax';
-		return sid;
+	if ( typeof GAC_CONFIG === 'undefined' || ! GAC_CONFIG.slotUrl ) {
+		return;
 	}
 
-	var SESSION_ID = getSessionId();
+	var SLOT_URL  = GAC_CONFIG.slotUrl;
+	var TRACK_URL = GAC_CONFIG.trackUrl || '';
 
-	// ── Slot filling ──────────────────────────────────────────────────────────
+	function isOptedOut() {
+		if ( navigator.globalPrivacyControl === true ) {
+			return true;
+		}
+		if ( navigator.doNotTrack === '1' ) {
+			return true;
+		}
+		return false;
+	}
+
+	function hideSlot( slot ) {
+		slot.hidden = true;
+		slot.style.display = 'none';
+	}
+
+	function buildSlotUrl( zone ) {
+		var sep = SLOT_URL.indexOf( '?' ) === -1 ? '?' : '&';
+		return SLOT_URL + sep + 'zone=' + encodeURIComponent( zone );
+	}
 
 	function fillSlot( slot ) {
-		if ( slot.dataset.filled ) { return; }
+		var zone = slot.dataset.zone;
+		if ( ! zone || slot.dataset.filled ) {
+			return;
+		}
 		slot.dataset.filled = '1';
 
-		var hubUrl = slot.dataset.hub;
-		var ad     = null;
-		try {
-			ad = JSON.parse( slot.dataset.ad || 'null' );
-		} catch ( e ) {
-			ad = null;
-		}
+		fetch( buildSlotUrl( zone ), {
+			credentials: 'same-origin',
+			cache: 'no-store'
+		} )
+		.then( function ( r ) {
+			if ( r.status !== 200 ) {
+				return null;
+			}
+			return r.json();
+		} )
+		.then( function ( ad ) {
+			if ( ! ad || ad.type !== 'image' || ! ad.image_url || ! ad.target_url || ! ad.ad_id ) {
+				hideSlot( slot );
+				return;
+			}
 
-		if ( ! ad || ! ad.ad_id || ! hubUrl ) {
-			slot.style.display = 'none';
-			return;
-		}
+			var w = parseInt( ad.width, 10 ) || 300;
+			slot.style.width = w + 'px';
+			slot.innerHTML   = buildAdHtml( ad );
 
-		var html = buildAdHtml( ad );
-		if ( ! html ) {
-			slot.style.display = 'none';
-			return;
-		}
-		slot.innerHTML      = html;
-		slot.dataset.adId   = ad.ad_id;
-		slot.dataset.zoneId = ad.zone_id;
+			slot.dataset.adId   = ad.ad_id;
+			slot.dataset.zoneId = ad.zone_id;
 
-		var link = slot.querySelector( '.gac-link' );
-		if ( link ) {
-			link.addEventListener( 'click', function ( e ) {
-				e.preventDefault();
-				sendBeaconTrack( 'click', ad, hubUrl );
-				setTimeout( function () {
-					window.open( ad.target_url, '_blank', 'noopener,noreferrer' );
-				}, 60 );
-			} );
-		}
-		observeImpression( slot, ad, hubUrl );
+			if ( isOptedOut() || ! TRACK_URL ) {
+				return;
+			}
+
+			var link = slot.querySelector( '.gac-link' );
+			if ( link ) {
+				link.addEventListener( 'click', function () {
+					sendBeaconTrack( 'click', ad );
+				} );
+				link.addEventListener( 'auxclick', function ( e ) {
+					if ( e.button === 1 ) {
+						sendBeaconTrack( 'click', ad );
+					}
+				} );
+			}
+
+			observeImpression( slot, ad );
+		} )
+		.catch( function () {
+			hideSlot( slot );
+		} );
 	}
 
 	function buildAdHtml( ad ) {
-		var label = '<span class="gac-label" aria-hidden="true">AD</span>';
-		if ( ad.type === 'image' && ad.image_url ) {
-			return '<a class="gac-link gac-img-wrap" href="' + escAttr( ad.target_url ) + '" target="_blank" rel="noopener sponsored">'
-				+ '<img src="' + escAttr( ad.image_url ) + '" alt="" loading="lazy" width="' + ad.width + '" height="' + ad.height + '">'
-				+ label + '</a>';
-		}
-		if ( ad.type === 'html5' && ad.html ) {
-			return '<div class="gac-link gac-html-wrap">' + ad.html + label + '</div>';
-		}
-		return '';
+		var w      = parseInt( ad.width, 10 ) || 300;
+		var h      = parseInt( ad.height, 10 ) || 250;
+		var labelH = parseInt( ad.label_h, 10 ) || 22;
+		var alt    = ( ad.alt && String( ad.alt ).trim() ) ? String( ad.alt ).trim() : 'Advertisement';
+
+		return '<div class="gac-label" style="height:' + labelH + 'px;line-height:' + labelH + 'px">Sponsored</div>'
+			+ '<div class="gac-creative" style="width:100%;height:auto;aspect-ratio:' + w + ' / ' + h + '">'
+			+ '<a class="gac-link" href="' + escAttr( ad.target_url ) + '" target="_blank" rel="noopener noreferrer sponsored">'
+			+ '<img src="' + escAttr( ad.image_url ) + '" alt="' + escAttr( alt ) + '" width="' + w + '" height="' + h + '" loading="lazy" decoding="async">'
+			+ '</a>'
+			+ '</div>';
 	}
 
-	// ── Impression tracking ───────────────────────────────────────────────────
-
-	function observeImpression( slot, ad, hubUrl ) {
-		if ( ! window.IntersectionObserver ) {
-			sendBeaconTrack( 'impression', ad, hubUrl );
+	function observeImpression( slot, ad ) {
+		if ( isOptedOut() || ! TRACK_URL ) {
 			return;
 		}
+
+		if ( ! window.IntersectionObserver ) {
+			sendBeaconTrack( 'impression', ad );
+			return;
+		}
+
 		var timer = null;
 		var io = new IntersectionObserver( function ( entries ) {
 			entries.forEach( function ( entry ) {
 				if ( entry.intersectionRatio >= 0.5 ) {
 					if ( ! timer ) {
 						timer = setTimeout( function () {
-							sendBeaconTrack( 'impression', ad, hubUrl );
+							sendBeaconTrack( 'impression', ad );
 							io.disconnect();
 						}, 1000 );
 					}
-				} else {
-					if ( timer ) { clearTimeout( timer ); timer = null; }
+				} else if ( timer ) {
+					clearTimeout( timer );
+					timer = null;
 				}
 			} );
 		}, { threshold: [ 0, 0.5, 1 ] } );
 		io.observe( slot );
 	}
 
-	function sendBeaconTrack( type, ad, hubUrl ) {
+	function sendBeaconTrack( type, ad ) {
+		if ( isOptedOut() || ! TRACK_URL ) {
+			return;
+		}
+
 		var params = [
-			'type='       + encodeURIComponent( type ),
-			'ad_id='      + encodeURIComponent( ad.ad_id ),
-			'zone_id='    + encodeURIComponent( ad.zone_id || 0 ),
-			'token='      + encodeURIComponent( ad.impression_token || '' ),
-			'session_id=' + encodeURIComponent( SESSION_ID ),
-			'page_url='   + encodeURIComponent( window.location.href ),
-			'referrer='   + encodeURIComponent( document.referrer )
+			'type='     + encodeURIComponent( type ),
+			'ad_id='    + encodeURIComponent( ad.ad_id ),
+			'zone_id='  + encodeURIComponent( ad.zone_id || 0 ),
+			'token='    + encodeURIComponent( ad.impression_token || '' ),
+			'page_url=' + encodeURIComponent( window.location.href ),
+			'referrer=' + encodeURIComponent( document.referrer )
 		];
 		if ( type === 'click' && ad.target_url ) {
 			params.push( 'target_url=' + encodeURIComponent( ad.target_url ) );
 		}
-		var url = hubUrl.replace( /\/+$/, '' ) + '/wp-json/govads/v1/track?' + params.join( '&' );
+
+		var url = TRACK_URL + '?' + params.join( '&' );
 		if ( navigator.sendBeacon ) {
 			navigator.sendBeacon( url );
 		} else {
@@ -124,19 +165,20 @@
 		}
 	}
 
-	// ── Bootstrap ─────────────────────────────────────────────────────────────
-
 	function escAttr( str ) {
 		return String( str )
 			.replace( /&/g, '&amp;' )
 			.replace( /"/g, '&quot;' )
+			.replace( /'/g, '&#39;' )
 			.replace( /</g, '&lt;' )
 			.replace( />/g, '&gt;' );
 	}
 
 	function init() {
 		var slots = document.querySelectorAll( '.gac-slot' );
-		if ( ! slots.length ) { return; }
+		if ( ! slots.length ) {
+			return;
+		}
 
 		if ( ! window.IntersectionObserver ) {
 			slots.forEach( fillSlot );

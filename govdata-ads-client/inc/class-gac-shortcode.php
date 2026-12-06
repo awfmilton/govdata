@@ -1,9 +1,10 @@
 <?php
 /**
- * [govads zone="zone_slug"] shortcode.
+ * Shortcode [govdata_ad zone="..."] and action do_action( 'gac_zone', 'zone' ).
  *
- * Usage: [govads zone="mp_profile_sidebar"]
- * The zone slug must match a zone published on the connected hub site.
+ * Prints an empty placeholder div only when Eligibility::page_allows_ads() is
+ * true and the plugin is configured. The browser loader fills the slot lazily
+ * via the local REST proxy.
  *
  * @package GovAdsClient
  */
@@ -15,21 +16,42 @@ defined( 'ABSPATH' ) || exit;
 final class Shortcode {
 
 	private static ?self $instance = null;
-	public static function instance(): self { return self::$instance ??= new self(); }
 
 	private bool $assets_queued = false;
 
+	public static function instance(): self {
+		return self::$instance ??= new self();
+	}
+
 	private function __construct() {
-		add_shortcode( 'govads', [ $this, 'render' ] );
+		add_shortcode( 'govdata_ad', [ $this, 'render_shortcode' ] );
+		add_action( 'gac_zone', [ $this, 'render_action' ], 10, 1 );
 	}
 
 	/**
-	 * @param array<string,string> $atts
+	 * @param array<string,string>|string $atts Shortcode attributes.
 	 */
-	public function render( array|string $atts ): string {
-		$atts = shortcode_atts( [ 'zone' => '' ], $atts, 'govads' );
-		$zone = sanitize_key( (string) $atts['zone'] );
-		if ( ! $zone ) {
+	public function render_shortcode( array|string $atts ): string {
+		$atts = shortcode_atts( [ 'zone' => '' ], $atts, 'govdata_ad' );
+		return $this->build_placeholder( (string) $atts['zone'] );
+	}
+
+	public function render_action( string $zone_slug ): void {
+		$html = $this->build_placeholder( $zone_slug );
+		if ( '' !== $html ) {
+			echo $html; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+		}
+	}
+
+	private function build_placeholder( string $zone_slug ): string {
+		$zone = trim( $zone_slug );
+		if ( ! Payload::is_valid_zone( $zone ) ) {
+			return '';
+		}
+		if ( ! Eligibility::page_allows_ads() ) {
+			return '';
+		}
+		if ( ! Fetcher::instance()->is_configured() ) {
 			return '';
 		}
 
@@ -38,7 +60,11 @@ final class Shortcode {
 			$this->assets_queued = true;
 		}
 
-		return Renderer::instance()->render_slot( $zone );
+		return sprintf(
+			'<div class="gac-slot" role="region" aria-label="%s" data-zone="%s"></div>',
+			esc_attr__( 'Advertisement', 'govdata-ads-client' ),
+			esc_attr( $zone )
+		);
 	}
 
 	private function enqueue_assets(): void {
@@ -55,6 +81,17 @@ final class Shortcode {
 			[],
 			GAC_VERSION,
 			[ 'strategy' => 'defer', 'in_footer' => true ]
+		);
+
+		$hub_url = Fetcher::instance()->hub_url();
+
+		wp_localize_script(
+			'gac-loader',
+			'GAC_CONFIG',
+			[
+				'slotUrl'  => rest_url( REST::REST_NS . '/slot' ),
+				'trackUrl' => '' !== $hub_url ? $hub_url . '/wp-json/govads/v1/track' : '',
+			]
 		);
 	}
 }

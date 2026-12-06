@@ -132,26 +132,43 @@ final class REST {
 
 		register_rest_route(
 			GOVADS_REST_NS,
-			'/admin/keys',
+			'/admin/partners',
 			[
 				'methods'             => \WP_REST_Server::CREATABLE,
 				'permission_callback' => static fn() => current_user_can( 'manage_options' ),
-				'callback'            => [ $this, 'generate_key' ],
+				'callback'            => [ $this, 'create_partner' ],
 				'args'                => [
-					'label'    => [ 'type' => 'string', 'required' => true, 'sanitize_callback' => 'sanitize_text_field' ],
-					'site_url' => [ 'type' => 'string', 'default' => '', 'sanitize_callback' => 'esc_url_raw' ],
+					'label'        => [ 'type' => 'string', 'required' => true, 'sanitize_callback' => 'sanitize_text_field' ],
+					'site_url'     => [ 'type' => 'string', 'default' => '', 'sanitize_callback' => 'esc_url_raw' ],
+					'hosts'        => [ 'default' => [] ],
+					'rate_per_min' => [ 'type' => 'integer', 'default' => 600 ],
 				],
 			]
 		);
 
 		register_rest_route(
 			GOVADS_REST_NS,
-			'/admin/keys/revoke',
+			'/admin/partners/(?P<pid>[0-9a-f]{8})/rotate',
 			[
 				'methods'             => \WP_REST_Server::CREATABLE,
 				'permission_callback' => static fn() => current_user_can( 'manage_options' ),
-				'callback'            => [ $this, 'revoke_key' ],
-				'args'                => [ 'hash' => [ 'type' => 'string', 'required' => true, 'sanitize_callback' => 'sanitize_text_field' ] ],
+				'callback'            => [ $this, 'rotate_partner' ],
+				'args'                => [
+					'pid' => [ 'type' => 'string', 'required' => true, 'sanitize_callback' => 'sanitize_key' ],
+				],
+			]
+		);
+
+		register_rest_route(
+			GOVADS_REST_NS,
+			'/admin/partners/(?P<pid>[0-9a-f]{8})/revoke',
+			[
+				'methods'             => \WP_REST_Server::CREATABLE,
+				'permission_callback' => static fn() => current_user_can( 'manage_options' ),
+				'callback'            => [ $this, 'revoke_partner' ],
+				'args'                => [
+					'pid' => [ 'type' => 'string', 'required' => true, 'sanitize_callback' => 'sanitize_key' ],
+				],
 			]
 		);
 	}
@@ -163,31 +180,56 @@ final class REST {
 			return new \WP_REST_Response( [ 'error' => 'not_configured' ], 503 );
 		}
 
-		if ( ! Tracker::instance()->rate_limit_ok( $this->client_ip() ) ) {
-			return new \WP_REST_Response( [ 'error' => 'rate_limited' ], 429 );
+		$raw_key  = trim( (string) $req->get_header( 'X-GovAds-Site-Key' ) );
+		$site_key = '';
+
+		if ( '' !== $raw_key ) {
+			$partner = Auth::instance()->verify( $raw_key );
+			if ( null === $partner ) {
+				return new \WP_REST_Response( [ 'error' => 'invalid_key' ], 401 );
+			}
+
+			$req_host = trim( (string) $req->get_header( 'X-GovAds-Site-Host' ) );
+			if ( '' === $req_host || ! Auth::host_allowed( $req_host, (array) ( $partner['hosts'] ?? [] ) ) ) {
+				return new \WP_REST_Response( [ 'error' => 'host_not_allowed' ], 403 );
+			}
+
+			$rate_limit = max( 1, (int) ( $partner['rate_per_min'] ?? 600 ) );
+			if ( ! Tracker::instance()->partner_rate_limit_ok( (string) $partner['pid'], $rate_limit ) ) {
+				return new \WP_REST_Response( [ 'error' => 'rate_limited' ], 429 );
+			}
+
+			$site_key = 'p_' . (string) $partner['pid'];
+		} else {
+			if ( ! Tracker::instance()->rate_limit_ok( $this->client_ip() ) ) {
+				return new \WP_REST_Response( [ 'error' => 'rate_limited' ], 429 );
+			}
 		}
 
 		$zone_slug = (string) $req->get_param( 'zone' );
-		$site_key  = $this->extract_site_key( $req );
-		$chart_id  = (int) $req->get_param( 'chart' );
+		$chart_id  = '' === $site_key ? (int) $req->get_param( 'chart' ) : 0;
 
-		$ctx     = [];
-		$ctx_raw = (string) $req->get_param( 'ctx' );
-		$ctx_sig = (string) $req->get_param( 'ctx_sig' );
-		if ( '' !== $ctx_raw && strlen( $ctx_raw ) <= 2048 && '' !== $ctx_sig && class_exists( __NAMESPACE__ . '\\Context' ) ) {
-			$decoded = json_decode( $ctx_raw, true );
-			if ( is_array( $decoded ) ) {
-				$normalized = Context::normalize( $decoded );
-				if ( Context::verify( $normalized, $ctx_sig, GOVADS_HMAC_KEY ) ) {
-					$ctx = $normalized;
+		// Context from partner sites is never trusted; treat partner requests as run-of-site.
+		$ctx = [];
+		if ( '' === $site_key ) {
+			$ctx_raw = (string) $req->get_param( 'ctx' );
+			$ctx_sig = (string) $req->get_param( 'ctx_sig' );
+			if ( '' !== $ctx_raw && strlen( $ctx_raw ) <= 2048 && '' !== $ctx_sig && class_exists( __NAMESPACE__ . '\\Context' ) ) {
+				$decoded = json_decode( $ctx_raw, true );
+				if ( is_array( $decoded ) ) {
+					$normalized = Context::normalize( $decoded );
+					if ( Context::verify( $normalized, $ctx_sig, GOVADS_HMAC_KEY ) ) {
+						$ctx = $normalized;
+					}
 				}
 			}
 		}
 
 		$ua = (string) ( $_SERVER['HTTP_USER_AGENT'] ?? '' ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput
-		// Count inventory only for real ad placements (not test or unknown zone names).
+		// Count inventory only for real ad placements on govdata.ca (not test or unknown zone names).
 		$inventory_zones = [ 'dashboard_below_hero', 'riding_report_sidebar', 'entity_report_sidebar', 'global_footer', 'chart_sponsor' ];
-		if ( in_array( $zone_slug, $inventory_zones, true )
+		if ( '' === $site_key
+			&& in_array( $zone_slug, $inventory_zones, true )
 			&& ! Policy::tracking_opted_out()
 			&& ! Tracker::is_bot( $ua )
 			&& class_exists( __NAMESPACE__ . '\\Context' ) ) {
@@ -221,13 +263,24 @@ final class REST {
 			return new \WP_REST_Response( [ 'error' => 'rate_limited' ], 429 );
 		}
 
-		// get_param() reads the JSON body (same-origin loader) and the query
-		// string (partner-site sendBeacon, which cannot set headers or a JSON
-		// content type cross-origin without tripping CORS preflight).
-		$type    = sanitize_key( (string) $req->get_param( 'type' ) );
-		$ad_id   = (int) $req->get_param( 'ad_id' );
-		$zone_id = (int) $req->get_param( 'zone_id' );
-		$token   = (string) $req->get_param( 'token' );
+		// Read JSON body (same-origin application/json), query params, or text/plain JSON
+		// sent via cross-origin sendBeacon from partner sites.
+		$body_data = [];
+		if ( null === $req->get_param( 'token' ) ) {
+			$raw_body = trim( (string) $req->get_body() );
+			if ( '' !== $raw_body && '{' === $raw_body[0] ) {
+				$decoded = json_decode( $raw_body, true );
+				if ( is_array( $decoded ) ) {
+					$body_data = $decoded;
+				}
+			}
+		}
+		$param = static fn( string $key ) => $req->get_param( $key ) ?? ( $body_data[ $key ] ?? null );
+
+		$type    = sanitize_key( (string) $param( 'type' ) );
+		$ad_id   = (int) $param( 'ad_id' );
+		$zone_id = (int) $param( 'zone_id' );
+		$token   = (string) $param( 'token' );
 
 		if ( ! in_array( $type, [ 'impression', 'click' ], true ) || $ad_id <= 0 ) {
 			return new \WP_REST_Response( [ 'error' => 'invalid_params' ], 400 );
@@ -241,13 +294,33 @@ final class REST {
 			return new \WP_REST_Response( [ 'error' => 'invalid_token' ], 403 );
 		}
 
+		// Partner tokens require an active partner and an allowed Origin (preferred) or Referer host.
+		if ( '' !== $site_key ) {
+			$pid     = Auth::pid_from_site_key( $site_key );
+			$partner = '' !== $pid ? Auth::instance()->partner( $pid ) : null;
+			if ( null === $partner || empty( $partner['active'] ) ) {
+				return new \WP_REST_Response( [ 'error' => 'partner_inactive' ], 403 );
+			}
+
+			$origin = trim( (string) $req->get_header( 'Origin' ) );
+			$host   = '' !== $origin ? Auth::origin_host( $origin ) : '';
+			if ( '' === $host ) {
+				$referer = trim( (string) $req->get_header( 'Referer' ) );
+				$host    = '' !== $referer ? Auth::origin_host( $referer ) : '';
+			}
+
+			if ( '' === $host || ! Auth::host_allowed( $host, (array) ( $partner['hosts'] ?? [] ) ) ) {
+				return new \WP_REST_Response( [ 'error' => 'origin_not_allowed' ], 403 );
+			}
+		}
+
 		$ctx = [
 			'site_key'   => $site_key,
 			'token'      => $token,
-			'session_id' => sanitize_text_field( (string) $req->get_param( 'session_id' ) ),
-			'page_url'   => esc_url_raw( (string) $req->get_param( 'page_url' ) ),
-			'referrer'   => esc_url_raw( (string) $req->get_param( 'referrer' ) ),
-			'target_url' => esc_url_raw( (string) $req->get_param( 'target_url' ) ),
+			'session_id' => sanitize_text_field( (string) $param( 'session_id' ) ),
+			'page_url'   => esc_url_raw( (string) $param( 'page_url' ) ),
+			'referrer'   => esc_url_raw( (string) $param( 'referrer' ) ),
+			'target_url' => esc_url_raw( (string) $param( 'target_url' ) ),
 		];
 
 		$tracker = Tracker::instance();
@@ -432,6 +505,13 @@ final class REST {
 			$write_row( [ 'by_ad', (string) $r['ad_id'], $r['title'], $imp, $clk, $ctr ] );
 		}
 
+		foreach ( $data['by_site'] as $r ) {
+			$imp = (int) $r['impressions'];
+			$clk = (int) $r['clicks'];
+			$ctr = number_format( $imp > 0 ? ( $clk / $imp ) : 0.0, 4, '.', '' );
+			$write_row( [ 'by_site', (string) $r['site_key'], $r['label'], $imp, $clk, $ctr ] );
+		}
+
 		fclose( $out );
 		exit;
 	}
@@ -483,23 +563,65 @@ final class REST {
 		return new \WP_REST_Response( [ 'ok' => true ], 200 );
 	}
 
-	public function generate_key( \WP_REST_Request $req ): \WP_REST_Response {
-		$result = Auth::instance()->generate_key(
-			(string) $req->get_param( 'label' ),
-			(string) $req->get_param( 'site_url' )
+	public function create_partner( \WP_REST_Request $req ): \WP_REST_Response {
+		$label = trim( (string) $req->get_param( 'label' ) );
+		if ( '' === $label ) {
+			return new \WP_REST_Response( [ 'error' => 'missing_label' ], 400 );
+		}
+
+		$raw_hosts = $req->get_param( 'hosts' );
+		if ( is_string( $raw_hosts ) ) {
+			$hosts = preg_split( '/[\r\n,]+/', $raw_hosts ) ?: [];
+		} elseif ( is_array( $raw_hosts ) ) {
+			$hosts = $raw_hosts;
+		} else {
+			$hosts = [];
+		}
+
+		$result = Auth::instance()->create_partner(
+			$label,
+			(string) $req->get_param( 'site_url' ),
+			$hosts,
+			(int) $req->get_param( 'rate_per_min' )
 		);
+
 		return new \WP_REST_Response(
 			[
+				'pid'  => $result['pid'],
 				'raw'  => $result['raw'],
-				'hash' => $result['hash'],
-				'note' => __( 'Copy the key now. It will not be shown again.', 'govdata-ad-services' ),
+				'note' => __( 'Copy this key now. It will not be shown again.', 'govdata-ad-services' ),
 			],
 			201
 		);
 	}
 
-	public function revoke_key( \WP_REST_Request $req ): \WP_REST_Response {
-		Auth::instance()->revoke_key( (string) $req->get_param( 'hash' ) );
+	public function rotate_partner( \WP_REST_Request $req ): \WP_REST_Response {
+		$pid     = (string) $req->get_param( 'pid' );
+		$partner = Auth::instance()->partner( $pid );
+		if ( null === $partner ) {
+			return new \WP_REST_Response( [ 'error' => 'not_found' ], 404 );
+		}
+		if ( empty( $partner['active'] ) ) {
+			return new \WP_REST_Response( [ 'error' => 'partner_revoked' ], 400 );
+		}
+
+		$result = Auth::instance()->rotate( $pid );
+		return new \WP_REST_Response(
+			[
+				'pid'  => $pid,
+				'raw'  => (string) ( $result['raw'] ?? '' ),
+				'note' => __( 'Copy this key now. It will not be shown again. The old key keeps working for 24 hours.', 'govdata-ad-services' ),
+			],
+			200
+		);
+	}
+
+	public function revoke_partner( \WP_REST_Request $req ): \WP_REST_Response {
+		$pid = (string) $req->get_param( 'pid' );
+		if ( null === Auth::instance()->partner( $pid ) ) {
+			return new \WP_REST_Response( [ 'error' => 'not_found' ], 404 );
+		}
+		Auth::instance()->revoke( $pid );
 		return new \WP_REST_Response( [ 'ok' => true ], 200 );
 	}
 
@@ -517,6 +639,7 @@ final class REST {
 	 *   by_zone: array<int,array{zone:string,label:string,impressions:int,clicks:int}>,
 	 *   by_topic: array<int,array{topic:string,label:string,impressions:int,clicks:int}>,
 	 *   by_ad: array<int,array{ad_id:int,title:string,impressions:int,clicks:int}>,
+	 *   by_site: array<int,array{site_key:string,label:string,impressions:int,clicks:int}>,
 	 *   days: int,
 	 *   advertiser_id: int
 	 * }
@@ -545,6 +668,7 @@ final class REST {
 				'by_zone'       => [],
 				'by_topic'      => [],
 				'by_ad'         => [],
+				'by_site'       => [],
 				'days'          => $days,
 				'advertiser_id' => $advertiser_id,
 			];
@@ -825,11 +949,86 @@ final class REST {
 			static fn( array $a, array $b ): int => ( $b['impressions'] <=> $a['impressions'] ) ?: ( $b['clicks'] <=> $a['clicks'] )
 		);
 
+		// 5. By site (rollup + today's live counts).
+		// phpcs:disable WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL
+		$site_rollup = $wpdb->get_results(
+			$wpdb->prepare(
+				"SELECT site_key, SUM(impressions) AS impressions, SUM(clicks) AS clicks
+				 FROM `{$stats_table}`
+				 WHERE ad_id IN ({$placeholders}) AND stat_date >= %s AND stat_date < %s
+				 GROUP BY site_key",
+				...array_merge( $ad_ids, [ $date_from, $today ] )
+			),
+			ARRAY_A
+		);
+
+		$site_imp_today = $wpdb->get_results(
+			$wpdb->prepare(
+				"SELECT site_key, COUNT(*) AS impressions
+				 FROM `{$imp_table}`
+				 WHERE ad_id IN ({$placeholders}) AND created_at BETWEEN %s AND %s
+				 GROUP BY site_key",
+				...array_merge( $ad_ids, [ $today_start, $today_end ] )
+			),
+			ARRAY_A
+		);
+
+		$site_clk_today = $wpdb->get_results(
+			$wpdb->prepare(
+				"SELECT site_key, COUNT(*) AS clicks
+				 FROM `{$clk_table}`
+				 WHERE ad_id IN ({$placeholders}) AND created_at BETWEEN %s AND %s
+				 GROUP BY site_key",
+				...array_merge( $ad_ids, [ $today_start, $today_end ] )
+			),
+			ARRAY_A
+		);
+		// phpcs:enable
+
+		$site_map = [];
+		foreach ( $site_rollup ?: [] as $r ) {
+			$sk              = (string) ( $r['site_key'] ?? '' );
+			$site_map[ $sk ] = [
+				'impressions' => (int) $r['impressions'],
+				'clicks'      => (int) $r['clicks'],
+			];
+		}
+		foreach ( $site_imp_today ?: [] as $r ) {
+			$sk = (string) ( $r['site_key'] ?? '' );
+			if ( ! isset( $site_map[ $sk ] ) ) {
+				$site_map[ $sk ] = [ 'impressions' => 0, 'clicks' => 0 ];
+			}
+			$site_map[ $sk ]['impressions'] += (int) $r['impressions'];
+		}
+		foreach ( $site_clk_today ?: [] as $r ) {
+			$sk = (string) ( $r['site_key'] ?? '' );
+			if ( ! isset( $site_map[ $sk ] ) ) {
+				$site_map[ $sk ] = [ 'impressions' => 0, 'clicks' => 0 ];
+			}
+			$site_map[ $sk ]['clicks'] += (int) $r['clicks'];
+		}
+
+		$auth    = Auth::instance();
+		$by_site = [];
+		foreach ( $site_map as $sk => $counts ) {
+			$by_site[] = [
+				'site_key'    => (string) $sk,
+				'label'       => $auth->label_for_site_key( (string) $sk ),
+				'impressions' => $counts['impressions'],
+				'clicks'      => $counts['clicks'],
+			];
+		}
+		usort(
+			$by_site,
+			static fn( array $a, array $b ): int => ( $b['impressions'] <=> $a['impressions'] ) ?: ( $b['clicks'] <=> $a['clicks'] )
+		);
+
 		return [
 			'daily'         => $daily,
 			'by_zone'       => $by_zone,
 			'by_topic'      => $by_topic,
 			'by_ad'         => $by_ad,
+			'by_site'       => $by_site,
 			'days'          => $days,
 			'advertiser_id' => $advertiser_id,
 		];
@@ -849,13 +1048,6 @@ final class REST {
 			return "'" . $value;
 		}
 		return $value;
-	}
-
-	/** Read and verify X-GovAds-Site-Key header. Returns hash or empty string. */
-	private function extract_site_key( \WP_REST_Request $req ): string {
-		$raw  = (string) $req->get_header( 'X-GovAds-Site-Key' );
-		$hash = $raw ? Auth::instance()->verify_site_key( $raw ) : false;
-		return $hash ?: '';
 	}
 
 	private function client_ip(): string {
