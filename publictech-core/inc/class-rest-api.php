@@ -980,7 +980,9 @@ final class REST_API {
 			'slug'    => get_post_field( 'post_name', $post_id ),
 			'party'   => $party_terms[0] ?? '',
 			'region'  => $region_terms[0] ?? '',
-			'riding'  => (string) ( get_post_meta( $post_id, 'pt_mp_district', true ) ?: get_post_meta( $post_id, 'riding', true ) ),
+			'riding'  => ( class_exists( Ridings::class ) && method_exists( Ridings::class, 'display_riding_name' ) )
+				? Ridings::display_riding_name( $post_id )
+				: (string) ( get_post_meta( $post_id, 'pt_mp_district', true ) ?: get_post_meta( $post_id, 'riding', true ) ),
 			'spend'   => (int) get_post_meta( $post_id, 'total_spend', true ),
 			'flags'   => (int) get_post_meta( $post_id, 'open_flags', true ),
 			'votes'   => (int) get_post_meta( $post_id, 'votes_cast', true ),

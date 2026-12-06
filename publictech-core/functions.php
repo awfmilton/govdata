@@ -42,6 +42,7 @@ require_once PUBLICTECH_CORE_DIR . 'inc/class-bills-sync.php';
 require_once PUBLICTECH_CORE_DIR . 'inc/class-bills-ai.php';
 require_once PUBLICTECH_CORE_DIR . 'inc/class-gemini.php';
 require_once PUBLICTECH_CORE_DIR . 'inc/class-public-summary.php';
+require_once PUBLICTECH_CORE_DIR . 'inc/class-summary-facts-imm.php';
 require_once PUBLICTECH_CORE_DIR . 'inc/class-site-nav.php';
 require_once PUBLICTECH_CORE_DIR . 'inc/class-site-card.php';
 require_once PUBLICTECH_CORE_DIR . 'inc/class-hansard.php';

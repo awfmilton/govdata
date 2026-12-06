@@ -52,6 +52,7 @@ final class Ridings {
 		add_filter( 'publictech_nc_page_key', [ $this, 'nc_page_key' ] );
 		add_action( 'pre_get_posts', [ $this, 'filter_directory_query' ] );
 		add_filter( 'wp_sitemaps_posts_query_args', [ $this, 'sitemap_post_status' ], 10, 2 );
+		add_filter( 'rest_post_search_query', [ $this, 'rest_search_post_status' ], 10, 2 );
 		// The vacant riding page renders the grants charts, so it needs the chart scripts (Asset_Pipeline::needs_d3()).
 		add_filter( 'publictech_force_assets', fn( $force ) => $force || $this->is_vacant_request() );
 	}
@@ -181,13 +182,19 @@ final class Ridings {
 		if ( ! $r ) {
 			return;
 		}
-		$desc = sprintf(
-			/* translators: 1: riding name, 2: province code */
-			__( '%1$s (%2$s) federal riding. This seat is currently vacant. Federal grants and contributions, foreign worker approvals and the riding\'s past members.', 'publictech-core' ),
-			(string) $r['name_en'],
-			(string) $r['province']
-		);
-		echo '<meta name="description" content="' . esc_attr( $desc ) . '">' . "\n";
+		$has_summary = class_exists( Public_Summary::class )
+			&& method_exists( Public_Summary::class, 'for_key' )
+			&& method_exists( Public_Summary::class, 'current' )
+			&& '' !== Public_Summary::current();
+		if ( ! $has_summary ) {
+			$desc = sprintf(
+				/* translators: 1: riding name, 2: province code */
+				__( '%1$s (%2$s) federal riding. This seat is currently vacant. Federal grants and contributions, foreign worker approvals and the riding\'s past members.', 'publictech-core' ),
+				(string) $r['name_en'],
+				(string) $r['province']
+			);
+			echo '<meta name="description" content="' . esc_attr( $desc ) . '">' . "\n";
+		}
 		echo '<link rel="canonical" href="' . esc_url( self::url( $code ) ) . '">' . "\n";
 	}
 
@@ -220,6 +227,11 @@ final class Ridings {
 		if ( 'member-parliament' === $post_type ) {
 			$args['post_status'] = [ 'publish', self::STATUS_FORMER ];
 		}
+		return $args;
+	}
+
+	public function rest_search_post_status( array $args, $request ): array {
+		$args['post_status'] = [ 'publish', self::STATUS_FORMER ];
 		return $args;
 	}
 
@@ -368,6 +380,112 @@ final class Ridings {
 
 	public static function is_former( int $post_id ): bool {
 		return in_array( get_post_status( $post_id ), [ self::STATUS_FORMER, 'draft' ], true );
+	}
+
+	/**
+	 * Resolve a 2013-order term segment's riding code and official name against
+	 * the Elections Canada 2013 Representation Order list.
+	 *
+	 * @param array<string|int,string> $list Map of 5-digit code => official English name.
+	 * @return array{code:string,name:string,how:string}
+	 */
+	public static function resolve_2013(
+		string $edid_code,
+		string $op_name,
+		string $post_district,
+		bool $newest_2013_term_of_person,
+		array $list
+	): array {
+		$edid_code   = trim( $edid_code );
+		$op_official = self::official_name( $op_name );
+		$op_norm     = self::normalize_person_name( $op_official );
+
+		if ( '' !== $edid_code && isset( $list[ $edid_code ] ) && '' !== $op_norm ) {
+			$list_name = (string) $list[ $edid_code ];
+			if ( self::normalize_person_name( self::official_name( $list_name ) ) === $op_norm ) {
+				return [
+					'code' => $edid_code,
+					'name' => $list_name,
+					'how'  => 'list',
+				];
+			}
+		}
+
+		if ( '' !== $op_norm ) {
+			$matches = [];
+			foreach ( $list as $lcode => $lname ) {
+				if ( self::normalize_person_name( self::official_name( (string) $lname ) ) === $op_norm ) {
+					$matches[] = [ (string) $lcode, (string) $lname ];
+				}
+			}
+			if ( 1 === count( $matches ) ) {
+				return [
+					'code' => $matches[0][0],
+					'name' => $matches[0][1],
+					'how'  => 'name',
+				];
+			}
+		}
+
+		if ( $newest_2013_term_of_person ) {
+			$dist_norm = self::normalize_person_name( self::official_name( $post_district ) );
+			if ( '' !== $dist_norm ) {
+				$matches = [];
+				foreach ( $list as $lcode => $lname ) {
+					if ( self::normalize_person_name( self::official_name( (string) $lname ) ) === $dist_norm ) {
+						$matches[] = [ (string) $lcode, (string) $lname ];
+					}
+				}
+				if ( 1 === count( $matches ) ) {
+					return [
+						'code' => $matches[0][0],
+						'name' => $matches[0][1],
+						'how'  => 'district',
+					];
+				}
+			}
+		}
+
+		return [
+			'code' => '',
+			'name' => $op_official,
+			'how'  => 'op',
+		];
+	}
+
+	/**
+	 * Riding name to display for an MP post:
+	 * published MP => current 2023 riding name_en; former MP => newest term's
+	 * riding_name; else meta pt_mp_district (then meta riding); '' when unknown.
+	 */
+	public static function display_riding_name( int $post_id ): string {
+		if ( $post_id <= 0 ) {
+			return '';
+		}
+		$self = self::instance();
+		$mkey = 'display_riding:' . $post_id;
+		if ( array_key_exists( $mkey, $self->memo ) ) {
+			return (string) $self->memo[ $mkey ];
+		}
+
+		if ( self::is_former( $post_id ) ) {
+			$terms = $self->terms_for_post( $post_id );
+			if ( ! empty( $terms[0]['riding_name'] ) ) {
+				return $self->memo[ $mkey ] = (string) $terms[0]['riding_name'];
+			}
+		} elseif ( 'publish' === get_post_status( $post_id ) ) {
+			$r = $self->riding_for_post( $post_id );
+			if ( is_array( $r ) && ! empty( $r['name_en'] ) ) {
+				return $self->memo[ $mkey ] = (string) $r['name_en'];
+			}
+		}
+
+		$meta = trim( (string) get_post_meta( $post_id, 'pt_mp_district', true ) );
+		if ( '' !== $meta ) {
+			return $self->memo[ $mkey ] = $meta;
+		}
+		$meta = trim( (string) get_post_meta( $post_id, 'riding', true ) );
+		return $self->memo[ $mkey ] = $meta;
 	}
 
 	/* ---------- instance reads ---------- */
@@ -811,30 +929,13 @@ final class Ridings {
 					continue;
 				}
 
-				if ( '' !== $code && ( self::CURRENT_ORDER !== $seg_order || ! isset( $a_codes[ $code ] ) ) ) {
-					$rkey = $code . ':' . $seg_order;
-					if ( ! isset( $ridings[ $rkey ] ) || $seg_start >= $ridings[ $rkey ]['_latest_start'] ) {
-						$ridings[ $rkey ] = [
-							'code'            => $code,
-							'rep_order'       => $seg_order,
-							'name_en'         => self::official_name( $raw_name_en ),
-							'name_fr'         => self::official_name( $raw_name_fr ),
-							'province'        => $province,
-							'population'      => null,
-							'population_year' => null,
-							'lmia_slug'       => '',
-							'stats'           => null,
-							'_latest_start'   => $seg_start,
-						];
-					}
-				}
-
 				$parsed_terms[] = [
 					'op_member_id'     => $member_id + ( $k * self::SPLIT_OFFSET ),
 					'op_politician_id' => $pol_id,
 					'code'             => $code,
 					'rep_order'        => $seg_order,
 					'raw_name_en'      => $raw_name_en,
+					'raw_name_fr'      => $raw_name_fr,
 					'province'         => $province,
 					'party'            => $party,
 					'start_date'       => $seg_start,
@@ -872,6 +973,137 @@ final class Ridings {
 				$pol_status[ $pol ]  = $st;
 			}
 		}
+
+		// Load pt_mp_district for mapped posts in one prepared query for 2013-order resolution.
+		$post_districts = [];
+		$mapped_pids    = array_values( array_unique( $pol_to_post ) );
+		if ( $mapped_pids ) {
+			$in            = implode( ',', array_fill( 0, count( $mapped_pids ), '%d' ) );
+			$district_rows = $wpdb->get_results(
+				// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare
+				$wpdb->prepare(
+					"SELECT post_id, meta_value FROM {$wpdb->postmeta} WHERE meta_key = %s AND post_id IN ({$in})",
+					'pt_mp_district',
+					...$mapped_pids
+				),
+				ARRAY_A
+			);
+			foreach ( is_array( $district_rows ) ? $district_rows : [] as $dr ) {
+				$val = trim( (string) $dr['meta_value'] );
+				$pid = (int) $dr['post_id'];
+				if ( '' !== $val && ! isset( $post_districts[ $pid ] ) ) {
+					$post_districts[ $pid ] = $val;
+				}
+			}
+		}
+
+		// Load Elections Canada 2013 Representation Order list once (if present).
+		$list_2013 = [];
+		$ro_file   = ( defined( 'PUBLICTECH_CORE_DIR' ) ? PUBLICTECH_CORE_DIR : dirname( __DIR__ ) . '/' ) . 'data/fed-2013-ro.php';
+		if ( file_exists( $ro_file ) ) {
+			$loaded = require $ro_file;
+			if ( is_array( $loaded ) ) {
+				$list_2013 = $loaded;
+			}
+		}
+
+		// Identify each politician's newest 2013-order segment.
+		$newest_2013_idx = [];
+		if ( $list_2013 ) {
+			foreach ( $parsed_terms as $idx => $pt ) {
+				if ( 2013 !== (int) $pt['rep_order'] ) {
+					continue;
+				}
+				$pol = (int) $pt['op_politician_id'];
+				if ( $pol <= 0 ) {
+					continue;
+				}
+				if ( ! isset( $newest_2013_idx[ $pol ] ) ) {
+					$newest_2013_idx[ $pol ] = $idx;
+					continue;
+				}
+				$cur = $parsed_terms[ $newest_2013_idx[ $pol ] ];
+				$cmp = strcmp( (string) $pt['start_date'], (string) $cur['start_date'] );
+				if ( $cmp > 0 ) {
+					$newest_2013_idx[ $pol ] = $idx;
+				} elseif ( 0 === $cmp ) {
+					$pt_end  = null === $pt['end_date'] ? '9999-99-99' : (string) $pt['end_date'];
+					$cur_end = null === $cur['end_date'] ? '9999-99-99' : (string) $cur['end_date'];
+					if ( $pt_end > $cur_end || ( $pt_end === $cur_end && (int) $pt['op_member_id'] > (int) $cur['op_member_id'] ) ) {
+						$newest_2013_idx[ $pol ] = $idx;
+					}
+				}
+			}
+		}
+
+		$names_2013 = [
+			'list'     => 0,
+			'name'     => 0,
+			'district' => 0,
+			'op'       => 0,
+		];
+
+		foreach ( $parsed_terms as $idx => &$pt ) {
+			$seg_order = (int) $pt['rep_order'];
+			if ( 2013 === $seg_order && $list_2013 ) {
+				$pol_id        = (int) $pt['op_politician_id'];
+				$mp_post_id    = (int) ( $pol_to_post[ $pol_id ] ?? 0 );
+				$post_district = $mp_post_id > 0 ? (string) ( $post_districts[ $mp_post_id ] ?? '' ) : '';
+				$is_newest     = ( $pol_id > 0 && isset( $newest_2013_idx[ $pol_id ] ) && $newest_2013_idx[ $pol_id ] === $idx );
+
+				$res                    = self::resolve_2013( (string) $pt['code'], (string) $pt['raw_name_en'], $post_district, $is_newest, $list_2013 );
+				$pt['code']             = $res['code'];
+				$pt['resolved_name_en'] = $res['name'];
+				++$names_2013[ $res['how'] ];
+
+				if ( '' !== $res['code'] ) {
+					$rkey    = $res['code'] . ':2013';
+					$name_fr = 'district' !== $res['how'] ? self::official_name( (string) $pt['raw_name_fr'] ) : '';
+					if ( ! isset( $ridings[ $rkey ] ) ) {
+						$ridings[ $rkey ] = [
+							'code'            => $res['code'],
+							'rep_order'       => 2013,
+							'name_en'         => $res['name'],
+							'name_fr'         => $name_fr,
+							'province'        => (string) $pt['province'],
+							'population'      => null,
+							'population_year' => null,
+							'lmia_slug'       => '',
+							'stats'           => null,
+							'_latest_start'   => (string) $pt['start_date'],
+						];
+					} else {
+						$ridings[ $rkey ]['name_en'] = $res['name'];
+						if ( '' !== $name_fr && ( '' === $ridings[ $rkey ]['name_fr'] || (string) $pt['start_date'] >= $ridings[ $rkey ]['_latest_start'] ) ) {
+							$ridings[ $rkey ]['name_fr'] = $name_fr;
+						}
+						if ( (string) $pt['start_date'] >= $ridings[ $rkey ]['_latest_start'] ) {
+							$ridings[ $rkey ]['_latest_start'] = (string) $pt['start_date'];
+						}
+					}
+				}
+			} else {
+				$seg_code = (string) $pt['code'];
+				if ( '' !== $seg_code && ( self::CURRENT_ORDER !== $seg_order || ! isset( $a_codes[ $seg_code ] ) ) ) {
+					$rkey = $seg_code . ':' . $seg_order;
+					if ( ! isset( $ridings[ $rkey ] ) || (string) $pt['start_date'] >= $ridings[ $rkey ]['_latest_start'] ) {
+						$ridings[ $rkey ] = [
+							'code'            => $seg_code,
+							'rep_order'       => $seg_order,
+							'name_en'         => self::official_name( (string) $pt['raw_name_en'] ),
+							'name_fr'         => self::official_name( (string) $pt['raw_name_fr'] ),
+							'province'        => (string) $pt['province'],
+							'population'      => null,
+							'population_year' => null,
+							'lmia_slug'       => '',
+							'stats'           => null,
+							'_latest_start'   => (string) $pt['start_date'],
+						];
+					}
+				}
+			}
+		}
+		unset( $pt );
 
 		// Assemble stats JSON for 2023 ridings.
 		foreach ( $ridings as $rkey => &$r ) {
@@ -939,7 +1171,9 @@ final class Ridings {
 			$rkey       = '' !== $code ? ( $code . ':' . $order ) : '';
 			$riding_id  = '' !== $rkey ? (int) ( $riding_id_map[ $rkey ] ?? 0 ) : 0;
 
-			if ( self::CURRENT_ORDER === $order && '' !== $rkey && isset( $ridings[ $rkey ] ) ) {
+			if ( isset( $pt['resolved_name_en'] ) ) {
+				$riding_name = (string) $pt['resolved_name_en'];
+			} elseif ( self::CURRENT_ORDER === $order && '' !== $rkey && isset( $ridings[ $rkey ] ) ) {
 				$riding_name = (string) $ridings[ $rkey ]['name_en'];
 			} else {
 				$riding_name = self::official_name( (string) $pt['raw_name_en'] );
@@ -1073,6 +1307,7 @@ final class Ridings {
 			'terms'            => count( $parsed_terms ),
 			'terms_linked'     => $terms_linked,
 			'terms_sitting'    => $terms_sitting,
+			'names_2013'       => $names_2013,
 			'vacant'           => $vacant,
 			'synced_at'        => $synced_at,
 		];
@@ -1252,6 +1487,18 @@ final class Ridings {
 			(int) $res['terms_linked'],
 			(int) $res['terms_sitting']
 		) );
+
+		if ( isset( $res['names_2013'] ) && is_array( $res['names_2013'] ) ) {
+			$n2013 = $res['names_2013'];
+			\WP_CLI::log( sprintf(
+				'%s2013 names: list=%d | name=%d | district=%d | op=%d',
+				$prefix,
+				(int) ( $n2013['list'] ?? 0 ),
+				(int) ( $n2013['name'] ?? 0 ),
+				(int) ( $n2013['district'] ?? 0 ),
+				(int) ( $n2013['op'] ?? 0 )
+			) );
+		}
 
 		$vacant = (array) ( $res['vacant'] ?? [] );
 		\WP_CLI::log( sprintf( '%sVacant 2023 ridings: %d', $prefix, count( $vacant ) ) );

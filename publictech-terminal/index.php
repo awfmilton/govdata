@@ -20,7 +20,9 @@ get_header();
 				$pt_post_type = (string) get_post_type( $pt_post_id );
 
 				if ( 'member-parliament' === $pt_post_type ) {
-					$pt_riding_name = (string) get_post_meta( $pt_post_id, 'pt_mp_district', true );
+					$pt_riding_name = ( class_exists( \PublicTech\Core\Ridings::class ) && method_exists( \PublicTech\Core\Ridings::class, 'display_riding_name' ) )
+						? \PublicTech\Core\Ridings::display_riding_name( $pt_post_id )
+						: (string) ( get_post_meta( $pt_post_id, 'pt_mp_district', true ) ?: get_post_meta( $pt_post_id, 'riding', true ) );
 					$pt_is_former   = class_exists( \PublicTech\Core\Ridings::class ) ? \PublicTech\Core\Ridings::is_former( $pt_post_id ) : false;
 					if ( '' !== $pt_riding_name ) {
 						$pt_type_label = $pt_is_former

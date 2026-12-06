@@ -43,7 +43,10 @@ $pt_keywords   = array_values( array_filter(
 ) );
 $pt_first_year = (int) ( $pt_totals['first_year'] ?? 0 );
 $pt_last_year  = (int) ( $pt_totals['last_year'] ?? 0 );
-$pt_span       = $pt_first_year && $pt_last_year ? ( $pt_first_year . '–' . $pt_last_year ) : __( 'all years', 'publictech-terminal' );
+$pt_span       = $pt_first_year && $pt_last_year
+	/* translators: 1: first year, 2: last year */
+	? sprintf( __( '%1$d to %2$d', 'publictech-terminal' ), $pt_first_year, $pt_last_year )
+	: __( 'all years', 'publictech-terminal' );
 
 // Year rows for the chart: [year, party, $millions].
 $pt_year_js = [];
@@ -67,7 +70,7 @@ foreach ( $pt_keywords as $row ) {
 		<div class="hd">
 			<h3>◇ <?php
 				/* translators: %s: riding name */
-				printf( esc_html__( 'Federal Grants &amp; Contributions — %s', 'publictech-terminal' ), esc_html( $pt_riding_label ) );
+				printf( esc_html__( 'Federal Grants &amp; Contributions: %s', 'publictech-terminal' ), esc_html( $pt_riding_label ) );
 			?></h3>
 			<span class="meta">CACHE · pt-cache-02</span>
 		</div>
@@ -76,7 +79,7 @@ foreach ( $pt_keywords as $row ) {
 			printf(
 				/* translators: 1: "Postal Code Federal Riding File" glossary term (linked), 2: year span */
 				esc_html__( 'Grant and contribution agreements attributed to this riding via the %1$s. Covers %2$s agreement years.', 'publictech-terminal' ),
-				'<span class="pt-tip-ink" data-pt-tip-title="' . esc_attr__( 'Postal Code Federal Riding File', 'publictech-terminal' ) . '" data-pt-tip="' . esc_attr__( "Statistics Canada's file mapping every postal code to a federal electoral district — it lets each agreement be attributed to the riding where the money actually landed.", 'publictech-terminal' ) . '">' . esc_html__( 'Postal Code Federal Riding File', 'publictech-terminal' ) . '</span>',
+				'<span class="pt-tip-ink" data-pt-tip-title="' . esc_attr__( 'Postal Code Federal Riding File', 'publictech-terminal' ) . '" data-pt-tip="' . esc_attr__( "Statistics Canada's file mapping every postal code to a federal electoral district. It lets each agreement be attributed to the riding where the money actually landed.", 'publictech-terminal' ) . '">' . esc_html__( 'Postal Code Federal Riding File', 'publictech-terminal' ) . '</span>',
 				esc_html( $pt_span )
 			);
 			?>
@@ -104,14 +107,14 @@ foreach ( $pt_keywords as $row ) {
 			data-pt-tip-title="<?php esc_attr_e( 'Peak year', 'publictech-terminal' ); ?>"
 			data-pt-tip="<?php esc_attr_e( 'The single agreement-start year with the highest total funding for this riding.', 'publictech-terminal' ); ?>">
 			<div class="lab"><?php esc_html_e( 'Peak Year', 'publictech-terminal' ); ?></div>
-			<div class="val"><?php echo esc_html( (int) ( $pt_totals['peak_year'] ?? 0 ) ?: '—' ); ?></div>
+			<div class="val"><?php echo esc_html( (int) ( $pt_totals['peak_year'] ?? 0 ) ?: '-' ); ?></div>
 			<div class="delta pos"><?php echo esc_html( \PublicTech\Core\pt_format_money_short( (float) ( $pt_totals['peak_year_total'] ?? 0 ) ) ); ?></div>
 		</div>
 		<div class="kpi pt-tip"
 			data-pt-tip-title="<?php esc_attr_e( 'Top recipient category', 'publictech-terminal' ); ?>"
-			data-pt-tip="<?php esc_attr_e( 'The recipient type — business, non-profit, municipality, and so on — that received the largest share of funding.', 'publictech-terminal' ); ?>">
+			data-pt-tip="<?php esc_attr_e( 'The recipient type (business, non-profit, municipality and so on) that received the largest share of funding.', 'publictech-terminal' ); ?>">
 			<div class="lab"><?php esc_html_e( 'Top Recipient Category', 'publictech-terminal' ); ?></div>
-			<div class="val" style="font-size:14px;margin-top:12px;letter-spacing:0"><?php echo esc_html( (string) ( $pt_totals['top_recipient_type'] ?: '—' ) ); ?></div>
+			<div class="val" style="font-size:14px;margin-top:12px;letter-spacing:0"><?php echo esc_html( (string) ( $pt_totals['top_recipient_type'] ?: '-' ) ); ?></div>
 		</div>
 	</div>
 
@@ -155,7 +158,7 @@ foreach ( $pt_keywords as $row ) {
 			<h3>◇ <?php esc_html_e( 'Spending by Tracked Keyword', 'publictech-terminal' ); ?></h3>
 			<span class="meta pt-tip-ink"
 				data-pt-tip-title="<?php esc_attr_e( 'Scrutiny keywords', 'publictech-terminal' ); ?>"
-				data-pt-tip="<?php esc_attr_e( 'A fixed watch-list of high-scrutiny terms — consulting, travel, sole-source and the like — scanned across recipient names, titles, programs and descriptions to surface spending worth a closer look.', 'publictech-terminal' ); ?>"><?php esc_html_e( 'SCRUTINY KEYWORDS · recipient / title / program / description', 'publictech-terminal' ); ?></span>
+				data-pt-tip="<?php esc_attr_e( 'A fixed watch-list of high-scrutiny terms (consulting, travel, sole-source and the like) scanned across recipient names, titles, programs and descriptions to surface spending worth a closer look.', 'publictech-terminal' ); ?>"><?php esc_html_e( 'SCRUTINY KEYWORDS · recipient / title / program / description', 'publictech-terminal' ); ?></span>
 		</div>
 		<div class="bd">
 			<?php if ( $pt_kw_js ) : ?>
