@@ -61,3 +61,8 @@
 .pt-lmia-reg { margin: 3px 0 0 12px; font-size: 11px; line-height: 1.5; }
 .pt-lmia-reasons li { margin-bottom: 6px; }
 .pt-lmia-reasons { list-style: none; padding-left: 0; }
+
+/* Shown instead of the map when the browser has no WebGL2. */
+.pt-lmia-nomap { display: flex; flex-direction: column; justify-content: center; height: 100%; min-height: 220px; padding: 24px; color: var(--ink2, #c9d1d9); font-size: 14px; line-height: 1.5; }
+.pt-lmia-nomap strong { color: var(--ink, #e6edf3); font-size: 15px; }
+.pt-lmia-nomap p { margin: 8px 0 0; max-width: 60ch; }

@@ -313,9 +313,23 @@
 			$('ptLmiaLegend').innerHTML = legendHtml();
 		}
 
+		// The map library needs WebGL2. Without it (remote desktop sessions, hardware acceleration off, some older
+		// graphics drivers) it fails silently and leaves an empty box, so say what happened instead.
+		function noMap() {
+			wrap.innerHTML = '<div class="pt-lmia-nomap" role="status"><strong>The map could not start in this browser.</strong>'
+				+ '<p>It needs WebGL, which is turned off or not available here. This often happens over remote desktop, '
+				+ 'or when the browser\'s hardware acceleration setting is off. Turning that setting on, or opening the page in '
+				+ 'another browser or device, usually fixes it.</p><p>The riding table and charts below show the same numbers.</p></div>';
+			fetchRidings();
+		}
+		var gl2 = false;
+		try { gl2 = !!document.createElement('canvas').getContext('webgl2'); } catch (e) { gl2 = false; }
+		if (!gl2) { noMap(); return; }
 		var fit = window.innerWidth < 700 ? [[-128, 41.6], [-56, 62]] : [[-134, 41.6], [-53, 63]];
-		map = new maplibregl.Map({ container: wrap, style: style(), bounds: fit, fitBoundsOptions: { padding: 12 }, maxBounds: [[-175, 30], [-30, 85]], attributionControl: { compact: true },
-			cooperativeGestures: window.innerWidth < 700, dragRotate: false, pitchWithRotate: false });
+		try {
+			map = new maplibregl.Map({ container: wrap, style: style(), bounds: fit, fitBoundsOptions: { padding: 12 }, maxBounds: [[-175, 30], [-30, 85]], attributionControl: { compact: true },
+				cooperativeGestures: window.innerWidth < 700, dragRotate: false, pitchWithRotate: false });
+		} catch (e) { noMap(); return; }
 		map.touchZoomRotate.disableRotation();
 		map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-left');
 		map.on('load', function () { fetchRidings(); });
