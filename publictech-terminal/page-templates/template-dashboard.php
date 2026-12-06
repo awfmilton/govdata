@@ -35,12 +35,10 @@ if ( false === $pt_total ) {
 	$pt_total = is_object( $counts ) ? (int) ( $counts->publish ?? 0 ) : 0;
 	wp_cache_set( 'pt_count_mp', $pt_total, 'publictech', 300 );
 }
-$pt_flags = wp_cache_get( 'pt_count_flags', 'publictech' );
-if ( false === $pt_flags ) {
-	$counts   = wp_count_posts( 'audit-flag' );
-	$pt_flags = is_object( $counts ) ? (int) ( $counts->publish ?? 0 ) : 0;
-	wp_cache_set( 'pt_count_flags', $pt_flags, 'publictech', 300 );
-}
+// Open flags tile: two numbers, never added together. Human-filed data-quality flags (/flags/) and the
+// computer's statistical anomalies in the grants data (/anomalies/), which are not evidence of wrongdoing.
+$pt_flags = \PublicTech\Core\CPT::open_flag_count();
+$pt_anoms = class_exists( '\\PublicTech\\Core\\Anomalies' ) ? (int) ( \PublicTech\Core\Anomalies::open_counts()['total'] ?? 0 ) : 0;
 
 // Dashboard aggregate stats (cached 15 min; returns empty payload on DB error).
 $pt_dash = class_exists( '\\PublicTech\\Core\\Dashboard_Stats' )
@@ -78,9 +76,17 @@ get_header(); ?>
 				</div>
 				<div class="hero-stats">
 					<div class="hero-stat"><div class="lab"><?php esc_html_e( 'Members', 'publictech-terminal' ); ?></div><div class="val"><?php echo esc_html( number_format_i18n( $pt_total ) ); ?></div></div>
-					<div class="hero-stat pt-tip"
+					<div class="hero-stat pt-tip pt-flag-tile"
 						data-pt-tip-title="<?php esc_attr_e( 'Open flags', 'publictech-terminal' ); ?>"
-						data-pt-tip="<?php esc_attr_e( 'Audit flags raised by the community on specific transactions that are still open for review.', 'publictech-terminal' ); ?>"><div class="lab"><?php esc_html_e( 'Open Flags', 'publictech-terminal' ); ?></div><div class="val"><?php echo esc_html( number_format_i18n( $pt_flags ) ); ?></div></div>
+						data-pt-tip="<?php echo esc_attr( sprintf(
+							/* translators: 1: open human-filed flags, 2: open statistical anomalies */
+							__( '%1$s data-quality flags filed by people and still open. Separately, %2$s statistical anomalies the computer found in the grants data: patterns worth a look, not evidence of wrongdoing.', 'publictech-terminal' ),
+							number_format_i18n( $pt_flags ),
+							number_format_i18n( $pt_anoms )
+						) ); ?>"><div class="lab"><?php esc_html_e( 'Open Flags', 'publictech-terminal' ); ?></div><div class="val"><a style="color:inherit;text-decoration:none" href="<?php echo esc_url( (string) get_post_type_archive_link( 'audit-flag' ) ); ?>"><?php echo esc_html( number_format_i18n( $pt_flags ) ); ?></a></div><div class="delta"><a style="color:inherit" href="<?php echo esc_url( home_url( '/anomalies/' ) ); ?>"><?php
+							/* translators: %s: number of open statistical anomalies */
+							echo esc_html( sprintf( _n( '+ %s statistical anomaly', '+ %s statistical anomalies', $pt_anoms, 'publictech-terminal' ), number_format_i18n( $pt_anoms ) ) );
+						?></a></div></div>
 					<div class="hero-stat pt-tip"
 						data-pt-tip-title="<?php esc_attr_e( 'Data schemas', 'publictech-terminal' ); ?>"
 						data-pt-tip="<?php esc_attr_e( 'Connected audit-data clusters you can query at your current tier — finance, grants, contracts and registry.', 'publictech-terminal' ); ?>"><div class="lab"><?php esc_html_e( 'Schemas', 'publictech-terminal' ); ?></div><div class="val"><?php echo esc_html( count( $pt_health ) ); ?></div></div>
@@ -190,7 +196,8 @@ get_header(); ?>
 							$activity = array_map( static function ( \WP_Post $p ): array {
 								return [
 									'title'     => $p->post_title,
-									'schema'    => (string) get_post_meta( $p->ID, 'schema', true ),
+									'schema'    => (string) ( get_post_meta( $p->ID, 'dataset', true ) ?: get_post_meta( $p->ID, 'schema', true ) ),
+									'url'       => 'publish' === $p->post_status ? (string) get_permalink( $p ) : '',
 									'timestamp' => (int) get_post_time( 'U', true, $p ),
 								];
 							}, $_posts );
@@ -201,7 +208,7 @@ get_header(); ?>
 								<div class="activity-row">
 									<div class="ic warn">!</div>
 									<div class="body">
-										<b><?php echo esc_html( $flag['title'] ); ?></b>
+										<b><?php if ( ! empty( $flag['url'] ) ) : ?><a href="<?php echo esc_url( $flag['url'] ); ?>"><?php echo esc_html( $flag['title'] ); ?></a><?php else : ?><?php echo esc_html( $flag['title'] ); ?><?php endif; ?></b>
 										<div class="meta"><?php echo esc_html( $flag['schema'] ); ?></div>
 									</div>
 									<div class="when"><?php echo esc_html( human_time_diff( $flag['timestamp'], time() ) ); ?></div>

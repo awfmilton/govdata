@@ -1,0 +1,71 @@
+/* Audit flags (/flags/, /flag/<slug>/) and statistical anomalies (/anomalies/). Uses the theme's colour tokens,
+   so light and dark modes follow terminal.css. */
+.pt-flags{max-width:1100px;margin:0 auto;padding:18px 16px 40px}
+.pt-flags h1{margin:0 0 6px;font-size:24px;line-height:1.25;color:var(--ink-0)}
+.pt-flags .pt-flags-lede{font-size:14px;line-height:1.6;color:var(--ink-1);max-width:760px;margin:0 0 14px}
+.pt-flags .panel{margin-bottom:14px}
+.pt-flags .panel .bd{padding:14px}
+.pt-flags-note{font-size:13px;line-height:1.6;color:var(--ink-1)}
+.pt-flags-note p{margin:0 0 8px}
+.pt-flags-split{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:0 0 14px}
+.pt-flags-split a{display:block;text-decoration:none;color:inherit;background:var(--bg-2);border:1px solid var(--line);border-radius:4px;padding:14px}
+.pt-flags-split a:hover,.pt-flags-split a:focus-visible{border-color:var(--accent)}
+.pt-flags-split a[aria-current="page"]{border-color:var(--accent);background:var(--accent-soft)}
+.pt-flags-split .lab{font-size:10px;text-transform:uppercase;letter-spacing:0.14em;color:var(--ink-2)}
+.pt-flags-split .val{font-family:"JetBrains Mono",monospace;font-size:24px;color:var(--ink-0);margin-top:4px}
+.pt-flags-split .sub{font-size:12px;color:var(--ink-1);margin-top:4px;line-height:1.45}
+
+.pt-flag-badge{display:inline-block;font-family:"JetBrains Mono",monospace;font-size:10px;text-transform:uppercase;letter-spacing:0.12em;padding:2px 6px;border:1px solid var(--line-2);border-radius:3px;color:var(--ink-1);vertical-align:middle}
+.pt-flag-badge.human{color:var(--accent);border-color:var(--accent)}
+.pt-flag-badge.machine{color:var(--warn);border-color:var(--warn)}
+.pt-flag-badge.resolved{color:var(--pos);border-color:var(--pos)}
+
+.pt-flag-list{list-style:none;margin:0;padding:0}
+.pt-flag-item{border-bottom:1px solid var(--line);padding:12px 0}
+.pt-flag-item:last-child{border-bottom:0}
+.pt-flag-item h2{font-size:15px;line-height:1.4;margin:0 0 4px;font-weight:600}
+.pt-flag-item h2 a{color:var(--ink-0);text-decoration:none}
+.pt-flag-item h2 a:hover,.pt-flag-item h2 a:focus-visible{color:var(--accent);text-decoration:underline}
+.pt-flag-meta{font-family:"JetBrains Mono",monospace;font-size:11px;color:var(--ink-2);line-height:1.5;overflow-wrap:anywhere}
+.pt-flag-excerpt{font-size:13px;line-height:1.55;color:var(--ink-1);margin:6px 0 0}
+
+.pt-flag-facts{display:grid;grid-template-columns:max-content 1fr;gap:6px 14px;font-size:13px;margin:0}
+.pt-flag-facts dt{color:var(--ink-2);font-size:11px;text-transform:uppercase;letter-spacing:0.1em;padding-top:2px}
+.pt-flag-facts dd{margin:0;color:var(--ink-0);overflow-wrap:anywhere}
+.pt-flag-body{font-size:14px;line-height:1.65;color:var(--ink-0)}
+.pt-flag-body ul,.pt-flag-body ol{padding-left:20px}
+.pt-flag-body a,.pt-flag-facts a,.pt-flags-note a,.pt-flag-excerpt a{color:var(--accent)}
+
+.pt-anom-filter{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 12px;font-size:13px}
+.pt-anom-filter select{max-width:100%;background:var(--bg-2);color:var(--ink-0);border:1px solid var(--line-2);border-radius:3px;padding:6px 8px;font:inherit}
+.pt-anom-filter button{background:var(--accent);color:#fff;border:0;border-radius:3px;padding:7px 12px;font:inherit;cursor:pointer}
+.pt-anom-dept h2{font-size:16px;margin:0}
+.pt-anom-row{border-top:1px solid var(--line);padding:12px 0}
+.pt-anom-row:first-child{border-top:0;padding-top:0}
+.pt-anom-row h3{font-size:14px;margin:0 0 4px;color:var(--ink-0);font-weight:600}
+.pt-anom-row p{font-size:13px;line-height:1.55;color:var(--ink-1);margin:4px 0}
+.pt-anom-stats{font-family:"JetBrains Mono",monospace;font-size:11px;color:var(--ink-2)}
+
+/* First-digit and month bars: observed (filled) against expected (outline). */
+.pt-anom-bars{display:grid;gap:4px;align-items:end;height:84px;margin:8px 0 2px;max-width:460px}
+.pt-anom-bars.d9{grid-template-columns:repeat(9,1fr)}
+.pt-anom-bars.m12{grid-template-columns:repeat(12,1fr)}
+.pt-anom-bar{position:relative;height:100%;display:flex;align-items:flex-end;justify-content:center}
+.pt-anom-bar .o{width:70%;background:var(--warn);border-radius:2px 2px 0 0;min-height:1px}
+.pt-anom-bar .e{position:absolute;left:8%;right:8%;border-top:2px dashed var(--ink-1)}
+.pt-anom-axis{display:grid;gap:4px;max-width:460px;font-family:"JetBrains Mono",monospace;font-size:10px;color:var(--ink-2);text-align:center}
+.pt-anom-axis.d9{grid-template-columns:repeat(9,1fr)}
+.pt-anom-axis.m12{grid-template-columns:repeat(12,1fr)}
+.pt-anom-key{font-size:11px;color:var(--ink-2);margin:4px 0 0}
+.pt-anom-key .k-o{display:inline-block;width:10px;height:10px;background:var(--warn);vertical-align:-1px;margin-right:4px}
+.pt-anom-key .k-e{display:inline-block;width:12px;border-top:2px dashed var(--ink-1);vertical-align:3px;margin:0 4px 0 10px}
+
+@media (max-width:700px){
+  .pt-flags-split{grid-template-columns:1fr}
+  .pt-flag-facts{grid-template-columns:1fr}
+  .pt-flag-facts dt{padding-top:6px}
+  .pt-flags h1{font-size:21px}
+}
+.pt-anom-years{border-top:1px solid var(--line);margin-top:4px;padding-top:10px}
+.pt-anom-years summary{cursor:pointer;font-size:13px;color:var(--accent)}
+.pt-anom-years[open] summary{margin-bottom:10px}

@@ -3,7 +3,9 @@
  * Custom post types and taxonomies.
  *
  *  - member-parliament : one row per MP, indexed by FacetWP.
- *  - audit-flag        : community-filed flags on transactions.
+ *  - audit-flag        : human-filed data-quality flags. A flag points at one record (txn_id + schema) or, for a
+ *                        problem in a whole file, at the dataset (dataset, publisher, source_url, resource).
+ *                        Listed at /flags/; flag_state "resolved" takes it out of the open count.
  *  - forum-thread      : forum threads (acts as bbPress fallback if no forum plugin).
  *  - pt_workspace      : saved analysis workspaces.
  *  - user-chart        : user-authored Billboard.js chart definitions.
@@ -21,6 +23,47 @@ final class CPT {
 
 	private function __construct() {
 		add_action( 'init', [ $this, 'register' ] );
+		add_action( 'save_post_audit-flag', [ self::class, 'flush_flag_counts' ] );
+		add_action( 'pre_get_posts', [ $this, 'flag_archive_query' ] );
+	}
+
+	/** Open human-filed flags: published audit-flag posts not marked resolved. Cached five minutes. */
+	public static function open_flag_count(): int {
+		$n = wp_cache_get( 'pt_count_flags', 'publictech' );
+		if ( false === $n ) {
+			$n = get_transient( 'pt_count_flags' );
+		}
+		if ( false === $n ) {
+			$q = new \WP_Query( [
+				'post_type'      => 'audit-flag',
+				'post_status'    => 'publish',
+				'fields'         => 'ids',
+				'posts_per_page' => 1,
+				'meta_query'     => [
+					'relation' => 'OR',
+					[ 'key' => 'flag_state', 'compare' => 'NOT EXISTS' ],
+					[ 'key' => 'flag_state', 'value' => 'resolved', 'compare' => '!=' ],
+				],
+			] );
+			$n = (int) $q->found_posts;
+			set_transient( 'pt_count_flags', $n, 5 * MINUTE_IN_SECONDS );
+		}
+		wp_cache_set( 'pt_count_flags', (int) $n, 'publictech', 5 * MINUTE_IN_SECONDS );
+		return (int) $n;
+	}
+
+	public static function flush_flag_counts(): void {
+		wp_cache_delete( 'pt_count_flags', 'publictech' );
+		delete_transient( 'pt_count_flags' );
+		delete_transient( 'pt_activity_feed' );
+	}
+
+	/** /flags/ lists every flag on one page, in the order filed. */
+	public function flag_archive_query( \WP_Query $q ): void {
+		if ( ! is_admin() && $q->is_main_query() && $q->is_post_type_archive( 'audit-flag' ) ) {
+			$q->set( 'posts_per_page', 100 );
+			$q->set( 'orderby', [ 'ID' => 'ASC' ] );
+		}
 	}
 
 	public function register(): void {
@@ -46,9 +89,24 @@ final class CPT {
 			'public'       => true,
 			'show_in_rest' => true,
 			'menu_icon'    => 'dashicons-flag',
-			'supports'     => [ 'title', 'editor', 'author', 'custom-fields' ],
+			'supports'     => [ 'title', 'editor', 'author', 'custom-fields', 'excerpt' ],
+			'has_archive'  => 'flags',
 			'rewrite'      => [ 'slug' => 'flag', 'with_front' => false ],
 		] );
+
+		// Flag fields. txn_id + schema point at one record; dataset, publisher, source_url and resource point at a
+		// whole published file when the problem is in the file itself. flag_state: open (default) or resolved.
+		foreach ( [ 'txn_id', 'schema', 'dataset', 'publisher', 'source_url', 'resource', 'flag_state', 'filed_by' ] as $key ) {
+			register_post_meta( 'audit-flag', $key, [
+				'single'            => true,
+				'type'              => 'string',
+				'show_in_rest'      => true,
+				'sanitize_callback' => 'source_url' === $key ? 'esc_url_raw' : 'sanitize_text_field',
+				'auth_callback'     => static function ( $allowed, $meta_key, $post_id ) {
+					return current_user_can( 'edit_post', $post_id );
+				},
+			] );
+		}
 
 		register_post_type( 'forum-thread', [
 			'labels'       => [ 'name' => __( 'Forum Threads', 'publictech-core' ), 'singular_name' => __( 'Thread', 'publictech-core' ) ],

@@ -37,9 +37,9 @@ Several backend engines exist in `publictech-core` that are not yet wired to RES
 - [ ] **Saved Query Daily Email Alerts (`class-alerts.php`):**
   - Currently `Alerts::run_daily()` reads `pt_saved_alerts` user-meta, which is never written anywhere in the codebase (`class-rest-api.php` writes to `pt_saved_queries`).
   - Add `POST /wp-json/publictech/v1/alerts` and `DELETE /wp-json/publictech/v1/alerts/{id}` endpoints, plus an "Enable Daily Email Alert" toggle on saved queries in `template-profile.php` and `template-data-explorer.php`.
-- [ ] **Surface Spending Anomaly Flags (`class-anomalies.php`):**
-  - `Anomalies::flags_for()` computes Benford's Law first-digit chi-square deviations and fiscal-year-end (March) spending spikes into `wp_options`, but is never called in templates or REST responses.
-  - Surface anomaly badges on `single-member-parliament.php`, `template-riding-report.php`, and `/wp-json/publictech/v1/mp/{id}/spend`.
+- [x] **Surface Spending Anomaly Flags (`class-anomalies.php`):** done 2026-12-06.
+  - `Anomalies` runs weekly (WP-Cron, one fiscal year per step) and on demand (`wp govdata-anomalies run`) on the grants data (`master_table`, OGL), per department and fiscal year: Benford first digits (MAD over 0.015 and chi-square) and March peaks (binomial), Benjamini-Hochberg at q = 0.01. Results in `{prefix}pt_anomalies`, not `wp_options`.
+  - Listed at `/anomalies/` (page template `template-anomalies.php`), apart from the human-filed audit flags at `/flags/`; the home "Open Flags" tile shows both numbers. Never run on non-commercial data (House of Commons expenses), so no MP or riding badges.
 - [ ] **Forum Category Filtering & Gallery Fork Error Handling:**
   - Wire the static category filter pills in `page-templates/template-forum.php:46-49` to filter threads by category slug.
   - Add `.catch()` error handling and login redirect to the chart "Fork" button in `page-templates/template-chart-gallery.php:153-167`.
