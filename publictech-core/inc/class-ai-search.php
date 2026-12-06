@@ -558,7 +558,7 @@ final class AI_Search {
 		$out['trial']     = 'trial' === $tier ? $this->trial_info( $uid, $after[2] ) : null;
 		$out['ms']        = (int) round( ( microtime( true ) - $t0 ) * 1000 );
 		if ( 'sql' === $plan['action'] && ! empty( $out['rows'] ) && empty( $out['withheld'] ) ) {
-			$out['query_id'] = self::remember_answer( $uid, $out );
+			$out['query_id'] = self::remember_answer( $uid, $out, [ 'question' => $question ] );
 		}
 		if ( $qc_on && 'sql' === $plan['action'] && empty( $out['withheld'] ) && empty( $out['error'] ) && ! $has_pii ) {
 			if ( ! $ai_embedded ) {
@@ -708,7 +708,7 @@ final class AI_Search {
 		$out['trial']     = 'trial' === $tier ? $this->trial_info( $uid, $after[2] ) : null;
 		$out['ms']        = (int) round( ( microtime( true ) - $t0 ) * 1000 );
 		if ( ! empty( $out['rows'] ) ) {
-			$out['query_id'] = self::remember_answer( $uid, $out );
+			$out['query_id'] = self::remember_answer( $uid, $out, [ 'question' => $log_q, 'refs' => (array) ( $entry['refs'] ?? [] ) ] );
 		}
 		return new \WP_REST_Response( $out );
 	}
@@ -717,7 +717,7 @@ final class AI_Search {
 	 * Keep an answer's rows on the server so the chart builder can chart it (/chart-builder/?fromAI=<query_id>).
 	 * The id is random and signed, so it cannot be guessed; reading it back needs a signed-in account.
 	 */
-	public static function remember_answer( int $uid, array $out ): string {
+	public static function remember_answer( int $uid, array $out, array $extra = [] ): string {
 		$qid = substr( hash_hmac( 'sha256', $uid . '|' . (string) ( $out['query'] ?? '' ) . '|' . bin2hex( random_bytes( 8 ) ), wp_salt( 'auth' ) . '|pt-ai-answer' ), 0, 32 );
 		set_transient( 'pt_ai_ans_' . $qid, [
 			'title'  => (string) ( $out['title'] ?? '' ),
@@ -726,6 +726,12 @@ final class AI_Search {
 			'query'  => (string) ( $out['query'] ?? '' ),
 			'nc'     => $out['nc'] ?? false,
 			'at'     => gmdate( 'c' ),
+			// For a shared page (Shared_Queries): what was asked and how the answer explains itself.
+			'question'          => (string) ( $extra['question'] ?? '' ),
+			'refs'              => array_values( array_map( 'strval', (array) ( $extra['refs'] ?? [] ) ) ),
+			'explanation'       => (string) ( $out['explanation'] ?? '' ),
+			'caveats'           => array_values( array_map( 'strval', (array) ( $out['caveats'] ?? [] ) ) ),
+			'columns_explained' => array_values( (array) ( $out['columns_explained'] ?? [] ) ),
 		], self::ANSWER_TTL );
 		return $qid;
 	}

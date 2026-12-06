@@ -270,6 +270,7 @@ final class Access_Tiers {
 	 *   foreign_aid    /foreign-aid/: bills about aid and their recorded votes
 	 *   lmia_nc        LMIA pages that list non-compliant employers (IRCC Canada.ca page); the LMIA code selects it
 	 *   riding         /riding/<code>/ for a vacant seat: the riding's past members (House of Commons)
+	 *   shared         /q/<code>/ shared query pages (notice built from the record's own sources)
 	 */
 	public const NC_PAGES = [
 		'mp'            => [ 'commons', 'parl' ],
@@ -284,6 +285,7 @@ final class Access_Tiers {
 		'foreign_aid'   => [ 'commons', 'parl' ],
 		'lmia_nc'       => [ 'ircc_web' ],
 		'riding'        => [ 'commons' ],
+		'shared'        => [],
 	];
 
 	/**
@@ -348,11 +350,21 @@ final class Access_Tiers {
 	 */
 	public static function nc_notice( ?string $page = null, string $class = '' ): string {
 		$page = $page ?? self::nc_page_key();
-		$keys = self::NC_PAGES[ $page ] ?? [];
-		$links = [];
+		return self::nc_notice_for_sources( self::NC_PAGES[ $page ] ?? [], $class, $page );
+	}
+
+	/**
+	 * Build the non-commercial notice from an explicit list of NC_SOURCES publisher keys.
+	 *
+	 * @param array<int,string> $keys  Publisher keys from NC_SOURCES.
+	 * @param string            $class Optional extra CSS class.
+	 * @param string            $page  Page key for data-pt-nc (defaults to 'shared').
+	 */
+	public static function nc_notice_for_sources( array $keys, string $class = '', string $page = 'shared' ): string {
+		$links   = [];
 		$sources = self::NC_SOURCES;      // a variable: NC_PAGES may be filtered or extended before NC_SOURCES is
 		foreach ( $keys as $k ) {
-			if ( array_key_exists( $k, $sources ) ) {
+			if ( is_string( $k ) && array_key_exists( $k, $sources ) ) {
 				[ $name, $url ] = $sources[ $k ];
 				$links[] = '<a href="' . esc_url( $url ) . '" rel="noopener" target="_blank">' . esc_html( $name ) . '</a>';
 			}

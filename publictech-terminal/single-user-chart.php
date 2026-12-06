@@ -85,6 +85,9 @@ get_header(); ?>
 					<a class="cta" data-pt-share="popup" data-pt-popup="600x680" href="<?php echo esc_url( $pt_intent_fb ); ?>" target="_blank" rel="noopener noreferrer">ƒ <?php esc_html_e( 'Share to Facebook', 'publictech-terminal' ); ?></a>
 					<button class="cta ghost" type="button" data-pt-share="copy" data-pt-share-url="<?php echo esc_attr( $pt_share_url ); ?>" data-pt-copied-text="<?php echo esc_attr__( 'Link copied to clipboard.', 'publictech-terminal' ); ?>">⧉ <?php esc_html_e( 'Copy link', 'publictech-terminal' ); ?></button>
 					<button class="cta ghost" type="button" data-pt-share="native" data-pt-share-url="<?php echo esc_attr( $pt_share_url ); ?>" data-pt-share-title="<?php echo esc_attr( $pt_share_text ); ?>" hidden>⤴ <?php esc_html_e( 'More…', 'publictech-terminal' ); ?></button>
+					<?php if ( $pt_is_owner && class_exists( \PublicTech\Core\Shared_Queries::class ) ) : ?>
+						<button class="cta ghost" type="button" data-pt-q-share="1" data-source="chart" data-chart-id="<?php echo (int) $pt_id; ?>"><?php esc_html_e( 'Share as a permanent page', 'publictech-terminal' ); ?></button>
+					<?php endif; ?>
 				</div>
 				<p class="dim pt-share-status" role="status" aria-live="polite" style="margin-top:8px">
 					<?php if ( 'publish' !== get_post_status( $pt_id ) ) : ?>

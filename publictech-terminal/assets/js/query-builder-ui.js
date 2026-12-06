@@ -865,6 +865,32 @@
 	const elClear        = $( 'pt-qb-clear' );
 	const elExport       = $( 'pt-qb-export' );
 	const elChart        = $( 'pt-qb-chart' );
+	let   elShare        = null;
+
+	function updateShareButton( querySpec, hasRows ) {
+		if ( ! window.PT_Q ) return;
+		const anchor = elExport || elChart || elRun;
+		if ( ! anchor || ! anchor.parentNode ) return;
+		if ( ! elShare ) {
+			elShare = document.createElement( 'button' );
+			elShare.type = 'button';
+			elShare.id = 'pt-qb-share';
+			elShare.className = 'btn ghost';
+			elShare.textContent = 'Share';
+			elShare.setAttribute( 'data-pt-q-share', '1' );
+			elShare.setAttribute( 'data-source', 'qb' );
+			anchor.parentNode.insertBefore( elShare, anchor.nextSibling );
+		}
+		if ( hasRows && querySpec ) {
+			elShare.setAttribute( 'data-pt-q-payload', JSON.stringify( querySpec ) );
+			elShare.disabled = false;
+			elShare.hidden = false;
+		} else {
+			elShare.removeAttribute( 'data-pt-q-payload' );
+			elShare.disabled = true;
+			elShare.hidden = true;
+		}
+	}
 	const elStatus       = $( 'pt-qb-status' );
 	const elResultsWrap  = $( 'pt-qb-results-wrap' );
 	const elNLInput      = $( 'pt-qb-nl-input' );
@@ -1135,6 +1161,7 @@
 		setStatus( 'Querying…', false );
 		if ( elRun )    elRun.disabled   = true;
 		if ( elExport ) elExport.disabled = true;
+		if ( elShare )  elShare.disabled  = true;
 		if ( elResultsWrap ) {
 			elResultsWrap.innerHTML = '<div class="pt-loading" style="padding:20px 0 8px">Streaming…</div>';
 		}
@@ -1169,6 +1196,7 @@
 				setStatus( cacheNote ? `${countMsg} ${cacheNote}` : countMsg, false );
 				if ( elExport ) elExport.disabled = lastRows.length === 0;
 				if ( elChart )  elChart.disabled  = lastRows.length === 0;
+				updateShareButton( { schema, table, filters, order, limit }, lastRows.length > 0 );
 				// Notify data-explorer.js (and any other listener) that results are ready.
 				document.dispatchEvent( new CustomEvent( 'pt:qb:results', {
 					detail: {
@@ -1182,6 +1210,7 @@
 			} )
 			.catch( e => {
 				if ( elRun ) elRun.disabled = false;
+				updateShareButton( null, false );
 				if ( elResultsWrap ) {
 					const d = document.createElement( 'div' );
 					d.className   = 'pt-error';
@@ -1330,6 +1359,7 @@
 		lastRows = [];
 		if ( elExport ) elExport.disabled = true;
 		if ( elChart )  elChart.disabled  = true;
+		updateShareButton( null, false );
 		setStatus( '', false );
 		if ( elNLInput )   elNLInput.value   = '';
 		setNLPreview( '', false );
