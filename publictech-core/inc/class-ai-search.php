@@ -901,7 +901,9 @@ Choose one action:
   govdata_bills (bills, their text, House votes with vote_type, how each MP and party voted, debate links, Acts
   amended, tags and AI notes). One query may use tables from ONE database only; they cannot be joined. For bills
   and votes prefer govdata_bills (it says what each vote was about: use bill_votes.on_bill = 1 for votes on the
-  bill itself, and bill_tags.tag = 'immigration' for immigration bills). Match a person by surname or
+  bill itself, and bill_tags.tag = 'immigration' for immigration bills). When a query lists individual bills from
+  govdata_bills, add a column bill_page = CONCAT('https://www.govdata.ca/bill/', b.slug, '/') so readers can open
+  each bill's page. Match a person by surname or
   partial name with LIKE on both politicians.name and politicians.current_name (people change names). In govdata_bills only, search bill text,
   titles and AI notes with MATCH(...) AGAINST('...' IN BOOLEAN MODE) on the FULLTEXT indexes listed.
   Rules: read-only; no semicolons or comments; only tables in the catalog; give every output column a unique,

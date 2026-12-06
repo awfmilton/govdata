@@ -33,10 +33,11 @@ final class Site_Card {
 		}
 		$id    = is_singular() ? (int) get_queried_object_id() : 0;
 		$title = html_entity_decode( wp_get_document_title(), ENT_QUOTES );
-		$desc  = $id ? Public_Summary::summary( $id ) : '';
+		$desc  = $id ? Public_Summary::summary( $id ) : Public_Summary::current();
 		if ( '' === $desc && $id && has_excerpt( $id ) ) {
 			$desc = wp_strip_all_tags( get_the_excerpt( $id ) );
 		}
+		$desc = (string) apply_filters( 'publictech_site_card_description', $desc );
 		if ( '' === $desc ) {
 			$desc = self::LINE;
 		}
