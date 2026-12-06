@@ -774,7 +774,12 @@ final class Public_Summary {
 			'ridings_held'    => $ridings_held,
 			'office_spending' => null,
 		];
-		if ( $m( 'total_spend' ) ) {
+		// A former MP's spending must fall in the term: two records imported from an old roster (Morneau, Levitt) carry
+		// figures to December 2025, years after they left. Leave spending out when it ends over a year after the term.
+		$spend_to_year = (int) substr( (string) $m( 'finance_data_to' ), -4 );
+		$term_end_year = (int) substr( (string) $m( 'mp_term_end' ), 0, 4 );
+		$spend_ok      = ! ( $is_former && $spend_to_year && $term_end_year && $spend_to_year > $term_end_year + 1 );
+		if ( $spend_ok && $m( 'total_spend' ) ) {
 			$facts['office_spending'] = array_filter( [
 				'total_dollars'     => (int) $m( 'total_spend' ),
 				'travel_dollars'    => $m( 'travel_spend' ) ? (int) $m( 'travel_spend' ) : null,
