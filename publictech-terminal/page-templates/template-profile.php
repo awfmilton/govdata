@@ -188,12 +188,29 @@ get_header(); ?>
 					<?php /* Every signed-in account may make a key; the tier decides what it opens. */ ?>
 						<div class="setting-row pt-key-scope">
 							<div class="desc" style="line-height:1.6">
-								<?php if ( ! empty( $pt_quota['mcp'] ) ) :
-									esc_html_e( 'Your plan includes every MCP tool and the data API by key.', 'publictech-terminal' );
-								else :
-									esc_html_e( 'On your plan, your API key opens the MCP’s documentation and policy tools and its pre-computed page tools: the data behind the Immigration, country, foreign aid, LMIA and MP pages, and public charts, read-only. Live data tools and the data API by key come with the Institutional tier.', 'publictech-terminal' );
-								endif; ?>
-								<?php printf( esc_html__( 'MCP calls a day on your plan: %s. The MCP is read-only: it never changes anything about your account.', 'publictech-terminal' ), esc_html( number_format_i18n( (int) ( $pt_quota['mcp_daily'] ?? 0 ) ) ) ); ?>
+								<?php
+								$pt_groups = \PublicTech\Core\Access_Tiers::mcp_groups( $pt_quota );
+								$pt_n      = static fn( $v ) => number_format_i18n( (int) $v );
+								esc_html_e( 'Your API key opens the MCP’s documentation and policy tools and its pre-computed page tools: the data behind the Immigration, country, foreign aid, LMIA and MP pages, and public charts, read-only.', 'publictech-terminal' );
+								echo ' ';
+								/* translators: %s: calls a day */
+								printf( esc_html__( 'MCP calls a day on your plan: %s.', 'publictech-terminal' ), esc_html( $pt_n( $pt_quota['mcp_daily'] ?? 0 ) ) );
+								echo ' ';
+								if ( in_array( 'data', $pt_groups, true ) && null !== ( $pt_quota['mcp_data_monthly'] ?? null ) ) {
+									/* translators: %s: calls a month */
+									printf( esc_html__( 'Live data tools (search and stream, within your rows per query): %s calls a month, counted apart from the daily limit.', 'publictech-terminal' ), esc_html( $pt_n( $pt_quota['mcp_data_monthly'] ) ) );
+								} elseif ( in_array( 'data', $pt_groups, true ) ) {
+									/* translators: %s: calls a month */
+									printf( esc_html__( 'Every MCP tool and the data API by key, up to %s calls a month in total.', 'publictech-terminal' ), esc_html( $pt_n( $pt_quota['mcp_monthly'] ?? 0 ) ) );
+								} else {
+									esc_html_e( 'Live data tools come with the Analyst, Newsroom and Institutional plans.', 'publictech-terminal' );
+								}
+								echo ' ';
+								/* translators: %s: email address */
+								printf( esc_html__( 'Need more? Ask about a quoted Enterprise plan: %s.', 'publictech-terminal' ), esc_html( \PublicTech\Core\Access_Tiers::ENTERPRISE_CONTACT ) );
+								echo ' ';
+								esc_html_e( 'The MCP is read-only: it never changes anything about your account.', 'publictech-terminal' );
+								?>
 								<a href="<?php echo esc_url( home_url( '/docs/api-and-mcp/' ) ); ?>"><?php esc_html_e( 'API and MCP guide →', 'publictech-terminal' ); ?></a>
 							</div>
 						</div>

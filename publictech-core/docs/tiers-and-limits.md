@@ -26,14 +26,16 @@ govdata.ca has five tiers. The first two are free. Hansard text is free on every
 | Plain-English search | Yes | Yes | Yes | Yes | Yes |
 | MCP: docs and policies (no key) | Yes | Yes | Yes | Yes | Yes |
 | MCP: pre-computed page tools (API key from your profile) | No | Yes | Yes | Yes | Yes |
-| MCP: live data tools, and the data API by key | No | No | No | No | Yes |
-| MCP calls a day | none | 200 | 1,000 | 5,000 | 100,000 |
+| MCP: live data tools (rows capped by the tier) | No | No | 100 calls a month | 500 calls a month | Yes |
+| Data API by key | No | No | No | No | Yes |
+| MCP calls a day (Analyst, Newsroom: not counting live data) | none | 200 | 1,000 | 5,000 | 30,000 |
+| MCP calls a month in total | none | no total | no total | no total | 100,000 |
 | Build and save charts | No | Yes | Yes | Yes | Yes |
 | Hansard | Free, always | Free, always | Free, always | Free, always | Free, always |
 
-Prices are in US dollars (USD). Paid tiers and data licences are sold by tbay.tk LLC, Helena, Montana.
+Prices are in US dollars (USD). Paid tiers and data licences are sold by tbay.tk LLC, Helena, Montana. For more than Institutional, ask about a quoted [Enterprise](#enterprise) plan.
 
-Every account, free included, can create an API key on its profile for the MCP's pre-computed page tools: the data behind the Immigration, country, foreign aid, LMIA and MP pages, and public charts, read-only. The MCP's live data tools and the data API by key are for the Institutional tier. Every MCP call counts toward the tier's daily MCP limit. The documentation is open to everyone, people and AI agents alike.
+Every account, free included, can create an API key on its profile for the MCP's pre-computed page tools: the data behind the Immigration, country, foreign aid, LMIA and MP pages, and public charts, read-only. The MCP's live data tools come with Analyst (100 calls a month) and Newsroom (500 calls a month), counted apart from their daily limit, and with Institutional, where every MCP call counts toward 30,000 a day and 100,000 a month. The data API by key is for Institutional. Days and months are UTC. The documentation is open to everyone, people and AI agents alike.
 
 AI questions that use non-commercial data (House of Commons, LEGISinfo, Immigration and Refugee Board, CBSA and IRCC web pages) never count toward your AI question limit, on any tier. Everyone gets up to 50 of them a day, to stop bots.
 
@@ -79,7 +81,7 @@ AI questions that use non-commercial data (House of Commons, LEGISinfo, Immigrat
 | Rows per query | 5,000 |
 | AI questions | 10 a day |
 | Data available | All tables |
-| API and MCP | API key for the MCP's pre-computed page tools, 1,000 MCP calls a day. Live data tools: Institutional only |
+| API and MCP | API key for the MCP's pre-computed page tools, 1,000 MCP calls a day; MCP live data tools, 100 calls a month |
 | Charts | Build, save, publish, fork |
 | Free trial | 14 days |
 
@@ -92,7 +94,7 @@ AI questions that use non-commercial data (House of Commons, LEGISinfo, Immigrat
 | Rows per query | 50,000 |
 | AI questions | 50 a day |
 | Data available | All tables |
-| API and MCP | API key for the MCP's pre-computed page tools, 5,000 MCP calls a day. Live data tools: Institutional only |
+| API and MCP | API key for the MCP's pre-computed page tools, 5,000 MCP calls a day; MCP live data tools, 500 calls a month |
 | Charts | Build, save, publish, fork |
 | Free trial | 14 days |
 
@@ -105,8 +107,16 @@ AI questions that use non-commercial data (House of Commons, LEGISinfo, Immigrat
 | Rows per query | 250,000 |
 | AI questions | No daily limit |
 | Data available | All tables |
-| API and MCP | Yes: all MCP tools and the data API by key, with accepted terms; 100,000 MCP calls a day |
+| API and MCP | Yes: all MCP tools and the data API by key, with accepted terms; 30,000 MCP calls a day and 100,000 a month |
 | Charts | Build, save, publish, fork |
+
+## Enterprise
+
+| | |
+|---|---|
+| Price | Quoted for each company |
+| For | Organisations that need more than Institutional: more than 30,000 MCP or API calls a day or 100,000 a month, larger queries, or terms of their own |
+| How | Write to [alex@tbay.tk](mailto:alex@tbay.tk). Enterprise is not sold online. |
 
 ## Free trials
 

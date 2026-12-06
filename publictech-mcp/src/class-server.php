@@ -68,9 +68,10 @@ final class Server {
 	 */
 	public static function notice(): string {
 		return sprintf(
-			'Read get_terms first (terms version %1$s), then PAUSE: show the terms to your user and ask them to accept; call accept_terms {"version":"%1$s","confirmed_by_user":true} only after they agree. No scraping, crawling or bulk export from the site: never request or reassemble whole tables or large shares of them, in one query or in batches; for a whole dataset, point your user to the govdata.ca Data Store (cleaned version) or the official government source. Attribution is required: visible credit wherever the data is shown or used ("Source: govdata.ca — <page or dataset>, retrieved <date>" with a link, plus the original source credits), credit inside any code that displays or processes it, and in code you generate a "Data: govdata.ca — ..." comment on EVERY function, data structure, query, constant and block of text related to the data. Data tools return an attribution object (text, url, code_comment) to keep. list_docs, get_doc, get_terms, get_policy and get_agents_guide need no key. Any govdata.ca account, free included, can create an API key on its Profile page for the pre-computed page tools (page.*, charts.public); live data tools need a tier with MCP data access (%2$s). Your user accepts the terms on the website when they create the key; MCP never changes anything about any account. Every MCP call counts toward the daily MCP limit of the account behind the key. Viewing Hansard is free, always; reuse it with attribution to the House of Commons. govdata.ca is a product made by tbay.tk LLC, based in Helena, Montana.',
+			'Read get_terms first (terms version %1$s), then PAUSE: show the terms to your user and ask them to accept them on the website (Profile, API key); MCP cannot accept terms. No scraping, crawling or bulk export from the site: never request or reassemble whole tables or large shares of them, in one query or in batches; for a whole dataset, point your user to the govdata.ca Data Store (cleaned version) or the official government source. Attribution is required: visible credit wherever the data is shown or used ("Source: govdata.ca — <page or dataset>, retrieved <date>" with a link, plus the original source credits), credit inside any code that displays or processes it, and in code you generate a "Data: govdata.ca — ..." comment on EVERY function, data structure, query, constant and block of text related to the data. Data tools return an attribution object (text, url, code_comment) to keep. list_docs, get_doc, get_terms, get_policy and get_agents_guide need no key. Any govdata.ca account, free included, can create an API key on its Profile page for the pre-computed page tools (page.*, charts.public); live data tools need a tier with MCP data access (%2$s). Your user accepts the terms on the website when they create the key; MCP never changes anything about any account. Every MCP call counts toward the limits of the account behind the key: a daily limit on every tier, a monthly live-data budget on Analyst and Newsroom, and a monthly total on Institutional (see account.limits and the X-PT-MCP-* headers). Higher volumes: a quoted Enterprise plan, %3$s. Viewing Hansard is free, always; reuse it with attribution to the House of Commons. govdata.ca is a product made by tbay.tk LLC, based in Helena, Montana.',
 			Terms::VERSION,
-			implode( ', ', Terms::mcp_tier_labels() )
+			implode( ', ', Access_Tiers::instance()->data_tier_labels() ),
+			Access_Tiers::ENTERPRISE_CONTACT
 		);
 	}
 
@@ -109,13 +110,15 @@ final class Server {
 		if ( $user_id && ! $open ) {
 			$quota = Access_Tiers::instance()->quota( $user_id );
 			if ( ! in_array( $group, Access_Tiers::mcp_groups( $quota ), true ) ) {
-				return $this->err( $raw['id'] ?? null, -32003, 'That tool is not on your plan (' . $quota['label'] . '). Your plan includes: ' . implode( ', ', Access_Tiers::mcp_groups( $quota ) ) . ' tools. Live data tools need ' . implode( ', ', Terms::mcp_tier_labels() ) . '. See ' . home_url( '/pricing/' ) . '.', 402 );
+				return $this->err( $raw['id'] ?? null, -32003, 'That tool is not on your plan (' . $quota['label'] . '). Your plan includes: ' . implode( ', ', Access_Tiers::mcp_groups( $quota ) ) . ' tools. Live data tools need ' . implode( ', ', Access_Tiers::instance()->data_tier_labels() ) . '. See ' . home_url( '/pricing/' ) . '.', 402 );
 			}
 			if ( in_array( $method, [ 'tools/call', 'resources/read' ], true ) ) {
-				[ $ok, $used, $limit ] = Access_Tiers::instance()->mcp_use( $user_id );
+				[ $ok, $why, $usage ] = Access_Tiers::instance()->mcp_use( $user_id, $group );
 				if ( ! $ok ) {
-					$resp = $this->err( $raw['id'] ?? null, -32002, sprintf( 'Daily MCP limit reached for tier %1$s (%2$d calls a day, UTC). It resets at midnight UTC.', $quota['label'], $limit ), 429 );
-					$resp->header( 'X-PT-MCP-Daily-Limit', (string) $limit );
+					$resp = $this->err( $raw['id'] ?? null, -32002, Access_Tiers::mcp_limit_message( $why, $quota, $usage ), 429 );
+					$resp->header( 'Retry-After', (string) max( 60, strtotime( 'daily' === $why ? $usage['resets']['day'] : $usage['resets']['month'] ) - time() ) );
+					self::usage_headers( $resp, $usage );
+					$resp->header( 'X-PT-MCP-Limit-Reached', $why );
 					return $resp;
 				}
 			}
@@ -159,11 +162,22 @@ final class Server {
 		$resp->header( 'X-PT-Tier-RPM-Used',    (string) $state['minute_used'] );
 		$resp->header( 'X-PT-Tier-Daily-Used',  (string) $state['day_used'] );
 		$resp->header( 'X-PT-Tier',             (string) $state['quota']['label'] );
-		if ( isset( $used, $limit ) ) {
-			$resp->header( 'X-PT-MCP-Daily-Used',  (string) $used );
-			$resp->header( 'X-PT-MCP-Daily-Limit', (string) $limit );
+		if ( isset( $usage ) ) {
+			self::usage_headers( $resp, $usage );
 		}
 		return $resp;
+	}
+
+	/** X-PT-MCP-* headers: daily, monthly and monthly live-data counters with their limits ("none" = no limit). */
+	private static function usage_headers( \WP_REST_Response $resp, array $usage ): void {
+		$lim = static fn( $v ) => null === $v ? 'none' : (string) (int) $v;
+		$resp->header( 'X-PT-MCP-Daily-Used', (string) $usage['day'][0] );
+		$resp->header( 'X-PT-MCP-Daily-Limit', $lim( $usage['day'][1] ) );
+		$resp->header( 'X-PT-MCP-Monthly-Used', (string) $usage['month'][0] );
+		$resp->header( 'X-PT-MCP-Monthly-Limit', $lim( $usage['month'][1] ) );
+		$resp->header( 'X-PT-MCP-Data-Monthly-Used', (string) $usage['data_month'][0] );
+		$resp->header( 'X-PT-MCP-Data-Monthly-Limit', $lim( $usage['data_month'][1] ) );
+		$resp->header( 'X-PT-MCP-Resets', 'day=' . $usage['resets']['day'] . '; month=' . $usage['resets']['month'] );
 	}
 
 	private function initialize( array $params ): array {

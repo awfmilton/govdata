@@ -53,21 +53,30 @@ final class AccessTiersTest extends TestCase {
 		$this->assertFalse( $tiers['free']['mcp']      ?? true, 'Free must not have MCP.' );
 	}
 
-	/** MCP (owner, 2026-12-06): free gets docs and pre-computed pages, never live data; every tier has a daily MCP cap. */
-	public function test_mcp_groups_and_daily_limits(): void {
+	/** MCP (owner, 2026-12-06): free gets docs and pre-computed pages; Analyst and Newsroom live data on a monthly budget. */
+	public function test_mcp_groups_and_limits(): void {
 		$tiers = $this->load_tiers();
 		$this->assertSame( [ 'info' ], $tiers['anonymous']['mcp_groups'] );
 		$this->assertSame( 0, $tiers['anonymous']['mcp_daily'] );
-		foreach ( [ 'free', 'analyst', 'newsroom' ] as $slug ) {
-			$this->assertContains( 'pages', $tiers[ $slug ]['mcp_groups'], "{$slug} gets the pre-computed page tools." );
-			$this->assertNotContains( 'data', $tiers[ $slug ]['mcp_groups'], "{$slug} must not get live data tools." );
+		$this->assertContains( 'pages', $tiers['free']['mcp_groups'] );
+		$this->assertNotContains( 'data', $tiers['free']['mcp_groups'], 'free must not get live data tools.' );
+		$this->assertSame( 200, $tiers['free']['mcp_daily'] );
+		foreach ( [ 'analyst' => [ 1_000, 100 ], 'newsroom' => [ 5_000, 500 ] ] as $slug => [ $day, $data ] ) {
+			$this->assertContains( 'data', $tiers[ $slug ]['mcp_groups'], "{$slug} gets the live data tools." );
+			$this->assertSame( $day, $tiers[ $slug ]['mcp_daily'] );
+			$this->assertSame( $data, $tiers[ $slug ]['mcp_data_monthly'] );
+			$this->assertNull( $tiers[ $slug ]['mcp_monthly'] );
+			$this->assertFalse( $tiers[ $slug ]['mcp'], "{$slug} has no data API by key." );
 		}
-		$this->assertContains( 'data', $tiers['institutional']['mcp_groups'] );
+		$this->assertSame( 30_000, $tiers['institutional']['mcp_daily'] );
+		$this->assertSame( 100_000, $tiers['institutional']['mcp_monthly'] );
+		$this->assertNull( $tiers['institutional']['mcp_data_monthly'] );
+		$this->assertTrue( $tiers['institutional']['mcp'] );
 		foreach ( $tiers as $slug => $def ) {
 			$this->assertIsInt( $def['mcp_daily'], "{$slug} needs a daily MCP limit." );
-			$this->assertSame( ! empty( $def['mcp'] ), in_array( 'data', $def['mcp_groups'], true ), "{$slug}: data tools and the data API by key go together." );
+			$this->assertArrayHasKey( 'mcp_monthly', $def, $slug );
+			$this->assertArrayHasKey( 'mcp_data_monthly', $def, $slug );
 		}
-		$this->assertGreaterThan( $tiers['free']['mcp_daily'], $tiers['analyst']['mcp_daily'] );
 	}
 
 	/** Only staff may change a tier from the profile screen (the self-upgrade hole, fixed 2026-12-06). */
