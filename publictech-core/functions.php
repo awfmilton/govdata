@@ -30,6 +30,7 @@ require_once PUBLICTECH_CORE_DIR . 'inc/class-cpt.php';
 require_once PUBLICTECH_CORE_DIR . 'inc/class-rest-api.php';
 require_once PUBLICTECH_CORE_DIR . 'inc/class-riding-cache-warmer.php';
 require_once PUBLICTECH_CORE_DIR . 'inc/class-riding-cache.php';
+require_once PUBLICTECH_CORE_DIR . 'inc/class-ridings.php';
 require_once PUBLICTECH_CORE_DIR . 'inc/class-country-reports.php';
 require_once PUBLICTECH_CORE_DIR . 'inc/class-immigration-pages.php';
 require_once PUBLICTECH_CORE_DIR . 'inc/class-lmia-pages.php';
@@ -118,6 +119,7 @@ add_action( 'after_setup_theme', static function () {
 	\PublicTech\Core\Anomalies::instance();
 	\PublicTech\Core\Dashboard_Stats::instance();
 	\PublicTech\Core\Riding_Cache::instance();
+	\PublicTech\Core\Ridings::instance();
 	\PublicTech\Core\Country_Reports::instance();
 	\PublicTech\Core\Immigration_Pages::instance();
 	\PublicTech\Core\Lmia_Pages::instance();
@@ -127,6 +129,7 @@ add_action( 'after_setup_theme', static function () {
 	\PublicTech\Core\Billing::instance();
 	\PublicTech\Core\Bills_DB::register();
 	\PublicTech\Core\Bills_Sync::register_cli();
+	\PublicTech\Core\Ridings::register_cli();
 	\PublicTech\Core\Public_Summary::instance();
 	\PublicTech\Core\Site_Nav::register();
 	\PublicTech\Core\Site_Card::register();

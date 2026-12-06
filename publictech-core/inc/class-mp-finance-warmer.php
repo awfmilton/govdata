@@ -326,7 +326,7 @@ final class MP_Finance_Warmer {
 
 		$posts = get_posts( [
 			'post_type'      => 'member-parliament',
-			'post_status'    => [ 'publish', 'draft' ],
+			'post_status'    => [ 'publish', 'draft', 'pt_former' ],   // pt_former: former MPs (Ridings::STATUS_FORMER)
 			'posts_per_page' => -1,
 			'fields'         => 'ids',
 		] );

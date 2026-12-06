@@ -13,7 +13,18 @@ defined( 'ABSPATH' ) || exit;
 $party_terms     = get_terms( [ 'taxonomy' => 'mp_party',     'hide_empty' => false ] );
 $region_terms    = get_terms( [ 'taxonomy' => 'mp_region',    'hide_empty' => false ] );
 $committee_terms = get_terms( [ 'taxonomy' => 'mp_committee', 'hide_empty' => false ] );
-$total           = (int) ( wp_count_posts( 'member-parliament' )->publish ?? 0 );
+$pt_counts       = wp_count_posts( 'member-parliament' );
+$pt_publish_n    = (int) ( $pt_counts->publish ?? 0 );
+$pt_former_n     = (int) ( $pt_counts->pt_former ?? 0 );
+$pt_raw_status   = isset( $_GET['status'] ) ? sanitize_key( wp_unslash( (string) $_GET['status'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only filter
+$pt_status       = in_array( $pt_raw_status, [ 'former', 'all' ], true ) ? $pt_raw_status : '';
+if ( 'former' === $pt_status ) {
+	$total = $pt_former_n;
+} elseif ( 'all' === $pt_status ) {
+	$total = $pt_publish_n + $pt_former_n;
+} else {
+	$total = $pt_publish_n;
+}
 
 // Party / region archives (/party/<slug>/, /region/<xx>/) render this directory pre-filtered to their term. They used to
 // fall through to index.php, which printed each MP's title over an empty box. The preset tells search.js which facet the
@@ -51,6 +62,14 @@ get_header(); ?>
 		<div class="dir-grid">
 			<aside class="panel facets" aria-label="<?php esc_attr_e( 'Filter facets', 'publictech-terminal' ); ?>">
 				<div class="hd"><h3>◇ <?php esc_html_e( 'Facets', 'publictech-terminal' ); ?></h3><span class="meta" id="ptFacetCount"></span></div>
+
+				<div class="group">
+					<h4><?php esc_html_e( 'Members', 'publictech-terminal' ); ?></h4>
+					<div class="check"><label>
+						<input type="checkbox" id="ptIncludeFormer" data-pt-status value="all"<?php checked( 'all', $pt_status ); ?> />
+						<?php esc_html_e( 'Include former MPs', 'publictech-terminal' ); ?>
+					</label><span class="n"><?php echo esc_html( $pt_former_n ); ?></span></div>
+				</div>
 
 				<div class="group">
 					<h4><?php esc_html_e( 'Party', 'publictech-terminal' ); ?> <span class="count"><?php echo esc_html( count( $party_terms ) ); ?></span></h4>
@@ -148,6 +167,9 @@ get_header(); ?>
 										<?php if ( $riding || $region_n ) : ?>
 											<span class="dim">·</span>
 											<span><?php echo esc_html( trim( $riding . ( $region_n ? ', ' . $region_n : '' ), ', ' ) ); ?></span>
+										<?php endif; ?>
+										<?php if ( class_exists( \PublicTech\Core\Ridings::class ) && \PublicTech\Core\Ridings::is_former( $mp_id ) ) : ?>
+											<span class="pt-former-tag" style="font-size:10px;letter-spacing:.08em;text-transform:uppercase;border:1px solid var(--ink-3);padding:0 4px;border-radius:2px;color:var(--ink-2)"><?php esc_html_e( 'Former MP', 'publictech-terminal' ); ?></span>
 										<?php endif; ?>
 									</div>
 								</div>
